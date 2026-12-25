@@ -8,6 +8,9 @@
     "start": "npm --prefix mobile start",
     "build": "node scripts/bundle-toilet.mjs && npm --prefix mobile run build",
     "spa": "npm --prefix spa start",
+    "tea": "npm --prefix tea start",
+    "tea-test": "node tests/tea/game.mjs && node tests/tea/saves.mjs && node tests/tea/memories.mjs && node tests/tea/rooms.mjs && node tests/tea/pacing.mjs && node tests/tea/app.mjs",
+    "tea-build": "node scripts/bundle-tea.mjs && npm --prefix tea run build",
     "spa-build": "node scripts/bundle-spa.mjs && npm --prefix spa run build",
     "spa-test": "node tests/spa/art.mjs && node tests/spa/saves.mjs && node tests/spa/delights.mjs && node tests/spa/pacing.mjs && node tests/spa/game.mjs"
   },
