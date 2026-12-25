@@ -9,6 +9,17 @@
         "start"
       ],
       "port": 8081
+    },
+    {
+      "name": "tea",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "tea",
+        "run",
+        "start"
+      ],
+      "port": 8083
     }
   ]
 }

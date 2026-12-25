@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Two independent Expo SDK 56 games in plain JavaScript: Toilet Tycoon (`mobile/`) and Bubble Bungalow (`spa/`). The root package holds the Three.js, Vite and Playwright tooling. There are three separate `package.json` files, and no workspaces, linter or type checker.
+Three independent Expo SDK 56 games in plain JavaScript: Toilet Tycoon (`mobile/`), Bubble Bungalow (`spa/`) and Teahouse Tower (`tea/`). The root package holds the Three.js, Vite and Playwright tooling. There are four separate `package.json` files, and no workspaces, linter or type checker.
 
 ## Commands
 
@@ -9,16 +9,21 @@ Run everything from the repo root: the scripts and tests use paths relative to i
 ```bash
 npm start                         # Toilet Tycoon, port 8081
 npm run spa                       # Bubble Bungalow, port 8082
+npm run tea                       # Teahouse Tower, port 8083
 node scripts/bundle-toilet.mjs    # scenes/toilet -> mobile/room.js
 node scripts/bundle-spa.mjs       # scenes/spa -> spa/room.js
 node scripts/render-resorts.mjs   # spa/room.js -> spa/resorts/ and spa/guests/ photos
 node scripts/make-sounds.mjs      # music and chimes in spa/sounds/ (macOS only)
+node scripts/bundle-tea.mjs       # scenes/tea -> tea/room.js
+node scripts/render-tea.mjs       # character portraits in tea/portraits/
+node scripts/make-tea-sounds.mjs  # music and sounds in tea/sounds/ (macOS only)
 npm test                          # needs the 8081 server
 npm run spa-test                  # needs the 8082 server
 node tests/spa/art.mjs            # no server or browser needed
 node tests/spa/saves.mjs          # no server or browser needed
 node tests/spa/delights.mjs       # no server or browser needed
 node tests/spa/pacing.mjs         # no server or browser needed
+npm run tea-test                  # needs the 8083 server, for app.mjs only
 ```
 
 - Browser tests use installed Google Chrome (`channel: "chrome"`), not Playwright's Chromium.
@@ -27,7 +32,7 @@ node tests/spa/pacing.mjs         # no server or browser needed
 
 ## Scenes
 
-- `mobile/room.js` and `spa/room.js` are generated and committed. Never edit them. Edit `scenes/`, run the bundle script and commit both.
+- `mobile/room.js`, `spa/room.js` and `tea/room.js` are generated and committed. Never edit them. Edit `scenes/`, run the bundle script and commit both.
 - `room.js` is an HTML page in a string. `Scene.js` loads it in a WebView and `Scene.web.js` in an iframe. Keep the two wrappers in sync.
 - The app sends state to the scene by calling `window.pulse(design)`. `design` must be JSON-serializable.
 - Only the spa scene sends messages back: `{ station, action, ... }` goes to `onPick`, then `mapAction` in `spa/index.js`.
@@ -50,6 +55,17 @@ node tests/spa/pacing.mjs         # no server or browser needed
 - State updates return new objects. Actions that aren't allowed return the same `g`, and tests rely on that.
 - Time is driven by timestamps. The same `advance` handles live ticks and offline catch-up, capped at 28,800 seconds.
 
+## Teahouse Tower
+
+- Rules are in `tea/game.js`, tables in `tea/content.js`, the main screen in `tea/index.js` and its trays in `tea/Panels.js`.
+- In `scenes/tea/`: `ink.mjs` has the shaders and ink lines, `paint.mjs` the textures, `kit.mjs` the shape builder, `cast.mjs` the characters, `rooms.mjs` and `wings.mjs` the building, `front.mjs` the closed-up view, `outside.mjs` the sides and back, `island.mjs` the rock, and `scene.js` the crowd, camera and touch.
+- `tower.html` in that folder shows the scene without the app. Serve the repo root with Vite.
+- The scene posts `{ tea: 1, type, ... }` to `heard` in `tea/index.js`. `view` in `design` moves the camera only when `view.command` changes; `view.shut` closes the front. The rock over the cellar (floor 0) stays shut unless `view.room` is 0.
+- Floors, helpers and guests use the same order in `tea/content.js`, `rooms.mjs` and `cast.mjs` (ten staff first, then guests). Saves and `tea/portraits/` use it too, so append only.
+- Prices, fees and `GROWTH` are tuned together. Rerun `tests/tea/pacing.mjs` after changing any of them.
+- Honored guests and events start only in live play, as in the spa.
+- Characters and places must stay original. The style is hand-painted anime, but nothing copies a film.
+
 ## Things that must stay in sync
 
 - `shore()` in `spa/trails.mjs` and the fragment shader in `scenes/spa/ground.mjs` both define the shoreline.
@@ -60,7 +76,7 @@ node tests/spa/pacing.mjs         # no server or browser needed
 
 ## Saves
 
-- AsyncStorage keys are `tycoon1` (Toilet Tycoon) and `snooze1` (Bubble Bungalow). Renaming one wipes players' progress.
+- AsyncStorage keys are `tycoon1` (Toilet Tycoon), `snooze1` (Bubble Bungalow) and `steep1` (Teahouse Tower). Renaming one wipes players' progress.
 - Old saves must keep loading. Give new fields a default in `initial`, and in `fresh()` for per-resort spa state. Spa migrations and validation go in `restore()`, which must accept any saved object.
 - The spa loads and saves only through `spa/save.js`. It keeps `snooze1-backup`, refreshed about once a minute, and moves unreadable saves to `snooze1-damaged`. If storage can't be read, autosave stays off so nothing is overwritten.
 - The spa saves every 10 seconds, when the app is hidden, and at once when anything in `choices()` (`spa/index.js`) changes. Add new player decisions there. Tests that write a save must do it before the page loads, because leaving a page saves too.

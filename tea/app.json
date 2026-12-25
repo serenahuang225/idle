@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Teahouse Tower",
+    "slug": "teahouse-tower",
+    "orientation": "portrait",
+    "backgroundColor": "#2b2440",
+    "ios": { "bundleIdentifier": "com.serena.teahousetower" },
+    "android": { "package": "com.serena.teahousetower" }
+  }
+}

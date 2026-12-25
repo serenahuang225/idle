@@ -1,17 +1,19 @@
 # Idle games
 
-Two idle games for iOS, Android and the web, built with Expo and React Native, with 3D scenes in Three.js.
+Three idle games for iOS, Android and the web, built with Expo and React Native, with 3D scenes in Three.js.
 
-| Toilet Tycoon | Bubble Bungalow |
-| :---: | :---: |
-| <img src="screenshots/toilet/preview.png" width="260" alt="Toilet Tycoon"> | <img src="screenshots/spa/preview.png" width="260" alt="Bubble Bungalow"> |
-| [`mobile/`](mobile) | [`spa/`](spa) |
+| Toilet Tycoon | Bubble Bungalow | Teahouse Tower |
+| :---: | :---: | :---: |
+| <img src="screenshots/toilet/preview.png" width="260" alt="Toilet Tycoon"> | <img src="screenshots/spa/preview.png" width="260" alt="Bubble Bungalow"> | <img src="screenshots/tea/closed.png" width="260" alt="Teahouse Tower"> |
+| [`mobile/`](mobile) | [`spa/`](spa) | [`tea/`](tea) |
 
 **Toilet Tycoon**: flush for cash, buy upgrades and hire ducks. Auto-flush unlocks at level 2. Open seven locations, from Starter Stall to Orbital Outhouse, then prestige for a permanent 2× multiplier.
 
 **Bubble Bungalow**: build and arrange up to 19 spa stations on a map, where animal guests walk between them. The map is the whole screen: tap a station to upgrade it, tap a price sign to build, and drag crew where you need them. Manage supplies and complete treatment packages to earn the stars that unlock eight resorts. Look after special guests to befriend them, train a crew that travels with you, decorate for bonuses, and handle a different event at every resort. Stations change appearance at levels 2, 5, 10, 20, 30, 40 and 50.
 
-Both games save on the device and pay up to eight hours of offline earnings.
+**Teahouse Tower**: run a ten-floor tea house for spirits on a sea cliff. Leaves, water and guests move at the pace of the slowest step, so choose what to upgrade. Discover 28 blends, hire ten helpers, befriend 18 guests, and handle lantern festivals, storms and honored visitors. Zoom into any room, or close the front to see the whole tower from outside. Rooms change at levels 5, 15, 30, 50, 75 and 100.
+
+All three games save on the device and pay up to eight hours of offline earnings.
 
 ## Getting started
 
@@ -23,13 +25,15 @@ Each app has its own dependencies, separate from the root:
 npm install
 npm --prefix mobile install
 npm --prefix spa install
+npm --prefix tea install
 ```
 
-Start either game:
+Start any game:
 
 ```bash
 npm start      # Toilet Tycoon, port 8081
 npm run spa    # Bubble Bungalow, port 8082
+npm run tea    # Teahouse Tower, port 8083
 ```
 
 Press `w` for the web version, or scan the QR code with a phone on the same network. The phone needs a version of Expo Go that supports SDK 56.
@@ -42,10 +46,13 @@ Run these from the repository root.
 | --- | --- |
 | `npm start` | Start Toilet Tycoon |
 | `npm run spa` | Start Bubble Bungalow |
+| `npm run tea` | Start Teahouse Tower |
 | `npm run build` | Bundle the Toilet Tycoon scene and export the app to `mobile/dist/` |
 | `npm run spa-build` | Bundle the Bubble Bungalow scene and export the app to `spa/dist/` |
+| `npm run tea-build` | Bundle the Teahouse Tower scene and export the app to `tea/dist/` |
 | `npm test` | Test Toilet Tycoon |
 | `npm run spa-test` | Test Bubble Bungalow |
+| `npm run tea-test` | Test Teahouse Tower |
 
 The tests drive the web version in Google Chrome, so install Chrome and start the matching game first. Some tests overwrite images in `screenshots/`.
 
@@ -54,6 +61,7 @@ The tests drive the web version in Google Chrome, so install Chrome and start th
 ```
 mobile/        Toilet Tycoon Expo app
 spa/           Bubble Bungalow Expo app
+tea/           Teahouse Tower Expo app
 scenes/        Three.js source for each game's 3D scene
 scripts/       Bundle each scene into its app
 tests/         Rule checks and browser tests
@@ -65,4 +73,5 @@ The 3D scenes run in a WebView on phones and an iframe on the web. After changin
 ```bash
 node scripts/bundle-toilet.mjs
 node scripts/bundle-spa.mjs
+node scripts/bundle-tea.mjs
 ```
