@@ -2,9 +2,9 @@
 import React, { useState } from "react";
 import { View as V } from "react-native";
 import { B, Bar, Button, Face, Icon, T, fmt, gold, ink, mid, red, row, shade, soft, teal } from "./ui";
-import { Cup, FloorSign, Ingredient, Sign, Tile } from "./icons";
+import { Cup, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
 const game = require("./game");
-const { rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods } = require("./content");
+const { rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, sides, talents, lessons } = require("./content");
 const line = { borderTopWidth: 1.5, borderColor: "#4a242033", paddingVertical: 10 };
 const card = { borderWidth: 2, borderColor: ink, borderRadius: 8, padding: 10, backgroundColor: "#ffe9bf", boxShadow: "inset 0 0 0 2px #e3b04e66" };
 const wrap = { ...row, flexWrap: "wrap" };
@@ -24,7 +24,38 @@ const Stat = ({ sign, label, value, warn }) => (
     <T n={12} c={soft} style={{ textAlign: "center" }}>{label}</T>
   </V>
 );
-export function Room({ g, i, act, show, visit, inside }) {
+const percent = (n) => Math.round(n * 100);
+// What a side room gives at a level, in words.
+export const sideEffect = (g, k, level) => sideKinds[sides[k][3]][1](percent(sideKinds[sides[k][3]][0] * level), rooms[sides[k][1]][0]);
+const Pips = ({ n, of, label }) => (
+  <V style={{ ...row, gap: 3 }} accessible accessibilityLabel={label}>
+    {Array.from({ length: of }, (_, i) => <V key={i} style={{ flex: 1, maxWidth: 34, height: 10, borderRadius: 3, borderWidth: 1.5, borderColor: ink, backgroundColor: i < n ? gold : "#e9d3a4" }} />)}
+  </V>
+);
+const states = ["Boarded up", "Patched together", "Lived in", "Good as new", "Lit with lanterns", "Finished in gold"];
+export function SideRoom({ g, k, act, back }) {
+  const [, floor, , kind] = sides[k], l = g.sides[k], price = game.sideCost(g, k), full = l >= SIDE_MAX, shut = !g.levels[floor];
+  return (
+    <V style={{ gap: 10 }}>
+      <V style={row}>
+        <Tile size={60} dim={!l}><SideSign kind={kind} size={46} fade={!l} /></Tile>
+        <V style={{ flex: 1, gap: 5 }}>
+          <T n={14} c={soft}>A side room of the {rooms[floor][0]}</T>
+          <T bold>{states[l]}</T>
+          <Pips n={l} of={SIDE_MAX} label={"Level " + l + " of " + SIDE_MAX} />
+        </V>
+      </V>
+      <V style={{ ...card, gap: 6 }}>
+        <T n={14} c={l ? teal : soft}><T n={14} bold c={l ? teal : soft}>Now: </T>{l ? sideEffect(g, k, l) : "nothing yet. It needs repairs"}.</T>
+        {!full && <T n={14}><T n={14} bold>{l ? "Next: " : "Fixed up: "}</T>{sideEffect(g, k, l + 1)}.</T>}
+      </V>
+      {full ? <T bold c={teal} style={{ textAlign: "center" }}>This room is finished</T>
+        : <Button title={l ? "Improve this room" : "Fix up this room"} price={price} cash={g.cash} on={!shut} press={() => act.fix(k)} label={(l ? "Improve " : "Fix up ") + sides[k][0] + " for " + fmt(price)} />}
+      <Button quiet title={"Back to the " + rooms[floor][0]} press={back} />
+    </V>
+  );
+}
+export function Room({ g, i, act, show, visit, enter, inside }) {
   const l = g.levels[i], tier = TIERS.findIndex((n) => l < n), at = TIERS[tier], from = tier > 0 ? TIERS[tier - 1] : 0;
   const late = game.slowest(g), slow = late === i, tea = i < 4, best = game.affordable(g, i), gap = at ? at - l : 0, step = game.bulk(g, i, gap), one = game.cost(g, i), j = game.helperIn(g, i);
   const full = !tea && game.rate(g, i) < game.flow(g);
@@ -60,6 +91,21 @@ export function Room({ g, i, act, show, visit, inside }) {
           <Button style={{ flex: 1, paddingHorizontal: 5 }} title="Upgrade" price={one} cash={g.cash} press={() => act.upgrade(i, 1)} label={"Upgrade " + rooms[i][0] + " for " + fmt(one)} />
           {gap > 1 && <Button style={{ flex: 1, paddingHorizontal: 5 }} quiet title={"To level " + at} price={step.price} cash={g.cash} press={() => act.upgrade(i, gap)} label={"Upgrade to level " + at + " for " + fmt(step.price)} />}
           {best.count > 1 && best.count !== gap && <Button style={{ flex: 1, paddingHorizontal: 5 }} quiet title={"Max, +" + best.count} price={best.price} cash={g.cash} press={() => act.upgrade(i, best.count)} label={"Buy " + best.count + " upgrades for " + fmt(best.price)} />}
+        </V>
+      )}
+      {i > 0 && (
+        <V style={{ ...line, gap: 8, paddingBottom: 0 }}>
+          <Head note="Fix them up for extra bonuses.">Side rooms</Head>
+          {sides.flatMap((s, k) => (s[1] === i ? [k] : [])).map((k) => (
+            <B key={k} press={() => enter(k)} label={sides[k][0] + ", " + (g.sides[k] ? "level " + g.sides[k] : "boarded up")} style={{ ...row, justifyContent: "flex-start", minHeight: 50 }}>
+              <Tile size={44} dim={!g.sides[k]}><SideSign kind={sides[k][3]} size={34} fade={!g.sides[k]} /></Tile>
+              <V style={{ flex: 1, gap: 2 }}>
+                <T bold>{sides[k][0]}</T>
+                <T n={13} c={g.sides[k] ? teal : soft}>{g.sides[k] ? sideEffect(g, k, g.sides[k]) : "Boarded up. " + (g.cash >= game.sideCost(g, k) ? "You can fix it now" : "Repairs cost " + fmt(game.sideCost(g, k)))}</T>
+              </V>
+              {g.sides[k] < SIDE_MAX && g.cash >= game.sideCost(g, k) ? <Sign name="up" size={24} /> : <Icon name="next" size={20} c={soft} />}
+            </B>
+          ))}
         </V>
       )}
       <V style={{ ...row, ...line, paddingBottom: 0 }}>
@@ -141,7 +187,7 @@ const Slot = ({ kind }) => (
 const Effect = ({ id }) => (
   <V style={{ ...row, gap: 6 }}>
     <Sign name={moodSigns[id % 4]} size={24} />
-    <T n={14} c={teal} style={{ flex: 1 }}><T n={14} bold c={teal}>{moods[id % 4][0]}.</T> {moods[id % 4][1]}</T>
+    <T n={14} c={teal} style={{ flex: 1 }}><T n={14} bold c={teal}>{moods[id % 4][0]}.</T> {moods[id % 4][2](percent(game.moodOf(id)))}</T>
   </V>
 );
 function Mixing({ g, act, mix, set, collect }) {
@@ -150,7 +196,7 @@ function Mixing({ g, act, mix, set, collect }) {
   const ready = leaves.flatMap((_, a) => (game.hasLeaf(g, a) ? [a] : [])), shut = leaves.flatMap((_, a) => (game.hasLeaf(g, a) ? [] : [a]));
   return (
     <V style={{ gap: 10 }}>
-      <T n={14}>Put two ingredients together to find a new tea. Each new tea raises <T n={14} bold>all your prices by 4%</T>, for good.</T>
+      <T n={14}>Put two ingredients together to find a new tea. Each new tea <T n={14} bold>raises all your prices</T> for good, and rarer ingredients raise them more.</T>
       <V style={row}>
         <Slot kind={mix[0]} />
         <T n={22} bold c={soft}>+</T>
@@ -158,7 +204,7 @@ function Mixing({ g, act, mix, set, collect }) {
         <T n={22} bold c={soft}>=</T>
         <V style={{ ...mid, flex: 1.1 }}>
           <Cup id={Math.max(0, id)} size={62} mystery={!known} />
-          <T n={12} bold={known} style={{ textAlign: "center" }}>{known ? blends[id] : id >= 0 ? "A new tea!" : "Your tea"}</T>
+          <T n={12} bold={known} style={{ textAlign: "center" }}>{known ? blends[id] : id >= 0 ? "New! +" + percent(game.worth(id)) + "%" : "Your tea"}</T>
         </V>
       </V>
       {known ? <Button quiet title="You already found this one" sub="See it in your teas" press={() => collect(id)} />
@@ -205,6 +251,7 @@ function Collection({ g, act, picked, pick, brew }) {
             <T bold n={18}>{known ? blends[id] : "Not found yet"}</T>
             {known ? <V style={{ ...wrap, gap: 4 }}><Ingredient kind={a} size={22} /><T n={13} c={soft}>{leaves[a][0]}</T><Ingredient kind={b} size={22} /><T n={13} c={soft}>{leaves[b][0]}</T></V>
               : <T n={14} c={soft}>{can ? "You have both ingredients. Try some new pairs to find it." : "Needs an ingredient from the " + opener(leaves[missing][1]) + ". Build it first."}</T>}
+            <T n={13} c={known ? teal : soft}>{known ? "Raises" : "Will raise"} all prices by {percent(game.worth(id))}%</T>
             {known && fan >= 0 && <T n={13} c={soft}>{guests[fan][0]}'s favorite</T>}
           </V>
         </V>
@@ -253,8 +300,28 @@ export function Tea({ g, act, show, wish }) {
     </V>
   );
 }
+// Training, and the two talents a helper learns along the way.
+function Training({ g, j, act }) {
+  const l = g.trained[j], full = l >= game.TRAIN_MAX, price = game.trainCost(g, j);
+  return (
+    <V style={{ ...card, gap: 8, marginTop: 8 }}>
+      <V style={row}>
+        <V style={{ flex: 1, gap: 4 }}>
+          <T bold>Level {l} of {game.TRAIN_MAX}</T>
+          <Pips n={l} of={game.TRAIN_MAX} label={"Level " + l + " of " + game.TRAIN_MAX} />
+        </V>
+        {full ? <Sign name="star" size={30} /> : <Button title="Train" price={price} cash={g.cash} press={() => act.train(j)} label={"Train " + helpers[j][0] + " for " + fmt(price)} style={{ minWidth: 108, paddingHorizontal: 6 }} />}
+      </V>
+      {!full && <T n={13} c={soft}>Each level makes their room 5% faster and 5% better paid.</T>}
+      {lessons[j].map((t, n) => {
+        const has = l >= 5 * (n + 1);
+        return <V key={t} style={{ ...row, gap: 6 }}><Sign name={has ? "star" : "lock"} size={20} fade={!has} /><T n={13} c={has ? teal : soft} style={{ flex: 1 }}><T n={13} bold c={has ? teal : soft}>{has ? "" : "Level " + 5 * (n + 1) + ": "}{talents[t][0]}.</T> {talents[t][1]}</T></V>;
+      })}
+    </V>
+  );
+}
 export function Helpers({ g, act }) {
-  const [moving, move] = useState(-1);
+  const [moving, move] = useState(-1), [taught, teach] = useState(-1);
   const order = helpers.map((_, j) => j).sort((a, b) => game.hired(g, b) - game.hired(g, a) || helpers[a][2] - helpers[b][2]);
   return (
     <V>
@@ -269,10 +336,17 @@ export function Helpers({ g, act }) {
                 <T bold>{name}<T n={13} c={soft}>  {what}</T></T>
                 <V style={{ ...row, gap: 4 }}><FloorSign kind={home} size={20} /><T n={13} c={soft} style={{ flex: 1 }}>Best in the {rooms[home][0]}{g.levels[home] ? "" : " (not built yet)"}</T></V>
                 {has ? <T n={13} c={at < 0 ? red : teal}>{at < 0 ? "Not working. Give them a room." : "Working in the " + rooms[at][0] + ", +" + (Math.round(game.help(g, at) * 100) - 100) + "%"}</T> : <T n={13} c={soft}>“{says}”</T>}
-                {has && <V style={{ ...row, gap: 1 }} accessible accessibilityLabel={"Skill " + skill + " of 5"}>{[1, 2, 3, 4, 5].map((s) => <Sign key={s} name="star" size={16} fade={s > skill} />)}</V>}
+                {has && <V style={{ ...row, gap: 1 }} accessible accessibilityLabel={"Experience " + skill + " of 5"}>{[1, 2, 3, 4, 5].map((s) => <Sign key={s} name="star" size={16} fade={s > skill} />)}</V>}
               </V>
-              {has ? <Button quiet title={moving === j ? "Done" : "Move"} press={() => move(moving === j ? -1 : j)} label={"Move " + name} /> : <Button title="Hire" price={price} cash={g.cash} press={() => act.hire(j)} label={"Hire " + name + " for " + fmt(price)} style={{ paddingHorizontal: 7 }} />}
+              {has ? (
+                <V style={{ gap: 6 }}>
+                  <Button quiet={g.trained[j] >= game.TRAIN_MAX || g.cash < game.trainCost(g, j)} title="Train" sub={"Level " + g.trained[j]} press={() => { teach(taught === j ? -1 : j); move(-1); }} label={"Train " + name + ", level " + g.trained[j]} style={{ minHeight: 44 }} />
+                  <Button quiet title={moving === j ? "Done" : "Move"} press={() => { move(moving === j ? -1 : j); teach(-1); }} label={"Move " + name} style={{ minHeight: 44 }} />
+                </V>
+              ) : null}
             </V>
+            {!has && <Button title="Hire" price={price} cash={g.cash} press={() => act.hire(j)} label={"Hire " + name + " for " + fmt(price)} style={{ marginTop: 8 }} />}
+            {has && taught === j && <Training g={g} j={j} act={act} />}
             {moving === j && (
               <V style={{ ...wrap, paddingTop: 8 }}>
                 <T n={14} c={soft} style={{ width: "100%" }}>Where should {name} work?</T>

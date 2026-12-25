@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { Kit } from "../../scenes/tea/kit.mjs";
 import { HEIGHTS, roof, rooms, scaffold } from "../../scenes/tea/rooms.mjs";
-import { STAFF, cast, kinds } from "../../scenes/tea/cast.mjs";
+import { STAFF, cast, kinds, outfit } from "../../scenes/tea/cast.mjs";
 import { parts, seen } from "../../scenes/tea/outside.mjs";
 import { island } from "../../scenes/tea/island.mjs";
 import { leaf } from "../../scenes/tea/front.mjs";
@@ -28,9 +28,22 @@ rooms.forEach((room, i) => {
     for (const w of o.work) assert.ok(cast[w.kind], w.kind);
   }
 });
+// Each repair to a side room shows, and only the damaged stages look worn.
+for (let i = 1; i < 10; i++) {
+  let last;
+  for (let level = 0; level <= 5; level++) {
+    const k = new Kit(), side = content.sides.find((s) => s[1] === i);
+    rooms[i](k, 3, spots(), side[2] < 0 ? [{ level, kind: side[3] }, null] : [null, { level, kind: side[3] }]);
+    assert.ok(k.p.every(Number.isFinite) && k.c.every(Number.isFinite));
+    const look = k.p.length + ":" + k.c.reduce((a, b) => a + b, 0).toFixed(1);
+    assert.notEqual(look, last, side[0] + " looks the same at level " + level);
+    last = look;
+  }
+}
 for (const kind of kinds) {
   const k = new Kit();
   cast[kind].make(k);
+  if (kinds.indexOf(kind) < STAFF) for (const rank of [5, 10]) { const w = outfit(kind, k, rank); assert.ok(w.p.length && w.p.every(Number.isFinite), kind + " has nothing to wear"); }
   assert.ok(k.p.every(Number.isFinite) && k.p.length / 3 < 14000, kind + " is too heavy or broken: " + k.p.length / 3);
 }
 for (let i = 0; i < 10; i++) for (const s of [-1, 1]) {

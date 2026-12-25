@@ -601,27 +601,61 @@ export const kinds = Object.keys(cast);
 // Everyone before this index works here.
 export const STAFF = kinds.indexOf("moss");
 const slot = { body: BODY, head: HEAD, eyes: EYES, armL: ARML, armR: ARMR, legL: LEGL, legR: LEGR, tail: TAIL, ear: EAR, earR: EARR, cup: CUP, tray: TRAY, extra: EXTRA };
+// What trained helpers wear, fitted to each one: a scarf, then a gold crown too.
+export function outfit(kind, made, rank) {
+  const k = new Kit(), at = cast[kind].p.head, p = made.p, n = p.length / 3;
+  // The top of the head and the width of the neck, measured from the sculpture.
+  let top = at[1], wide = 0.16, tx = 0, tz = 0;
+  for (let i = 0; i < n; i++) {
+    const j = made.joint[i * 3], [x, y, z] = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+    if (j === HEAD && Math.abs(x) < 0.12 && y > top) [top, tz] = [y, z];
+    if (j === BODY && Math.abs(y - at[1] + 0.06) < 0.06) wide = Math.max(wide, Math.hypot(x, z - at[2]));
+  }
+  wide = Math.min(0.42, wide + 0.03);
+  if (rank < 10) {
+    const y = at[1] - 0.05;
+    k.ring(0, y, at[2], wide, 0.075, red, { j: BODY });
+    k.ring(0, y + 0.05, at[2], wide * 0.96, 0.05, gold, { j: BODY });
+    for (const [x, long] of [[0.07, 0.42], [0.17, 0.32]]) {
+      k.box(x, y - long, at[2] + wide + 0.03, 0.1, long, 0.04, red, { j: BODY, rx: -0.12 });
+      k.box(x, y - long, at[2] + wide + 0.06, 0.11, 0.05, 0.045, gold, { j: BODY, rx: -0.12 });
+    }
+  } else {
+    k.lathe(tx, top - 0.05, tz, [[0.15, 0], [0.16, 0.02], [0.17, 0.12]], gold, { j: HEAD, raw: 1, two: 1, g: 0.25 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.283;
+      k.lathe(tx + 0.165 * Math.sin(a), top + 0.05, tz + 0.165 * Math.cos(a), [[0.05, 0], [0.001, 0.13]], gold, { j: HEAD, raw: 1, seg: 5, g: 0.25 });
+      k.ball(tx + 0.165 * Math.sin(a), top + 0.18, tz + 0.165 * Math.cos(a), 0.025, 0.025, 0.025, i % 2 ? red : 0x7fd0c0, { j: HEAD, g: 0.5 });
+    }
+  }
+  return k;
+}
 export function troupe(scene) {
   const data = new Float32Array(JOINTS * 3 * 4 * ACTORS);
   const tex = new T.DataTexture(data, JOINTS * 3, ACTORS, T.RGBAFormat, T.FloatType);
   tex.needsUpdate = true;
   shared.uBones.value = tex;
-  const meshes = {}, mat = toon(true);
+  const meshes = {}, worn = {}, mat = toon(true);
   // Characters stand in the open, so give them soft steady lantern light.
   mat.uniforms.uLamps.value[0].set(0, 0, 0, 0);
   for (const n of kinds) {
     const k = new Kit();
     cast[n].make(k);
-    const base = k.geometry(true), g = new T.InstancedBufferGeometry();
-    for (const a in base.attributes) g.setAttribute(a, base.attributes[a]);
-    g.setIndex(base.index);
-    g.setAttribute("aRow", new T.InstancedBufferAttribute(new Float32Array(64), 1));
-    g.setAttribute("aTint", new T.InstancedBufferAttribute(new Float32Array(256), 4));
-    g.instanceCount = 0;
-    const m = new T.Mesh(g, mat);
-    m.frustumCulled = false;
-    scene.add(m);
-    meshes[n] = m;
+    const copies = (kit, count) => {
+      const base = kit.geometry(true), g = new T.InstancedBufferGeometry();
+      for (const a in base.attributes) g.setAttribute(a, base.attributes[a]);
+      g.setIndex(base.index);
+      g.setAttribute("aRow", new T.InstancedBufferAttribute(new Float32Array(count), 1));
+      g.setAttribute("aTint", new T.InstancedBufferAttribute(new Float32Array(count * 4), 4));
+      g.instanceCount = 0;
+      const m = new T.Mesh(g, mat);
+      m.frustumCulled = false;
+      scene.add(m);
+      return m;
+    };
+    meshes[n] = copies(k, 64);
+    // There is only one of each named helper.
+    if (kinds.indexOf(n) < STAFF) worn[n] = [5, 10].map((rank) => Object.assign(copies(outfit(n, k, rank), 1), { rank, visible: false }));
     cast[n].pivots = Array.from({ length: JOINTS }, () => [0, 0, 0]);
     for (const j in cast[n].p) cast[n].pivots[slot[j]] = cast[n].p[j];
   }
@@ -750,6 +784,7 @@ export function troupe(scene) {
   return {
     material: mat,
     draw(actors, t) {
+      for (const k in worn) for (const m of worn[k]) m.visible = false;
       const n = {};
       let row = 0;
       for (const a of actors) {
@@ -763,6 +798,13 @@ export function troupe(scene) {
         g.attributes.aRow.array[i] = row;
         const l = a.light ?? 1;
         g.attributes.aTint.array.set([l, l * (a.shade || 1), l, a.outside ? 1 : 0], i * 4);
+        if (a.rank >= 5) for (const m of worn[a.kind] || []) if (a.rank >= m.rank) {
+          m.visible = true;
+          m.geometry.instanceCount = 1;
+          m.geometry.attributes.aRow.array[0] = row;
+          m.geometry.attributes.aTint.array.set([l, l, l, a.outside ? 1 : 0]);
+          m.geometry.attributes.aRow.needsUpdate = m.geometry.attributes.aTint.needsUpdate = true;
+        }
         row++;
       }
       for (const k of kinds) {

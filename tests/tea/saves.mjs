@@ -23,6 +23,11 @@ for (const key of Object.keys(initial)) for (const v of junk) {
   assert.equal(r.levels.length, 10);
 }
 assert.deepEqual(restore({ ...g, levels: [3, 3, 0, 5, 5] }).levels, [3, 3, 0, 0, 0, 0, 0, 0, 0, 0]);
+// Saves from before side rooms and training keep everything they had.
+const { sides, trained, tips, ...older } = g, moved = restore(older);
+assert.deepEqual([moved.levels, moved.known, moved.helpers, moved.cash], [g.levels, g.known, g.helpers, g.cash]);
+assert.ok(moved.sides.length === 17 && moved.sides.every((n) => n === 0) && moved.trained.every((n) => n === 1));
+assert.deepEqual(restore({ ...g, sides: [9, 2, 5, -1, 3, 4] }).sides.slice(0, 6), [0, 2, 5, 0, 3, 0]);
 assert.deepEqual(restore({ ...g, helpers: [3, 3, 9] }).helpers.slice(0, 4), [3, -1, -1, null]);
 assert.equal(restore({ ...g, tea: 20 }).tea, 2);
 console.log("Saves hold");

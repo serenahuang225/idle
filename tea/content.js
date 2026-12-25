@@ -1,23 +1,23 @@
 // Names and tables. Saves refer to all of these by index, so append, never reorder.
 // Name, price to open, guests a second, coins a guest, cost of the first upgrade.
 const rooms = [
-  ["Boiler Cellar", 0, 0.5, 0, 25, "Hot water for every pot upstairs."],
-  ["Lantern Dock", 0, 0.45, 4, 18, "Where spirits step off their boats."],
-  ["Leaf Pantry", 450, 0.55, 0, 200, "Leaves are dried, roasted and sorted here."],
-  ["Grand Tea Hall", 7000, 0.5, 16, 1500, "The great pot has never once run dry."],
-  ["Paper Rooms", 240000, 0.62, 130, 72000, "Quiet tables behind sliding screens."],
-  ["Steam Kitchen", 1.4e7, 0.72, 1000, 4.2e6, "Dumplings, broth and small sweet things."],
-  ["Moon Garden", 8.6e8, 0.85, 8200, 2.6e8, "A garden that only opens at night."],
-  ["Teacup Baths", 5.2e10, 1, 66000, 1.6e10, "Soak in a cup big enough for six."],
-  ["Cricket Hall", 3.1e12, 1.2, 520000, 9.3e11, "The band plays until the lamps go out."],
-  ["Owner's Attic", 1.9e14, 1.4, 4.2e6, 5.7e13, "Madam Tansy counts every coin twice."],
+  ["Boiler Cellar", 0, 0.5, 0, 150, "Hot water for every pot upstairs."],
+  ["Lantern Dock", 0, 0.45, 4, 110, "Where spirits step off their boats."],
+  ["Leaf Pantry", 600, 0.55, 0, 1600, "Leaves are dried, roasted and sorted here."],
+  ["Grand Tea Hall", 50000, 0.5, 16, 18000, "The great pot has never once run dry."],
+  ["Paper Rooms", 1.2e7, 0.62, 130, 1.4e6, "Quiet tables behind sliding screens."],
+  ["Steam Kitchen", 2.8e9, 0.72, 1000, 1.2e8, "Dumplings, broth and small sweet things."],
+  ["Moon Garden", 1.6e11, 0.85, 8200, 7.5e9, "A garden that only opens at night."],
+  ["Teacup Baths", 4e12, 1, 66000, 4.5e11, "Soak in a cup big enough for six."],
+  ["Cricket Hall", 1e14, 1.2, 520000, 2.6e13, "The band plays until the lamps go out."],
+  ["Owner's Attic", 6e14, 1.4, 4.2e6, 1.5e15, "Madam Tansy counts every coin twice."],
 ];
 // What each floor is for, in plain words.
 const purpose = [
   "Heats the water. Every cup of tea needs it.",
   "Guests arrive here and pay to come in.",
   "Prepares the tea leaves, and lets you mix your own teas.",
-  "Guests sit and drink here. Bigger halls seat more of them.",
+  "Guests sit and drink here. A better hall seats more of them.",
   "Guests pay extra for a quiet private room.",
   "Guests pay extra for a hot meal.",
   "Guests pay extra to sit under the moon.",
@@ -41,16 +41,16 @@ const upgrades = [
 ];
 // Name, what they are, hiring price, the room they know best, a line they say.
 const helpers = [
-  ["Ember", "Salamander", 2500, 0, "Keep the fire fed and it will keep you."],
-  ["Lumi", "Moth", 6000, 3, "I only follow the good lamps."],
-  ["Mr. Reed", "Heron", 30000, 1, "Name, please. And your other name."],
-  ["Burr", "Pangolin", 200000, 2, "You can hear when a leaf is ready."],
-  ["Chef Inka", "Octopus", 8e6, 5, "Eight arms and still not enough spoons."],
-  ["Madam Tansy", "Tortoise", 1.1e14, 9, "Slowly, dear. The money is not going anywhere."],
-  ["Chirr", "Cricket", 2.2e12, 8, "This next one is about rain."],
-  ["Pip", "Teapot", 720000, 4, "Mind the spout!"],
-  ["Mikan", "Cat", 3.6e10, 7, "I swept. Please admire it."],
-  ["Bram", "Badger", 6e8, 6, "No bag too big, no stair too steep."],
+  ["Ember", "Salamander", 12000, 0, "Keep the fire fed and it will keep you."],
+  ["Lumi", "Moth", 30000, 3, "I only follow the good lamps."],
+  ["Mr. Reed", "Heron", 150000, 1, "Name, please. And your other name."],
+  ["Burr", "Pangolin", 1e6, 2, "You can hear when a leaf is ready."],
+  ["Chef Inka", "Octopus", 4e8, 5, "Eight arms and still not enough spoons."],
+  ["Madam Tansy", "Tortoise", 1.1e15, 9, "Slowly, dear. The money is not going anywhere."],
+  ["Chirr", "Cricket", 9e13, 8, "This next one is about rain."],
+  ["Pip", "Teapot", 1.5e7, 4, "Mind the spout!"],
+  ["Mikan", "Cat", 3e12, 7, "I swept. Please admire it."],
+  ["Bram", "Badger", 6e10, 6, "No bag too big, no stair too steep."],
 ];
 // Kind order matches the guests in scenes/tea/cast.mjs.
 // Name, title, floors open before they visit, favorite blend, a line they say.
@@ -98,10 +98,45 @@ const blends = [
   "Half Asleep", "Moon Toast", "Lost Umbrella", "Far Bell", "First Snowfall", "Deep Sky", "Halfmoon Secret",
 ];
 // What a blend does while it is the house tea. The kind is its index mod 4.
+// Name, bonus for the first blend, and what it does. Later blends do up to twice as much.
 const moods = [
-  ["Cozy", "Every floor above the Tea Hall earns 25% more"],
-  ["Bright", "Guests arrive and are served 15% faster"],
-  ["Calm", "Earn 50% more while you are away"],
-  ["Lucky", "Honored guests, festivals and storms pay double"],
+  ["Cozy", 0.25, (n) => `Every floor above the Tea Hall earns ${n}% more`],
+  ["Bright", 0.15, (n) => `Guests arrive and are served ${n}% faster`],
+  ["Calm", 0.5, (n) => `Earn ${n}% more while you are away`],
+  ["Lucky", 1, (n) => `Honored guests, festivals and storms pay ${n}% more`],
 ];
-module.exports = { rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods };
+// What each kind of side room does, and its bonus for every level. The kinds
+// match the furniture in `chamber`, in scenes/tea/wings.mjs.
+const sideKinds = [
+  [0.08, (n) => `The Grand Tea Hall serves ${n}% faster`],
+  [0.08, (n) => `The Lantern Dock lets guests in ${n}% faster`],
+  [0.08, (n) => `The Leaf Pantry works ${n}% faster`],
+  [0.08, (n) => `The Boiler Cellar works ${n}% faster`],
+  [0.06, (n) => `Teas you find raise prices ${n}% more`],
+  [0.15, (n, floor) => `Guests in the ${floor} pay ${n}% more`],
+  [0.05, (n) => `Helpers are ${n}% better at their jobs`],
+];
+const SIDE_MAX = 5;
+// Name, floor, side (-1 left, 1 right), kind.
+const sides = [
+  ["Travelers' Bunks", 1, 1, 1],
+  ["Sack Room", 2, -1, 2], ["Recipe Library", 2, 1, 4],
+  ["Linen Room", 3, -1, 3], ["Corner Parlor", 3, 1, 0],
+  ["Pine Court", 4, -1, 5], ["Paper Bedrooms", 4, 1, 1],
+  ["Spice Store", 5, -1, 2], ["Wash House", 5, 1, 3],
+  ["Cherry Court", 6, -1, 5], ["Stargazer's Library", 6, 1, 4],
+  ["Hush Room", 7, -1, 6], ["Maple Court", 7, 1, 5],
+  ["Musicians' Parlor", 8, -1, 0], ["Napping Room", 8, 1, 6],
+  ["Secret Library", 9, -1, 4], ["Rooftop Court", 9, 1, 5],
+];
+// Helpers learn one of these at level 5 and another at level 10.
+const talents = {
+  swift: ["Quick hands", "Their room serves 20% faster"],
+  charm: ["Good company", "Guests in their room pay 30% more"],
+  thrift: ["Careful shopper", "Upgrades in their room cost 10% less"],
+  host: ["Warm welcome", "Guests fill their hearts 50% faster"],
+  night: ["Night shift", "Earn 20% more while you are away"],
+  echo: ["Loud bell", "The bell lasts 5 seconds longer"],
+};
+const lessons = [["swift", "echo"], ["charm", "host"], ["host", "charm"], ["swift", "thrift"], ["charm", "swift"], ["thrift", "charm"], ["echo", "host"], ["swift", "night"], ["night", "charm"], ["thrift", "swift"]];
+module.exports = { rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, sides, talents, lessons };

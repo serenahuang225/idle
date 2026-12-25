@@ -8,6 +8,8 @@ const tips = [
   { id: "bell", sign: "bell", title: "Try the bell", text: "Ring the big red bell and everyone works three times as fast for " + game.BELL + " seconds.", when: (g) => g.levels[1] >= 3, did: (g) => g.bells > 0 || game.open(g) > 3 },
   { id: "tea", sign: "tea", title: "You can mix a tea", text: "Put two ingredients together to find a new tea. Each one raises all your prices for good.", go: "tea", button: "Mix a tea", when: (g) => g.levels[2] > 0 && g.cash >= game.blendCost(g), did: (g) => g.known.length > 0 },
   { id: "helper", sign: "helpers", title: "You can hire a helper", text: "Put a helper in a room to make it faster and earn more there.", go: "helpers", button: "Meet the helpers", when: (g) => g.levels[2] > 0 && g.cash >= Math.min(...helpers.map((h) => h[2])), did: (g) => g.helpers.some((i) => i !== null) },
+  { id: "side", sign: "up", title: "You can fix up a side room", text: "The boarded-up rooms beside each floor give bonuses once they are repaired. Tap one, or find them under a floor.", go: 1, button: "Show me", when: (g) => g.levels[2] > 0 && g.cash >= game.sideCost(g, 0), did: (g) => g.sides.some(Boolean) },
+  { id: "train", sign: "star", title: "You can train a helper", text: "Trained helpers work better, and learn something special at levels 5 and 10.", go: "helpers", button: "Show me", when: (g) => g.helpers.some((i, j) => i !== null && g.cash >= game.trainCost(g, j)), did: (g) => g.trained.some((l) => l > 1) },
 ];
 const tip = (g) => tips.find((t) => t.when(g) && !t.did(g) && !g.tips.includes(t.id)) || null;
 const close = (g, id) => (g.tips.includes(id) ? g : { ...g, tips: [...g.tips, id] });

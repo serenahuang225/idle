@@ -1,20 +1,26 @@
 // All the rules. State is plain data. Actions return a new state, or the same
 // one when they are not allowed.
-const { rooms, TIERS, MAX, helpers, guests, BEFRIEND, leaves, pairs, blends } = require("./content");
+const { rooms, TIERS, MAX, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, sides, lessons } = require("./content");
 const AWAY = 28800,
   GROWTH = 1.23,
   BELL = 20,
   BELL_REST = 150,
-  STAYS = 100;
+  STAYS = 100,
+  TRAIN_MAX = 10,
+  // Side rooms cost this much more each time, and so does training.
+  SIDE_STEP = 9,
+  TRAIN_STEP = 3;
 const HONORED = [10, 11];
 const TRAINING = [600, 3600, 14400, 57600];
 const initial = {
   version: 1,
-  cash: 25,
-  earned: 25,
+  cash: 120,
+  earned: 120,
   levels: rooms.map((_, i) => +(i < 2)),
   helpers: helpers.map(() => null),
   work: helpers.map(() => 0),
+  trained: helpers.map(() => 1),
+  sides: sides.map(() => 0),
   known: [],
   tea: -1,
   hearts: guests.map(() => 0),
@@ -38,7 +44,7 @@ const initial = {
 };
 const open = (g) => g.levels.filter(Boolean).length;
 const stage = (level) => TIERS.filter((n) => level >= n).length;
-const cost = (g, i, level = g.levels[i]) => (level ? Math.ceil(rooms[i][4] * GROWTH ** (level - 1)) : rooms[i][1]);
+const cost = (g, i, level = g.levels[i]) => (level ? Math.ceil(rooms[i][4] * GROWTH ** (level - 1) * (knows(g, helperIn(g, i), "thrift") ? 0.9 : 1)) : rooms[i][1]);
 // Price of the next `n` upgrades, stopping at the top level.
 function bulk(g, i, n) {
   let price = 0,
@@ -57,21 +63,43 @@ function affordable(g, i) {
   return { price, count };
 }
 const mood = (g) => (g.tea < 0 ? -1 : g.tea % 4);
+// How much a blend's effect gives as the house tea, and what finding it adds to
+// every price. Later blends do more.
+const moodOf = (b) => moods[b % 4][1] * (1 + b / (blends.length - 1));
+const worth = (b) => 0.03 + (0.17 * b) / (blends.length - 1);
+const pouring = (g, kind) => (mood(g) === kind ? moodOf(g.tea) : 0);
+// The bonus from every side room of one kind, or only those on one floor.
+const sideBonus = (g, kind, floor) => sideKinds[kind][0] * sides.reduce((n, s, k) => n + (s[3] === kind && (floor == null || s[1] === floor) ? g.sides[k] : 0), 0);
+const sideCost = (g, k) => (sides[k][1] === 1 ? 2500 : rooms[sides[k][1]][1] * 0.8) * SIDE_STEP ** g.sides[k];
+function fix(g, k) {
+  if (!sides[k] || !g.levels[sides[k][1]] || g.sides[k] >= SIDE_MAX || g.cash < sideCost(g, k)) return g;
+  return { ...g, cash: g.cash - sideCost(g, k), sides: put(g.sides, k, g.sides[k] + 1) };
+}
 const skill = (g, j) => 1 + TRAINING.filter((n) => g.work[j] >= n).length;
 const helperIn = (g, i) => g.helpers.indexOf(i);
+// Whether a helper is at work and has learned a talent.
+const knows = (g, j, talent) => j >= 0 && g.helpers[j] >= 0 && hired(g, j) && lessons[j].some((t, n) => t === talent && g.trained[j] >= 5 * (n + 1));
+const together = (g, talent) => helpers.filter((_, j) => knows(g, j, talent)).length;
+const trainCost = (g, j) => Math.ceil(helpers[j][2] * 0.6 * TRAIN_STEP ** (g.trained[j] - 1));
+function train(g, j) {
+  if (!helpers[j] || !hired(g, j) || g.trained[j] >= TRAIN_MAX || g.cash < trainCost(g, j)) return g;
+  return { ...g, cash: g.cash - trainCost(g, j), trained: put(g.trained, j, g.trained[j] + 1) };
+}
 // A helper makes a room faster and dearer, more so in the room they know best.
 const help = (g, i) => {
   const j = helperIn(g, i);
-  return j < 0 ? 1 : (helpers[j][3] === i ? 1.5 : 1.25) + 0.05 * (skill(g, j) - 1);
+  return j < 0 ? 1 : 1 + ((helpers[j][3] === i ? 0.5 : 0.25) + 0.05 * (skill(g, j) - 1) + 0.05 * (g.trained[j] - 1)) * (1 + sideBonus(g, 6));
 };
+// The side rooms that speed up the hall, dock, pantry and boiler.
+const SPEEDS = [3, 1, 2, 0];
 const rate = (g, i) =>
   g.levels[i]
-    ? rooms[i][2] * (1 + 0.05 * (g.levels[i] - 1)) * 1.4 ** stage(g.levels[i]) * help(g, i) * (mood(g) === 1 ? 1.15 : 1)
+    ? rooms[i][2] * (1 + 0.05 * (g.levels[i] - 1)) * 1.4 ** stage(g.levels[i]) * help(g, i) * (1 + pouring(g, 1)) * (i < 4 ? 1 + sideBonus(g, SPEEDS.indexOf(i)) : 1) * (knows(g, helperIn(g, i), "swift") ? 1.2 : 1)
     : 0;
 const friend = (g, k) => BEFRIEND.filter((n) => g.hearts[k] >= n).length;
 const friendships = (g) => guests.reduce((n, _, k) => n + friend(g, k), 0);
 const bonuses = (g) => ({
-  blends: 0.04 * g.known.length,
+  blends: g.known.reduce((n, b) => n + worth(b), 0) * (1 + sideBonus(g, 4)),
   friends: 0.02 * friendships(g),
   goals: 0.03 * g.goal,
   // Better water, boats and leaves make every cup worth a little more.
@@ -85,7 +113,9 @@ const fee = (g, i) =>
   help(g, i) *
   boost(g) *
   (i === 1 && g.levels[2] ? 2 : 1) *
-  (i > 3 && mood(g) === 0 ? 1.25 : 1);
+  (i > 3 ? 1 + pouring(g, 0) : 1) *
+  (1 + sideBonus(g, 5, i)) *
+  (knows(g, helperIn(g, i), "charm") ? 1.3 : 1);
 // Tea needs water, guests, leaves and seats. The slowest one sets the pace.
 const chain = (g) => [0, 1, 2, 3].filter((i) => g.levels[i]);
 const flow = (g) => Math.min(...chain(g).map((i) => rate(g, i)));
@@ -131,7 +161,7 @@ function assign(g, j, i) {
   return { ...g, helpers: list };
 }
 const hasLeaf = (g, a) => open(g) >= leaves[a][1];
-const blendCost = (g) => Math.max(150, Math.floor(income(g) * 75 * 1.05 ** g.known.length));
+const blendCost = (g) => Math.max(150, Math.floor(income(g) * 60)); // the same wait every time
 const canBlend = (g, b) => !!pairs[b] && pairs[b].every((a) => hasLeaf(g, a));
 function blend(g, a, b) {
   const id = pairs.findIndex(([x, y]) => x === Math.min(a, b) && y === Math.max(a, b));
@@ -139,9 +169,10 @@ function blend(g, a, b) {
   return { ...g, cash: g.cash - blendCost(g), known: [...g.known, id], tea: g.tea < 0 ? id : g.tea };
 }
 const pour = (g, id) => (g.known.includes(id) && g.tea !== id ? { ...g, tea: id } : g);
+const bellTime = (g) => BELL + 5 * together(g, "echo");
 function ring(g) {
   if (bellWait(g) || ringing(g)) return g;
-  return { ...g, bell: g.stamp + BELL * 1000, bells: g.bells + 1 };
+  return { ...g, bell: g.stamp + bellTime(g) * 1000, bells: g.bells + 1 };
 }
 const visitors = (g) => guests.flatMap(([, , at], k) => (open(g) + 1 > at ? [k] : []));
 
@@ -184,6 +215,9 @@ const goals = [
   ["Hire everyone", (g) => [g.helpers.filter((x) => x !== null).length, 10], "helpers"],
   ["Upgrade the Owner's Attic to level 50", (g) => [g.levels[9], 50], 9],
   ["Upgrade every floor to level 100", (g) => [g.levels.filter((l) => l >= 100).length, 10], "floors"],
+  ["Fix up 5 side rooms", (g) => [g.sides.filter(Boolean).length, 5], "floors"],
+  ["Train a helper to level 5", (g) => [Math.max(...g.trained), 5], "helpers"],
+  ["Finish every side room", (g) => [g.sides.filter((n) => n >= SIDE_MAX).length, sides.length], "floors"],
 ];
 function goal(g) {
   if (!goals[g.goal]) return null;
@@ -223,7 +257,7 @@ function happenings(g, seconds) {
   }
   return { ...g, vip, event, nextVip, nextEvent, serial, seed };
 }
-const luck = (g) => (mood(g) === 3 ? 2 : 1);
+const luck = (g) => 1 + pouring(g, 3);
 const eventPrize = (g) => prize(g, g.event?.kind === "storm" ? 25 : 14) * luck(g);
 function answer(g, id) {
   if (!g.event || !g.event.spots.some((s) => s.id === id)) return g;
@@ -249,8 +283,8 @@ function advance(g, now, watching = false) {
   if (gap < 1) return now < g.stamp - 60000 ? { ...g, stamp: now, bell: 0, vip: null, event: null } : g;
   const seconds = Math.min(AWAY, gap), away = gap > 60;
   const rung = Math.max(0, Math.min(seconds, (g.bell - g.stamp) / 1000));
-  const made = income(g) * (seconds + 2 * rung) * (away && mood(g) === 2 ? 1.5 : 1);
-  const list = visitors(g).filter((k) => !HONORED.includes(k)), each = (flow(g) * seconds) / Math.max(1, list.length);
+  const made = income(g) * (seconds + 2 * rung) * (away ? (1 + pouring(g, 2)) * (1 + 0.2 * together(g, "night")) : 1);
+  const list = visitors(g).filter((k) => !HONORED.includes(k)), each = ((flow(g) * seconds) / Math.max(1, list.length)) * (1 + 0.5 * together(g, "host"));
   const hearts = g.hearts.map((h, k) => (list.includes(k) ? h + each * (g.tea === guests[k][3] ? 3 : 1) : h));
   const work = g.work.map((w, j) => (g.helpers[j] >= 0 && hired(g, j) ? w + seconds : w));
   const after = { ...pay(g, made), hearts, work, stamp: g.stamp + gap * 1000 };
@@ -285,6 +319,8 @@ function restore(saved) {
     return i;
   });
   g.work = helpers.map((_, j) => amount(g.work?.[j], 0));
+  g.trained = helpers.map((_, j) => (count(g.trained?.[j], 1, TRAIN_MAX) ? g.trained[j] : 1));
+  g.sides = sides.map((s, k) => (g.levels[s[1]] && count(g.sides?.[k], 0, SIDE_MAX) ? g.sides[k] : 0));
   g.hearts = guests.map((_, k) => amount(g.hearts?.[k], 0));
   g.known = Array.isArray(g.known) ? [...new Set(g.known)].filter((b) => count(b, 0, blends.length - 1)) : [];
   if (!g.known.includes(g.tea)) g.tea = g.known.length ? g.known[0] : -1;
@@ -293,10 +329,11 @@ function restore(saved) {
   const e = g.event;
   if (!record(e) || !["festival", "storm"].includes(e.kind) || !Number.isFinite(e.until) || !Array.isArray(e.spots) || !e.spots.length || !e.spots.every((s) => record(s) && count(s.id) && g.levels[s.room] && Number.isFinite(s.x))) g.event = null;
   // A clock set forward and back must not leave the bell stuck.
-  if (g.bell > g.stamp + BELL * 1000) g.bell = 0;
+  if (g.bell > g.stamp + bellTime(g) * 1000) g.bell = 0;
   return g;
 }
 module.exports = {
+  SIDE_MAX, TRAIN_MAX, bellTime, fix, knows, moodOf, sideBonus, sideCost, train, trainCost, worth,
   AWAY, BELL, BELL_REST, HONORED, advance, affordable, answer, assign, backlog, bellWait, blend, blendCost, bonuses, boost, build, bulk, canBlend, canServe,
   claim, cost, eventPrize, fee, flow, friend, friendships, goal, goals, hasLeaf, help, helperIn, hire, hired, income, incomeOf, initial, open, pour, prize,
   rate, restore, ring, ringing, serve, served, skill, slowest, stage, upgrade, vipPrize, visitors,

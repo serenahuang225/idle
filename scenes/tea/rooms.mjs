@@ -3,6 +3,7 @@
 import { SWING, SPIN, CLOTH, LEAF, BOB } from "./kit.mjs";
 import { C, X, Z, basket, cloth, cup, cushion, eave, fire, jar, lantern, noren, post, rail, shelf, shell, table, tau, teapot, tree } from "./parts.mjs";
 import { REACH, loft, shoulders, wings } from "./wings.mjs";
+import { age, ruin, wear } from "./worn.mjs";
 import { DEEP, foot } from "./outside.mjs";
 import { GAP } from "./front.mjs";
 import { face, island } from "./island.mjs";
@@ -494,9 +495,13 @@ function attic(k, s, o) {
   loft(k, o, 4.6, h, { bare: 1, seed: 2, stairs: 1 });
   k.panel(0, 4.6, Z + 0.03, 2 * X, h - 5, C.white, { t: "books", uv: [4, 1] });
 }
-export const rooms = [cellar, dock, pantry, hall, salon, kitchen, garden, baths, music, attic].map((fn, i) => (k, s, o) => {
+export const rooms = [cellar, dock, pantry, hall, salon, kitchen, garden, baths, music, attic].map((fn, i) => (k, s, o, sides) => {
+  // Rooms open run-down, and the first three milestones each repair a little.
+  const from = k.p.length / 3, lamps = o.lamps.length, w = wear(s);
   fn(k, s, o);
-  wings(k, o, i, H[i]);
+  ruin(k, o, i, H[i], w);
+  age(k, o, from, lamps, w);
+  wings(k, o, i, H[i], sides);
 });
 export const BUILD = 3.1;
 // The next floor before it opens: bamboo poles, tarps and crates.

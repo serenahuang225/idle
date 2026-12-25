@@ -68,7 +68,9 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only (als
 - `blocks()` in `ink.mjs` cuts away whatever stands between the camera and the room being looked at. `peek` in `scene.js` picks that room and turns it off for the whole tower, the closed front and the back.
 - The memory book is `tea/Book.js`, with its list rules in `tea/memories.js`. Pictures are stored by `tea/shelf.js` (files) and `tea/shelf.web.js` (IndexedDB), which must keep the same functions. Taking a photo calls `window.snap()` in the scene, which answers with a `photo` message.
 - Floors, helpers and guests use the same order in `tea/content.js`, `rooms.mjs` and `cast.mjs` (ten staff first, then guests). Saves and `tea/portraits/` use it too, so append only.
-- Prices, fees and `GROWTH` are tuned together. Rerun `tests/tea/pacing.mjs` after changing any of them.
+- `sides` in `tea/content.js` lists the 17 side rooms and `sideKinds` what each kind does. A kind's number is also its furniture in `chamber` (`scenes/tea/wings.mjs`) and its picture in `tea/icons.js`. `lessons` gives each helper two `talents`, which count only while the helper is in a room.
+- `scenes/tea/worn.mjs` draws the damage. `wear(level)` runs from 3 (falling apart) to 0, for a floor's stage and a side room's level alike. A floor is redrawn when `lookOf(i)` in `scene.js` changes.
+- Prices, side room and training costs, fees and `GROWTH` are tuned together. Rerun `tests/tea/pacing.mjs` after changing any of them.
 - Honored guests and events start only in live play, as in the spa.
 - Characters and places must stay original. The style is hand-painted anime, but nothing copies a film.
 

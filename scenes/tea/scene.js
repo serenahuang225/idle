@@ -9,6 +9,7 @@ import { X, Z, basket, teapot } from "./parts.mjs";
 import { whale } from "./wings.mjs";
 import { clear, space, settled, touching } from "./crowd.mjs";
 import { hinge, leaf } from "./front.mjs";
+import { age, patch, wear } from "./worn.mjs";
 import { foot, parts, seen } from "./outside.mjs";
 T.ColorManagement.enabled = false;
 document.head.insertAdjacentHTML("beforeend", `<style>
@@ -93,17 +94,28 @@ works.userData.h = BUILD;
 let topY = null;
 const topAt = () => base[open] + (open < 10 ? BUILD : 0);
 const queue = [], skins = [];
-function furnish(i, stage) {
-  // The outside walls never change, so they are only made once.
+// What a floor looks like depends on its stage and its two side rooms.
+const sidesOf = (i) => data.sides?.[i] || [];
+const lookOf = (i) => data.stages[i] + ":" + sidesOf(i).map((s) => s?.level).join();
+function furnish(i) {
+  const stage = data.stages[i];
+  // The outside walls keep their shape, so they are only made once.
   if (i && !skins[i]) for (const m of (skins[i] = parts.map((part) => make((k, o) => part(k, o, i, HEIGHTS[i]))))) place(m, base[i]);
-  const old = built[i], m = make((k, o) => rooms[i](k, stage, o), i);
-  m.userData.stage = stage;
+  const old = built[i], m = make((k, o) => rooms[i](k, stage, o, sidesOf(i)), i);
+  m.userData.look = lookOf(i);
+  for (const s of skins[i] || []) s.material.uniforms.uFade.value = 1 - 0.09 * wear(stage);
   place(m, base[i]);
   if (old) {
     toss(old);
     m.userData.flash = 1;
   }
   built[i] = m;
+  // A mended floor needs a mended front.
+  if (fronts[i] && fronts[i][0].userData.worn !== wear(stage)) {
+    const was = fronts[i];
+    hang(i);
+    fronts[i].forEach((f, n) => { f.userData.t = was[n].userData.t; f.rotation.copy(was[n].rotation); f.scale.copy(was[n].scale); f.visible = was[n].visible; toss(was[n]); });
+  }
   staffRoom(i);
   vapour();
 }
@@ -120,10 +132,15 @@ let steamAt = 0;
 const fronts = [];
 let shut = false, turned = -9, lead = 0;
 function hang(i) {
+  const w = i ? wear(data.stages[i]) : 0;
   fronts[i] = [-1, 1].map((s) => {
-    const m = make((k, o) => leaf(k, o, s, i, HEIGHTS[i]));
+    const m = make((k, o) => {
+      leaf(k, o, s, i, HEIGHTS[i]);
+      if (w) k.at(-hinge(s, i), 0, 0, 0, 1, () => patch(k, w, HEIGHTS[i], s * 2.3, i * 2 + s));
+      age(k, o, 0, 0, w);
+    });
     place(m, base[i]);
-    Object.assign(m.userData, { s, t: 0, h: HEIGHTS[i] });
+    Object.assign(m.userData, { s, t: 0, h: HEIGHTS[i], worn: w });
     m.position.x = hinge(s, i);
     m.visible = false;
     return m;
@@ -195,8 +212,8 @@ function staffRoom(i) {
 // Named helpers stand at the front of whichever room they were given.
 function hands() {
   for (const a of actors) if (a.helper) a.gone = true;
-  for (const { kind, room } of data?.staff || [])
-    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, act: "helper", ry: 0.2 }));
+  for (const { kind, room, rank } of data?.staff || [])
+    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank, act: "helper", ry: 0.2 }));
 }
 const LIFT = 5.5;
 function walkTo(floor, x, z, y) {
@@ -773,7 +790,9 @@ function tap(x, y) {
   }
   if (near) near.joy = time + 1.1;
   const i = base.findIndex((b, j) => j < open && hit.y >= b - 0.3 && hit.y < base[j + 1] - 0.3);
-  if (i >= 0) send({ type: "room", room: i, guest: near ? kinds.indexOf(near.kind) : -1 });
+  // Front rooms and side rooms sit next to each other, with the lift between.
+  const side = !front || shut ? 0 : hit.x > X + 1.5 ? 1 : hit.x < -X - 0.1 && i > 1 ? -1 : 0;
+  if (i >= 0) send({ type: "room", room: i, side, guest: near ? kinds.indexOf(near.kind) : -1 });
   else send({ type: hit.y > base[open] && hit.y < base[open] + BUILD && open < 10 ? "build" : "sky" });
 }
 
@@ -831,7 +850,8 @@ window.pulse = (d) => {
   }
   // Furnish what the player can see first.
   d.stages.forEach((s, i) => {
-    if (s >= 0 && built[i]?.userData.stage !== s && !queue.some((q) => q[0] === i && q[1] === s)) queue.push([i, s, !first]);
+    const now = lookOf(i);
+    if (s >= 0 && built[i]?.userData.look !== now && !queue.some((q) => q[0] === i && q[1] === now)) queue.push([i, now, !first]);
   });
   if (d.view && (d.view.turns || 0) !== turns) {
     if (!first) goal.yaw += (((d.view.turns || 0) - turns) * lap) / 4;
@@ -864,7 +884,9 @@ window.pulse = (d) => {
       const i = d.view.room;
       goal.y = i >= open ? base[open] + 1 : base[i] + Math.min(HEIGHTS[i] / 2, 4.6);
       goal.zoom = d.view.zoom || 1;
-      goal.x = 0;
+      // A side room slides into the middle of the view.
+      const f = foot(i);
+      goal.x = d.view.side > 0 ? (X + 1.85 + f.r) / 2 : d.view.side < 0 ? (f.l - X) / 2 : 0;
       flick = 0;
       if (first) Object.assign(look, goal);
     }
@@ -903,8 +925,8 @@ function loop(now) {
   if (queue.length) {
     queue.sort((a, b) => Math.abs(base[a[0]] - goal.y) - Math.abs(base[b[0]] - goal.y));
     const [i, s, fresh] = queue.shift(), isNew = !built[i];
-    if (data.stages[i] === s) {
-      furnish(i, s);
+    if (lookOf(i) === s) {
+      furnish(i);
       if (fresh && isNew) built[i].userData.grow = 0;
     }
     if (!queue.length) {

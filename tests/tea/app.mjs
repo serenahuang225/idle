@@ -78,7 +78,7 @@ const parts = [
     assert.equal((await read()).goal, 10);
   },
   async function building() {
-    const { p, press, frame, read } = await start({ ...now, cash: 1e9 });
+    const { p, press, frame, read } = await start({ ...now, cash: 1e12 });
     await press("Floors");
     await press(/^Build Moon Garden/);
     await p.getByText("Moon Garden is open").waitFor();
@@ -206,6 +206,37 @@ const parts = [
     }
     await press("Close the memory book");
   },
+  async function repairing() {
+    const { p, press, read, frame } = await start({ ...now, cash: 1e9, trained: [4, 1, 1, 1, 1, 1, 1, 1, 1, 1] });
+    await press("Floors");
+    await press(/^Leaf Pantry, level/);
+    await press(/^Recipe Library, boarded up/);
+    await p.getByText("Boarded up", { exact: true }).waitFor();
+    await frame.waitForFunction("tower.look.x > 6");
+    await p.waitForTimeout(600);
+    await p.screenshot({ path: "screenshots/tea/side-old.png" });
+    await press(/^Fix up Recipe Library/);
+    await p.getByText("Recipe Library is open again").waitFor();
+    await press(/^Improve Recipe Library/);
+    await press(/^Improve Recipe Library/);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: "screenshots/tea/side-new.png" });
+    assert.equal((await read()).sides[2], 3);
+    // Tapping a side room in the scene opens it too.
+    await press("Close Recipe Library");
+    await p.waitForTimeout(1200);
+    const spot = await frame.evaluate("tower.point(9, tower.base[2] + 1.5)");
+    await p.mouse.click(...spot);
+    await p.getByRole("region", { name: "Recipe Library" }).waitFor();
+    // Training teaches a talent and gives the helper something to wear.
+    await press("Helpers");
+    await press("Train Ember, level 4");
+    await press(/^Train Ember for/);
+    await p.getByText("Ember learned Quick hands").waitFor();
+    await p.screenshot({ path: "screenshots/tea/training.png" });
+    assert.equal((await read()).trained[0], 5);
+    assert.equal(await frame.evaluate("tower.actors.find((a) => a.helper && a.kind === 'ember').rank"), 5);
+  },
   async function resetting() {
     const { p, press, read, frame } = await start({ ...now, music: false, haptics: false });
     await press("Settings");
@@ -264,6 +295,6 @@ const parts = [
 // Separate browser profiles, so the parts can run side by side.
 const results = await Promise.allSettled(parts.map((f) => f()));
 await b.close();
-results.forEach((r, i) => { if (r.status === "rejected") console.error(parts[i].name, "failed:", r.reason.message.slice(0, 900)); else console.log(parts[i].name, "ok"); });
+results.forEach((r, i) => { if (r.status === "rejected") console.error(parts[i].name, "failed:", r.reason.stack.slice(0, 900)); else console.log(parts[i].name, "ok"); });
 if (errors.length) console.error([...new Set(errors)].join("\n").slice(0, 1500));
 assert.ok(!errors.length && results.every((r) => r.status === "fulfilled"));

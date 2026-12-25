@@ -1,6 +1,7 @@
 // Galleries, side wings and the sky whale: everything that makes the tower big.
 import { BOB, CLOTH, SWING } from "./kit.mjs";
 import { C, X, Z, basket, cloth, cushion, jar, lantern, post, rail, shelf, table, tree } from "./parts.mjs";
+import { age, finery, shutRoom, tired, wear } from "./worn.mjs";
 const pick = (list, n) => list[((n % list.length) + list.length) % list.length];
 // An upper gallery along the back wall, with stairs up the left side.
 export function loft(k, o, y, h, opt = {}) {
@@ -79,12 +80,14 @@ function skirt(k, side, x0, x1, y, seed) {
   const [a, b, c] = out(1, 1);
   lantern(k, { lamps: [] }, a - side * 0.1, b - 0.62, c - 0.08, 0.17, seed % 2 ? 0xff9a6a : 0xffc877, 1.25, b - 0.05);
 }
-export function wings(k, o, i, H) {
+// `sides` holds the level (0 to 5) and kind of the left and right side rooms.
+export function wings(k, o, i, H, sides = []) {
   const w = REACH[i];
   if (!w) return;
   for (const side of [-1, 1]) {
     // Guests land on the left of the dock, so that side stays open.
     if (i === 1 && side < 0) continue;
+    const { level = 3, kind = -1 } = sides[side < 0 ? 0 : 1] || {}, w0 = wear(level), from = k.p.length / 3, lit = o.lamps.length;
     const near = side < 0 ? -X : GAP, far = side < 0 ? -X - w : GAP + w, mid = (near + far) / 2;
     const storeys = Math.max(1, Math.round(H / 3.3)), h = H / storeys;
     for (let s = 0; s < storeys; s++) {
@@ -102,12 +105,18 @@ export function wings(k, o, i, H) {
           post(k, x - cw / 2, -1.8, h - 0.2, C.red, 0.09, y);
         }
         const old = { lamps: o.lamps, steam: [], stand: [] };
-        k.at(0, 0, 0, 0, 1, () => {});
-        chamberAt(k, old, (q * 3 + i) % 7, x, y, cw, h, q);
+        if (!level) {
+          shutRoom(k, o, x, y, cw, h, q);
+          continue;
+        }
+        // Every other chamber shows what this side room is for.
+        chamberAt(k, old, kind >= 0 && (s + r) % 2 === 0 ? kind : (q * 3 + i) % 7, x, y, cw, h, q);
+        if (w0) tired(k, x, y, cw, h, q, w0);
         o.steam.push(...old.steam);
         o.stand.push(...old.stand);
         lantern(k, o, x + 0.15 * Math.sin(q), y + h - 0.95, -1.2, 0.17, q % 2 ? 0xffb765 : 0xffc877, 1.2, y + h - 0.2);
       }
+      if (level > 3) finery(k, Math.min(near, far) + 0.2, Math.max(near, far) - 0.2, y, h, level);
       rail(k, near + side * (side > 0 ? 0 : 0.2), 0.02, far, 0.02, y, 0.48);
       for (const x of [near + side * 0.08, far]) k.cyl(x, y, -0.02, 0.1, h - 0.2, C.red);
       if (s === storeys - 1 || s % 2 === 0) skirt(k, side, near, far, y + h - 0.08, n);
@@ -118,7 +127,8 @@ export function wings(k, o, i, H) {
       rail(k, X, -4.05, GAP, -4.05, 0, 0.5);
     }
     // Banners hung from the outer eaves.
-    if (i % 2 === 0) cloth(k, far + side * 0.45, H - 0.75, 0.55, 0.62, Math.min(3.4, H * 0.5), pick(["noren", "waves", "indigo"], i), C.white, { uv: [1, 2] });
+    if (level && i % 2 === 0) cloth(k, far + side * 0.45, H - 0.75, 0.55, 0.62, Math.min(3.4, H * 0.5), pick(["noren", "waves", "indigo"], i), C.white, { uv: [1, 2] });
+    age(k, o, from, lit, w0);
   }
 }
 // Tables measure from the floor, so lift the small ones to their storey.

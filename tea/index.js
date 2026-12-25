@@ -10,16 +10,16 @@ import Scene from "./Scene";
 import ErrorBoundary from "./ErrorBoundary";
 import useMusic from "./music";
 import { Book, PhotoMode, useMemories } from "./Book";
-import { Floors, Guests, Helpers, Room, Tea } from "./Panels";
-import { Cup, FloorSign, Ingredient, Sign, Tile } from "./icons";
+import { Floors, Guests, Helpers, Room, SideRoom, Tea, sideEffect } from "./Panels";
+import { Cup, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
 import { B, Bar, Button, Coin, Dialog, Face, Icon, Paper, T, fill, fmt, gold, ink, mid, paper, red, row, shade, soft, timeAway, useBack } from "./ui";
 const game = require("./game");
-const { rooms, purpose, helpers, guests, blends, leaves, pairs, upgrades } = require("./content");
+const { rooms, sides, purpose, helpers, guests, blends, leaves, pairs, upgrades, talents, lessons } = require("./content");
 const { tip, close } = require("./tips");
 const { loadSave, writeSave } = require("./save");
 const web = Platform.OS === "web";
 // Everything the player decides. advance() keeps these references unchanged.
-const choices = (g) => [g.levels, g.helpers, g.known, g.tea, g.goal, g.bells, g.honored, g.events, g.sound, g.music, g.haptics, g.still, g.tips];
+const choices = (g) => [g.levels, g.helpers, g.trained, g.sides, g.known, g.tea, g.goal, g.bells, g.honored, g.events, g.sound, g.music, g.haptics, g.still, g.tips];
 const same = (a, b) => a.every((v, i) => v === b[i]);
 const tabs = [["floors", "tower", "Floors"], ["tea", "tea", "Tea"], ["helpers", "helpers", "Helpers"], ["guests", "guests", "Guests"]];
 function Game() {
@@ -28,6 +28,7 @@ function Game() {
   const [ready, load] = useState(false);
   const [panel, open] = useState(null);
   const [room, choose] = useState(1);
+  const [side, enter] = useState(0); // which side room the "side" panel shows
   const [view, move] = useState({ room: 1, zoom: 1, command: 0 });
   const [note, say] = useState(null);
   const [away, showAway] = useState(null);
@@ -109,12 +110,20 @@ function Game() {
         tell({ title: upgrades[i][a - 1], text: "New in the " + rooms[i][0] + ". It serves faster and charges more.", floor: i });
       }
     }),
+    fix: (k) => run((s) => game.fix(s, k), "build", (s) => {
+      celebrate((c) => c + 1);
+      tell({ title: s.sides[k] === 1 ? sides[k][0] + " is open again" : sides[k][0] + " is now level " + s.sides[k], text: sideEffect(s, k, s.sides[k]) + ".", side: sides[k][3] });
+    }),
+    train: (j) => run((s) => game.train(s, j), "cheer", (s) => {
+      const l = s.trained[j], learned = l === 5 || l === 10 ? talents[lessons[j][l / 5 - 1]] : null;
+      tell(learned ? { title: helpers[j][0] + " learned " + learned[0], text: learned[1] + ". Look out for a new " + (l === 5 ? "scarf" : "crown") + ".", of: "helpers", kind: j } : { title: helpers[j][0] + " is now level " + l, text: "Their room is faster and earns more.", of: "helpers", kind: j });
+    }),
     hire: (j) => run((s) => game.hire(s, j), "cheer", () => tell({ title: helpers[j][0] + " joins the house", text: "“" + helpers[j][4] + "”", of: "helpers", kind: j })),
     assign: (j, i) => run((s) => game.assign(s, j, i), "tap"),
     blend: (a, b) => run((s) => game.blend(s, a, b), "pour", (s) => tell({ title: "You found " + blends[s.known[s.known.length - 1]], text: leaves[a][0] + " and " + leaves[b][0].toLowerCase() + ". All your prices went up.", cup: s.known[s.known.length - 1] })),
     pour: (b) => run((s) => game.pour(s, b), "pour"),
     claim: () => run(game.claim, "cheer", () => celebrate((c) => c + 1)),
-    ring: () => run(game.ring, "bell", () => { celebrate((c) => c + 1); tell({ title: "All hands!", text: "Everyone works three times as fast for " + game.BELL + " seconds.", sign: "bell" }); }),
+    ring: () => run(game.ring, "bell", () => { celebrate((c) => c + 1); tell({ title: "All hands!", text: "Everyone works three times as fast for " + game.bellTime(g) + " seconds.", sign: "bell" }); }),
     serve: () => {
       const k = g.vip?.kind;
       meet(false);
@@ -175,6 +184,14 @@ function Game() {
     choose(to);
     open("room");
     look(to, 1);
+  }
+  // Opens a side room and slides it into view.
+  function visit(k) {
+    play("tap");
+    enter(k);
+    choose(sides[k][1]);
+    open("side");
+    look(sides[k][1], 1, { side: sides[k][2] });
   }
   // For testing: a new tower. Photos and settings stay.
   function startOver() {
@@ -247,9 +264,11 @@ function Game() {
         const staff = msg.guest < helpers.length, k = staff ? msg.guest : msg.guest - helpers.length, who = staff ? helpers[k] : guests[k];
         tell({ title: who[0], text: "“" + who[4] + "”", of: staff ? "helpers" : "guests", kind: k });
       }
+      const k = msg.side ? sides.findIndex((s) => s[1] === msg.room && s[2] === msg.side) : -1;
+      if (k >= 0) return visit(k);
       choose(msg.room);
       open("room");
-      if (room !== msg.room || panel !== "room" || view.all || view.room !== msg.room) look(msg.room, view.all ? 1 : Math.max(1, view.zoom || 1));
+      if (room !== msg.room || panel !== "room" || view.all || view.side || view.room !== msg.room) look(msg.room, view.all ? 1 : Math.max(1, view.zoom || 1));
     }
   }
   if (!ready) return <V style={[fill, mid, { backgroundColor: "#2b2440" }]}><T c={paper} n={18}>Warming the pot…</T></V>;
@@ -257,9 +276,10 @@ function Game() {
   const top = safe.top + 10, sheet = panel ? Math.min(height * (panel === "tea" ? 0.58 : 0.5), 500) : 0, base = safe.bottom + 10;
   const design = {
     stages: g.levels.map((l) => (l ? game.stage(l) : -1)),
+    sides: rooms.map((_, i) => [-1, 1].map((s) => { const k = sides.findIndex((r) => r[1] === i && r[2] === s); return k < 0 ? null : { level: g.sides[k], kind: sides[k][3] }; })),
     flow: game.flow(g), queue: game.backlog(g, 1), water: game.backlog(g, 0), leaf: game.backlog(g, 2),
     kinds: game.visitors(g).filter((k) => !game.HONORED.includes(k)),
-    staff: g.helpers.flatMap((i, kind) => (i >= 0 && i !== null ? [{ kind, room: i }] : [])),
+    staff: g.helpers.flatMap((i, kind) => (i >= 0 && i !== null ? [{ kind, room: i, rank: g.trained[kind] }] : [])),
     pay: rooms.map((r, i) => (r[3] && g.levels[i] ? fmt(game.fee(g, i)) : null)),
     next: next && !panel ? { name: next[0], price: fmt(next[1]), ready: g.cash >= next[1] } : null,
     event: g.event ? { kind: g.event.kind, spots: g.event.spots } : null,
@@ -269,8 +289,8 @@ function Game() {
   };
   // Building is paid for in one go, so its goal shows the savings.
   const saving = !!aim && !!next && aim.to === "floors" && aim.need === n + 1;
-  const hint = panel || scene ? null : tip(g);
-  const title = { room: rooms[room][0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests" }[panel];
+  const hint = panel || scene || view.all ? null : tip(g);
+  const title = { room: rooms[room][0], side: sides[side][0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests" }[panel];
   const float = { width: 50, height: 50, borderRadius: 7, borderWidth: 2, borderColor: ink, backgroundColor: paper, boxShadow: "0 3px 0 #7a2622" };
   const busy = !!(away || trouble || vip || settings || erasing), covered = busy || !!scene, hide = scene ? { display: "none" } : null;
   return (
@@ -307,6 +327,7 @@ function Game() {
             {note.of && <Face of={note.of} kind={note.kind} size={46} />}
             {note.cup != null && <Cup id={note.cup} size={50} />}
             {note.floor != null && <FloorSign kind={note.floor} size={44} />}
+            {note.side != null && <SideSign kind={note.side} size={44} />}
             {note.sign && <Sign name={note.sign} size={40} />}
             <V style={{ flex: 1, paddingHorizontal: 4 }}>
               <T bold c={red}>{note.title}</T>
@@ -339,12 +360,13 @@ function Game() {
         {panel && (
           <Paper role="region" aria-label={title} style={{ height: sheet, overflow: "hidden" }}>
             <V style={{ ...row, paddingLeft: 10, minHeight: 50, backgroundColor: red, borderBottomWidth: 2, borderColor: ink, boxShadow: "inset 0 -3px 0 #e3b04e, inset 0 2px 0 #c95a4a" }}>
-              <V style={{ ...mid, width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: gold, backgroundColor: paper }}>{panel === "room" ? <FloorSign kind={room} size={27} /> : <Sign name={tabs.find((t) => t[0] === panel)[1]} size={27} />}</V>
+              <V style={{ ...mid, width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: gold, backgroundColor: paper }}>{panel === "room" ? <FloorSign kind={room} size={27} /> : panel === "side" ? <SideSign kind={sides[side][3]} size={27} /> : <Sign name={tabs.find((t) => t[0] === panel)[1]} size={27} />}</V>
               <T n={19} bold c="#fff6de" accessibilityRole="header" style={{ flex: 1 }} lines={1}>{title}</T>
               <B label={"Close " + title} press={() => open(null)} style={{ width: 46, height: 44 }}><Icon name="close" c="#fff6de" /></B>
             </V>
-            <ScrollView contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
-              {panel === "room" && <Room g={g} i={room} act={act} show={open} visit={go} inside={!view.all && view.zoom > 2} />}
+            <ScrollView key={panel + (panel === "side" ? side : panel === "room" ? room : "")} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
+              {panel === "room" && <Room g={g} i={room} act={act} show={open} visit={go} enter={visit} inside={!view.all && view.zoom > 2} />}
+              {panel === "side" && <SideRoom key={side} g={g} k={side} act={act} back={() => go(sides[side][1])} />}
               {panel === "floors" && <Floors g={g} act={act} pick={(i) => { choose(i); open("room"); look(i, 1); }} />}
               {panel === "tea" && <Tea key={wish} g={g} act={act} show={open} wish={wish} />}
               {panel === "helpers" && <Helpers g={g} act={act} />}
