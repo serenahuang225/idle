@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { BackHandler, Image, Platform, Pressable, Text, View as V } from "react-native";
+import { BackHandler, Image, Platform, Pressable, Text, View as V, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Sign } from "./icons";
 export const ink = "#4a2420", paper = "#fff3d6", shade = "#f3dfb3", red = "#a5302b", gold = "#e3b04e", teal = "#2a6666", soft = "#7c5247";
@@ -21,7 +21,10 @@ export const timeAway = (s) => {
   const m = Math.floor(s / 60), h = Math.floor(m / 60);
   return h ? h + "h " + (m % 60) + "m" : m ? m + "m" : Math.ceil(s) + "s";
 };
+// Tablets get larger words and a wider bar. Narrow split screens count as phones.
+export const useBig = () => { const { width, height } = useWindowDimensions(); return Math.min(width, height) >= 600; };
 export function T({ children, n = 15, c = ink, bold, style, lines, ...rest }) {
+  if (useBig()) n = Math.round(n * 1.15);
   return (
     <Text {...rest} numberOfLines={lines} style={[{ fontFamily: bold ? "Bold" : "Regular", fontSize: n, lineHeight: Math.round(n * 1.28), color: c }, style]}>
       {children}
@@ -113,7 +116,7 @@ export const Coin = ({ size = 22 }) => <Sign name="coin" size={size} />;
 export function Dialog({ title, children }) {
   return (
     <V accessibilityViewIsModal aria-modal role="dialog" aria-label={title} style={[fill, mid, { zIndex: 9, padding: 20, backgroundColor: "#1d132dbb" }]}>
-      <Paper style={{ width: "100%", maxWidth: 360, padding: 18, gap: 12 }}>
+      <Paper style={{ width: "100%", maxWidth: useBig() ? 460 : 360, padding: 18, gap: 12 }}>
         <T n={24} bold c={red} accessibilityRole="header" style={{ textAlign: "center" }}>{title}</T>
         {children}
       </Paper>

@@ -12,7 +12,7 @@ import useMusic from "./music";
 import { Book, PhotoMode, useMemories } from "./Book";
 import { Floors, Guests, Helpers, Room, SideRoom, Tea, sideEffect } from "./Panels";
 import { Cup, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
-import { B, Bar, Button, Coin, Dialog, Face, Icon, Paper, T, fill, fmt, gold, ink, mid, paper, red, row, shade, soft, timeAway, useBack } from "./ui";
+import { B, Bar, Button, Coin, Dialog, Face, Icon, Paper, T, fill, fmt, gold, ink, mid, paper, red, row, shade, soft, timeAway, useBack, useBig } from "./ui";
 const game = require("./game");
 const { rooms, sides, purpose, helpers, guests, blends, leaves, pairs, upgrades, talents, lessons } = require("./content");
 const { tip, close } = require("./tips");
@@ -23,7 +23,7 @@ const choices = (g) => [g.levels, g.helpers, g.trained, g.sides, g.known, g.tea,
 const same = (a, b) => a.every((v, i) => v === b[i]);
 const tabs = [["floors", "tower", "Floors"], ["tea", "tea", "Tea"], ["helpers", "helpers", "Helpers"], ["guests", "guests", "Guests"]];
 function Game() {
-  const { width, height } = useWindowDimensions(), safe = useSafeAreaInsets(), wide = width >= 760;
+  const { width, height } = useWindowDimensions(), safe = useSafeAreaInsets(), wide = width >= 760, big = useBig(), land = big && width > height;
   const [g, set] = useState(() => game.restore(game.initial));
   const [ready, load] = useState(false);
   const [panel, open] = useState(null);
@@ -273,7 +273,10 @@ function Game() {
   }
   if (!ready) return <V style={[fill, mid, { backgroundColor: "#2b2440" }]}><T c={paper} n={18}>Warming the pot…</T></V>;
   const n = game.open(g), next = rooms[n], aim = game.goal(g), wait = game.bellWait(g), rung = game.ringing(g), rate = game.income(g) * (rung ? 3 : 1);
-  const top = safe.top + 10, sheet = panel ? Math.min(height * (panel === "tea" ? 0.58 : 0.5), 500) : 0, base = safe.bottom + 10;
+  const top = safe.top + 10, base = safe.bottom + (big ? 16 : 10);
+  // On a tablet the bar sits in the middle. Held sideways, panels open beside the tower.
+  const bar = big ? 78 : 60, span = big ? Math.min(width - 24, 700) : wide ? 400 : undefined, column = land ? Math.min(420, width * 0.4) : span;
+  const sheet = !panel ? 0 : land ? Math.min(height - top - tall - base - bar - 34, 640) : Math.min(height * (panel === "tea" ? 0.58 : 0.5), big ? 620 : 500);
   const design = {
     stages: g.levels.map((l) => (l ? game.stage(l) : -1)),
     sides: rooms.map((_, i) => [-1, 1].map((s) => { const k = sides.findIndex((r) => r[1] === i && r[2] === s); return k < 0 ? null : { level: g.sides[k], kind: sides[k][3] }; })),
@@ -285,19 +288,31 @@ function Game() {
     event: g.event ? { kind: g.event.kind, spots: g.event.spots } : null,
     vip: g.vip ? { kind: g.vip.kind, room: g.vip.room } : null,
     still, cheer, view, photo: scene === "photo", hour: Math.round(((g.stamp / 420000) % 1) * 500) / 500,
-    inset: scene === "photo" ? { top: 0, bottom: 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet },
+    inset: scene === "photo" ? { top: 0, bottom: 0 } : big ? { top: land ? 0 : top + tall, bottom: base + bar + (land ? 0 : sheet), left: land && panel ? column + 12 : 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet },
   };
   // Building is paid for in one go, so its goal shows the savings.
   const saving = !!aim && !!next && aim.to === "floors" && aim.need === n + 1;
   const hint = panel || scene || view.all ? null : tip(g);
   const title = { room: rooms[room][0], side: sides[side][0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests" }[panel];
-  const float = { width: 50, height: 50, borderRadius: 7, borderWidth: 2, borderColor: ink, backgroundColor: paper, boxShadow: "0 3px 0 #7a2622" };
+  const float = { width: big ? 62 : 50, height: big ? 62 : 50, borderRadius: 7, borderWidth: 2, borderColor: ink, backgroundColor: paper, boxShadow: "0 3px 0 #7a2622" };
   const busy = !!(away || trouble || vip || settings || erasing), covered = busy || !!scene, hide = scene ? { display: "none" } : null;
+  const place = big ? { width: column, alignSelf: land ? "flex-start" : "center" } : null;
+  const stack = land || (!panel && height >= 640);
+  const floats = (
+    <V style={{ ...row, justifyContent: "flex-end", alignSelf: "flex-end", flexWrap: stack ? "nowrap" : "wrap", flexDirection: stack ? "column" : "row" }} pointerEvents="box-none">
+      {g.vip && !vip && <B label={"Meet " + guests[g.vip.kind][0]} press={() => { look(g.vip.room, 1.6); meet(true); }} style={{ borderRadius: 7, boxShadow: "0 3px 0 #7a2622" }}><Face kind={g.vip.kind} size={46} /></B>}
+      {g.event && <B label={(event === "storm" ? "Patch a leak" : "Catch a lantern") + ", " + g.event.spots.length + " left"} press={() => run((s) => game.answer(s, g.event.spots[0].id), "coin")} style={{ ...float, backgroundColor: "#ffe6ae" }}><T bold>{g.event.spots.length}</T></B>}
+      <B label="Take a photo" press={() => { play("tap"); open(null); stage("photo"); }} style={float}><Icon name="camera" size={22} /><T n={11}>Photo</T></B>
+      <B label="Turn the tower" press={spinTower} style={float}><Icon name="turn" size={22} /><T n={11}>Spin</T></B>
+      <B label={view.shut ? "Open the front" : "Close the front"} press={closeUp} style={float}><Icon name={view.shut ? "open" : "shut"} size={22} /><T n={11}>{view.shut ? "Open" : "Close"}</T></B>
+      <B label={view.all ? "Look at one floor" : "See the whole tower"} press={() => (view.all ? look(room, 1) : (open(null), look(null, 1, { all: true })))} style={float}><Icon name={view.all ? "near" : "far"} size={22} /><T n={11}>{view.all ? "Room" : "Tower"}</T></B>
+    </V>
+  );
   return (
     <V style={{ flex: 1, backgroundColor: "#2b2440", overflow: "hidden" }}>
       <StatusBar barStyle="light-content" />
       <V style={fill} aria-hidden={busy || scene === "book"}><Scene key={round} design={design} onMessage={heard} handle={handle} /></V>
-      <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", top, left: 12, right: 12, gap: 10, maxWidth: wide ? 380 : undefined, ...hide }} onLayout={(e) => e.nativeEvent.layout.height && measure(Math.round(e.nativeEvent.layout.height))}>
+      <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", top, left: big && !land ? (width - span) / 2 : 12, width: big ? column : wide ? 380 : width - 24, gap: 10, ...hide }} onLayout={(e) => e.nativeEvent.layout.height && measure(Math.round(e.nativeEvent.layout.height))}>
         <V style={row} pointerEvents="box-none">
           <Paper style={{ ...row, flex: 1, paddingHorizontal: 12, paddingVertical: 6 }}>
             <Coin size={30} />
@@ -336,17 +351,10 @@ function Game() {
           </Paper>
         )}
       </V>
-      <V pointerEvents="box-none" aria-hidden={covered} style={{ ...hide, position: "absolute", left: 12, right: wide ? undefined : 12, width: wide ? 400 : undefined, bottom: base, gap: 10 }}>
-        <V style={{ ...row, justifyContent: "flex-end", alignSelf: "flex-end", flexWrap: panel || height < 640 ? "wrap" : "nowrap", flexDirection: panel || height < 640 ? "row" : "column" }} pointerEvents="box-none">
-          {g.vip && !vip && <B label={"Meet " + guests[g.vip.kind][0]} press={() => { look(g.vip.room, 1.6); meet(true); }} style={{ borderRadius: 7, boxShadow: "0 3px 0 #7a2622" }}><Face kind={g.vip.kind} size={46} /></B>}
-          {g.event && <B label={(event === "storm" ? "Patch a leak" : "Catch a lantern") + ", " + g.event.spots.length + " left"} press={() => run((s) => game.answer(s, g.event.spots[0].id), "coin")} style={{ ...float, backgroundColor: "#ffe6ae" }}><T bold>{g.event.spots.length}</T></B>}
-          <B label="Take a photo" press={() => { play("tap"); open(null); stage("photo"); }} style={float}><Icon name="camera" size={22} /><T n={11}>Photo</T></B>
-          <B label="Turn the tower" press={spinTower} style={float}><Icon name="turn" size={22} /><T n={11}>Spin</T></B>
-          <B label={view.shut ? "Open the front" : "Close the front"} press={closeUp} style={float}><Icon name={view.shut ? "open" : "shut"} size={22} /><T n={11}>{view.shut ? "Open" : "Close"}</T></B>
-          <B label={view.all ? "Look at one floor" : "See the whole tower"} press={() => (view.all ? look(room, 1) : (open(null), look(null, 1, { all: true })))} style={float}><Icon name={view.all ? "near" : "far"} size={22} /><T n={11}>{view.all ? "Room" : "Tower"}</T></B>
-        </V>
+      <V pointerEvents="box-none" aria-hidden={covered} style={{ ...hide, position: "absolute", left: 12, right: wide && !big ? undefined : 12, width: wide && !big ? span : undefined, bottom: base, gap: big ? 14 : 10 }}>
+        {!land && floats}
         {hint && (
-          <Paper role="note" aria-label="Tip" style={{ ...row, padding: 10, backgroundColor: "#ffe6ae" }}>
+          <Paper role="note" aria-label="Tip" style={{ ...row, ...place, padding: 10, backgroundColor: "#ffe6ae" }}>
             <Tile size={46}><Sign name={hint.sign} size={36} /></Tile>
             <V style={{ flex: 1, gap: 6 }}>
               <V><T bold c={red}>{hint.title}</T><T n={14}>{hint.text}</T></V>
@@ -358,7 +366,7 @@ function Game() {
           </Paper>
         )}
         {panel && (
-          <Paper role="region" aria-label={title} style={{ height: sheet, overflow: "hidden" }}>
+          <Paper role="region" aria-label={title} style={{ ...place, height: sheet, overflow: "hidden" }}>
             <V style={{ ...row, paddingLeft: 10, minHeight: 50, backgroundColor: red, borderBottomWidth: 2, borderColor: ink, boxShadow: "inset 0 -3px 0 #e3b04e, inset 0 2px 0 #c95a4a" }}>
               <V style={{ ...mid, width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: gold, backgroundColor: paper }}>{panel === "room" ? <FloorSign kind={room} size={27} /> : panel === "side" ? <SideSign kind={sides[side][3]} size={27} /> : <Sign name={tabs.find((t) => t[0] === panel)[1]} size={27} />}</V>
               <T n={19} bold c="#fff6de" accessibilityRole="header" style={{ flex: 1 }} lines={1}>{title}</T>
@@ -374,21 +382,22 @@ function Game() {
             </ScrollView>
           </Paper>
         )}
-        <Paper role="navigation" style={{ ...row, gap: 0, height: 60, paddingHorizontal: 4 }}>
+        <Paper role="navigation" style={{ ...row, gap: 0, height: bar, paddingHorizontal: big ? 10 : 4, ...(big && { width: span, alignSelf: "center" }) }}>
           {[tabs[0], tabs[1], null, tabs[2], tabs[3]].map((t) => t ? (
-            <B key={t[0]} label={t[2]} aria-expanded={panel === t[0]} press={() => { play("tap"); ask(-1); open(panel === t[0] ? null : t[0]); }} style={{ flex: 1, height: 52, borderRadius: 5, backgroundColor: panel === t[0] ? "#f0cf8c" : "transparent" }}>
-              <Sign name={t[1]} size={30} />
+            <B key={t[0]} label={t[2]} aria-expanded={panel === t[0]} press={() => { play("tap"); ask(-1); open(panel === t[0] ? null : t[0]); }} style={{ flex: 1, height: bar - 8, borderRadius: 5, backgroundColor: panel === t[0] ? "#f0cf8c" : "transparent" }}>
+              <Sign name={t[1]} size={big ? 40 : 30} />
               <T n={13} bold={panel === t[0]} c={panel === t[0] ? red : ink}>{t[2]}</T>
             </B>
           ) : (
             <B key="bell" label={rung ? "The bell is ringing" : wait ? "Bell ready in " + timeAway(wait) : "Ring the bell"} disabled={!!wait || rung} press={act.ring}
-              style={{ width: 70, height: 70, marginTop: -22, marginHorizontal: 2, borderRadius: 35, borderWidth: 3, borderColor: ink, backgroundColor: rung ? "#ffcf6a" : wait ? "#d8bf92" : red, boxShadow: "0 4px 0 #5f1b1c, inset 0 0 0 3px #e3b04e" }}>
-              <Sign name="bell" size={wait || rung ? 28 : 42} fade={!!wait} />
+              style={{ width: big ? 92 : 70, height: big ? 92 : 70, marginTop: big ? -30 : -22, marginHorizontal: big ? 12 : 2, borderRadius: 46, borderWidth: 3, borderColor: ink, backgroundColor: rung ? "#ffcf6a" : wait ? "#d8bf92" : red, boxShadow: "0 4px 0 #5f1b1c, inset 0 0 0 3px #e3b04e" }}>
+              <Sign name="bell" size={(wait || rung ? 28 : 42) * (big ? 1.3 : 1)} fade={!!wait} />
               {(wait > 0 || rung) && <T n={13} bold>{rung ? Math.ceil((g.bell - g.stamp) / 1000) + "s" : timeAway(wait)}</T>}
             </B>
           ))}
         </Paper>
       </V>
+      {land && !scene && <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", right: 16, bottom: base + bar + 16 }}>{floats}</V>}
       {scene === "photo" && <V style={fill} pointerEvents="box-none" aria-hidden={busy}><PhotoMode memories={memories} shut={view.shut} act={photo} note={note} /></V>}
       {scene === "book" && <Book memories={memories} still={still} play={play} close={() => stage(null)} camera={() => stage("photo")} />}
       {scene === "book" && note && <V role="status" aria-live="polite" pointerEvents="none" style={{ position: "absolute", zIndex: 10, top: top + 50, left: 24, right: 24, ...mid }}><Paper style={{ padding: 10, maxWidth: 360 }}><T bold c={red}>{note.title}</T>{!!note.text && <T n={14}>{note.text}</T>}</Paper></V>}

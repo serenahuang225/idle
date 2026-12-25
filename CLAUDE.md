@@ -58,14 +58,15 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only (als
 ## Teahouse Tower
 
 - Rules are in `tea/game.js`, tables in `tea/content.js`, the main screen in `tea/index.js` and its trays in `tea/Panels.js`.
+- `useBig()` in `tea/ui.js` is true on tablets (both sides at least 600): larger text and a centered bar, with panels beside the tower when held sideways. `inset.left` moves the scene over for them.
 - `tea/icons.js` draws the color icons (ingredients, blend cups, floors, signs) from path lists, in the same order as `tea/content.js`. A new ingredient or floor needs a picture there too.
 - `tea/tips.js` holds the first-time tips. Closed ones are saved in `g.tips` by ID. Each goal in `tea/game.js` ends with where it leads: a room index, a menu or `"bell"`.
 - "Reset the game" in Settings shows only when `__DEV__` is true. It keeps photos and settings.
 - In `scenes/tea/`: `ink.mjs` has the shaders and ink lines, `paint.mjs` the textures, `kit.mjs` the shape builder, `cast.mjs` the characters, `rooms.mjs` and `wings.mjs` the building, `front.mjs` the closed-up view, `outside.mjs` the sides and back, `island.mjs` the rock, `crowd.mjs` the personal space rules, and `scene.js` the crowd's plans, camera and touch.
-- `space()` in `crowd.mjs` pushes people apart every frame. Anyone moved by something else (boat, lift, whale) sets `boating` or `riding` and is skipped, so give them clear landing spots. The sky whale's crowd is only for show: guests on screen don't affect income.
+- `space()` in `crowd.mjs` pushes people apart every frame. Anyone moved by something else (boat, lift, whale) sets `boating` or `riding` and is skipped, so give them clear landing spots. `steer()` walks people around each other, and `stroll` in `scene.js` lets anyone held up squeeze past. Legs move only as far as the body did (`a.pace`). The sky whale's crowd is only for show: guests on screen don't affect income.
 - `tower.html` in that folder shows the scene without the app. Serve the repo root with Vite.
 - The scene posts `{ tea: 1, type, ... }` to `heard` in `tea/index.js`. `view` in `design` moves the camera only when `view.command` changes; `view.shut` closes the front. The rock over the cellar (floor 0) stays shut unless `view.room` is 0.
-- `blocks()` in `ink.mjs` cuts away whatever stands between the camera and the room being looked at. `peek` in `scene.js` picks that room and turns it off for the whole tower, the closed front and the back.
+- `blocks()` in `ink.mjs` cuts away whatever stands between the camera and the room being looked at. People are never sliced: the vertex shader shows or hides each one whole. `peek` in `scene.js` picks that room and turns it off for the whole tower, the closed front and the back.
 - The memory book is `tea/Book.js`, with its list rules in `tea/memories.js`. Pictures are stored by `tea/shelf.js` (files) and `tea/shelf.web.js` (IndexedDB), which must keep the same functions. Taking a photo calls `window.snap()` in the scene, which answers with a `photo` message.
 - Floors, helpers and guests use the same order in `tea/content.js`, `rooms.mjs` and `cast.mjs` (ten staff first, then guests). Saves and `tea/portraits/` use it too, so append only.
 - `sides` in `tea/content.js` lists the 17 side rooms and `sideKinds` what each kind does. A kind's number is also its furniture in `chamber` (`scenes/tea/wings.mjs`) and its picture in `tea/icons.js`. `lessons` gives each helper two `talents`, which count only while the helper is in a room.

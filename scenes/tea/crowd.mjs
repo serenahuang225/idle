@@ -8,15 +8,17 @@ export const settled = (a) => a.act === "watch" || a.act === "helper" || !!a.sea
 export const touching = (a, b, part = 1) => Math.abs(a.y - b.y) < 1.1 && Math.hypot(a.x - b.x, a.z - b.z) < (girth(a.kind) + girth(b.kind)) * part;
 // The floor someone may be pushed around on.
 const within = (v, lo, hi, most) => (v < lo ? Math.min(lo, v + most) : v > hi ? Math.max(hi, v - most) : v);
+// Everyone stays a body away from the walls and the open front.
 function keep(a, most) {
-  if (!a.guest) return void (a.z = within(a.z, -6.7, -0.2, most));
+  const w = girth(a.kind), back = -6.95 + w, front = -0.05 - w;
+  if (!a.guest) return void (a.z = within(a.z, back, front, most));
   const pier = a.floor === 1 && a.x < -4.7;
-  a.x = within(a.x, a.floor === 1 ? -10.8 : -4.3, 4.8, most);
-  a.z = within(a.z, pier ? -3.7 : -6.6, pier ? -0.65 : -0.2, most);
+  a.x = within(a.x, a.floor === 1 ? -10.8 : -4.55 + w, 4.8, most);
+  a.z = within(a.z, pier ? -3.7 : back, pier ? -0.65 : front, most);
 }
 function part(a, b, most, slide) {
   if (Math.abs(a.y - b.y) >= 1.1) return;
-  const need = girth(a.kind) + girth(b.kind), fa = settled(a), fb = settled(b);
+  const need = (girth(a.kind) + girth(b.kind)) * Math.min(a.tight || 1, b.tight || 1), fa = settled(a), fb = settled(b);
   let dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
   if (d >= need || (fa && fb)) return;
   // Two people on the same spot still need a direction to go.
@@ -27,6 +29,43 @@ function part(a, b, most, slide) {
   const sa = slide * push * (a.turnaway || 1), sb = slide * push * (b.turnaway || 1);
   if (wa) { a.x += (dx * push - dz * sa) * wa; a.z += (dz * push + dx * sa) * wa; a.bumped = 1; }
   if (wb) { b.x -= (dx * push - dz * sb) * wb; b.z -= (dz * push + dx * sb) * wb; b.bumped = 1; }
+}
+// True when a spot is as good as reached, because somebody is standing on it.
+export function taken(actors, a, x, z) {
+  const d = Math.hypot(x - a.x, z - a.z);
+  return d < 1.6 && actors.some((b) => {
+    if (b === a || carried(b) || b.want.walk || Math.abs(b.y - a.y) >= 1.1) return false;
+    const need = girth(a.kind) + girth(b.kind);
+    return d < need + 0.3 && Math.hypot(x - b.x, z - b.z) < need;
+  });
+}
+// The way to walk towards a spot, bending around whoever is in front.
+export function steer(actors, a, x, z, dt) {
+  const dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz), straight = Math.atan2(dx, dz);
+  let near = 9, who = null, off = 0;
+  for (const b of actors) {
+    if (b === a || carried(b) || Math.abs(b.y - a.y) >= 1.1) continue;
+    const bx = b.x - a.x, bz = b.z - a.z, far = Math.hypot(bx, bz), need = (girth(a.kind) + girth(b.kind)) * (a.tight || 1);
+    if (far > need + 0.5 || far > near || far > d + need * 0.5) continue;
+    let turn = Math.atan2(bx, bz) - straight;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    if (Math.abs(turn) > 1.5 || Math.abs(Math.sin(turn)) * far > need) continue;
+    // Walking the same way: just follow.
+    if (b.want.walk && Math.cos((b.face ?? 0) - straight) > 0.5) continue;
+    near = far; who = b; off = turn;
+  }
+  if (!who) {
+    if ((a.bend = (a.bend || 0) - dt) < 0) a.side = 0;
+    return straight;
+  }
+  a.bend = 0.5;
+  // Two walkers both keep right. Someone standing is passed on the shorter side.
+  a.side ||= who.want.walk ? -1 : off > 0 ? -1 : 1;
+  const need = (girth(a.kind) + girth(who.kind)) * (a.tight || 1), w = girth(a.kind);
+  const around = () => straight + Math.max(-1.7, Math.min(1.7, off + a.side * Math.asin(Math.min(1, (need * 1.05) / Math.max(near, 0.01)))));
+  const after = a.z + Math.cos(around()) * 0.4;
+  if (a.floor !== 1 || a.x > -4.7) if (after > -0.05 - w || after < -6.95 + w) a.side = -a.side;
+  return around();
 }
 export function space(actors, dt) {
   const near = actors.filter((a) => !carried(a));
@@ -40,8 +79,8 @@ export function space(actors, dt) {
   }
 }
 // Finds a free place close to where someone was meant to stand.
-export function clear(actors, a) {
-  const others = actors.filter((b) => b !== a && !b.gone && settled(b) && Math.abs(b.y - a.y) < 1.1), { x, z } = a;
+export function clear(actors, a, seats = []) {
+  const others = actors.filter((b) => b !== a && !b.gone && settled(b) && Math.abs(b.y - a.y) < 1.1).concat(seats.map((s) => ({ x: s.x, z: s.z, y: a.y }))), { x, z } = a;
   for (let n = 0; n < 40; n++) {
     const r = 0.27 * Math.sqrt(n), t = n * 2.4, p = { ...a, x: x + r * Math.cos(t), z: z + r * Math.sin(t) };
     if (Math.abs(p.x) < 4.3 && p.z < -0.4 && !others.some((b) => touching(p, b))) return Object.assign(a, { x: p.x, z: p.z });

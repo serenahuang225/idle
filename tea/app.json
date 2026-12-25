@@ -5,6 +5,7 @@
     "orientation": "portrait",
     "backgroundColor": "#2b2440",
     "ios": {
+      "supportsTablet": true,
       "bundleIdentifier": "com.serena.teahousetower",
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "Lets you save photos from your memory book."

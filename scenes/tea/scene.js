@@ -7,7 +7,7 @@ import { STAFF, cast, kinds, troupe } from "./cast.mjs";
 import { BUILD, HEIGHTS, boat, cliff, gondola, roof, rooms, scaffold } from "./rooms.mjs";
 import { X, Z, basket, teapot } from "./parts.mjs";
 import { whale } from "./wings.mjs";
-import { clear, space, settled, touching } from "./crowd.mjs";
+import { clear, space, steer, taken, settled, touching } from "./crowd.mjs";
 import { hinge, leaf } from "./front.mjs";
 import { age, patch, wear } from "./worn.mjs";
 import { foot, parts, seen } from "./outside.mjs";
@@ -213,7 +213,7 @@ function staffRoom(i) {
 function hands() {
   for (const a of actors) if (a.helper) a.gone = true;
   for (const { kind, room, rank } of data?.staff || [])
-    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank, act: "helper", ry: 0.2 }));
+    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank, act: "helper", ry: 0.2 }), built[room].userData.o.seats);
 }
 const LIFT = 5.5;
 function walkTo(floor, x, z, y) {
@@ -253,7 +253,25 @@ function plan(a) {
   a.steps = steps;
 }
 function exitSeat(a) {
-  return [...(a.floor > 1 && a.z < -3 ? [walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, a.z), walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, -0.35)] : []), walkTo(a.floor, 3.3, -0.35)];
+  return [...(a.floor > 1 && a.z < -3 ? [walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, a.z), walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, -0.5)] : []), walkTo(a.floor, 3.3, -0.5)];
+}
+// One stride towards a spot. Returns how long it has been since they got closer.
+function stroll(a, s, x, z, v, dt) {
+  const d = Math.hypot(x - a.x, z - a.z);
+  if (!(d > (s.best ?? 99) - 0.05)) Object.assign(s, { best: d, since: time });
+  const late = time - s.since;
+  // Held up: try the other side, and squeeze past if that doesn't help.
+  if (late > 0.9 && time - Math.max(s.since, s.tried || 0) > 0.9) {
+    s.tried = time;
+    a.side = -(a.side || 1);
+    a.turnaway = -(a.turnaway || 1);
+  }
+  a.tight = Math.min(a.tight || 1, 1 - 0.16 * Math.min(1, Math.max(0, (late - 1.5) / 2)));
+  const way = steer(actors, a, x, z, dt), m = Math.min(d, v * dt);
+  a.x += Math.sin(way) * m;
+  a.z += Math.cos(way) * m;
+  if (a.pace > 0.3 || late < 0.3) a.face = way;
+  return late;
 }
 function act(a, dt) {
   const w = a.want;
@@ -288,22 +306,12 @@ function act(a, dt) {
   w.walk = 0;
   if (!s) return a.guest && plan(a);
   if (s.go) {
-    const dx = s.go[0] - a.x, dz = s.go[1] - a.z, d = Math.hypot(dx, dz), v = a.speed * (a.act === "serve" ? 0.8 : 1);
+    const d = Math.hypot(s.go[0] - a.x, s.go[1] - a.z), v = a.speed * (a.act === "serve" ? 0.8 : 1);
     if (s.floor != null) a.floor = s.floor;
-    // Close enough counts when somebody else is standing there.
-    if (d < (a.bumped ? 0.55 : 0.06)) return void a.steps.shift();
-    // Somebody is in the way: try the other side, then give up on this spot.
-    if (!(d > (s.best ?? 99) - 0.05)) Object.assign(s, { best: d, since: time });
-    else if (time - s.since > 6) return void a.steps.shift();
-    else if (time - Math.max(s.since, s.tried || 0) > 0.7) {
-      s.tried = time;
-      a.turnaway = -(a.turnaway || 1);
-    }
-    const m = Math.min(d, v * dt);
-    a.x += (dx / d) * m;
-    a.z += (dz / d) * m;
-    a.stride += m * (cast[a.kind].small ? 7.5 : cast[a.kind].big ? 2.6 : 4.6);
-    a.face = Math.atan2(dx, dz);
+    // Corners can be cut, and close enough counts when somebody else is there.
+    const corner = a.steps[1]?.go || a.steps[1]?.ride != null;
+    if (d < (corner ? (a.bumped ? 0.8 : 0.25) : a.bumped ? 0.55 : 0.06) || taken(actors, a, ...s.go)) return void a.steps.shift();
+    if (stroll(a, s, ...s.go, v, dt) > 6) return void a.steps.shift();
     a.want = { ...(a.act === "serve" ? { tray: 1 } : {}), walk: 1 };
   } else if (s.ride != null) ride(a, s, dt);
   else if (s.end) leave(a);
@@ -347,14 +355,11 @@ function act(a, dt) {
       ahead.by = a;
       a.line = ahead;
     }
-    const dx = s.line.x - a.x, dz = s.line.z - a.z, d = Math.hypot(dx, dz);
+    const d = Math.hypot(s.line.x - a.x, s.line.z - a.z);
     a.hold = d <= 0.07;
     if (!a.hold) {
-      const m = Math.min(d, a.speed * dt);
-      a.x += (dx / d) * m;
-      a.z += (dz / d) * m;
-      a.stride += m * 4.6;
-      a.face = Math.atan2(dx, dz);
+      if (s.to !== s.line) Object.assign(s, { to: s.line, best: 99 });
+      stroll(a, s, s.line.x, s.line.z, a.speed, dt);
       a.want = { walk: 1 };
       s.at = time;
     } else {
@@ -657,7 +662,7 @@ let spin = 0, turns = 0, zooms = 0, flick = 0, command = -1, held = null, moved 
 const fingers = new Map();
 const free0 = () => Math.max(260, innerHeight - (data?.inset?.top || 0) - (data?.inset?.bottom || 0));
 function distance() {
-  const half = Math.tan((cam.fov * Math.PI) / 360), wide = 7 / (half * (innerWidth / innerHeight)), tall = (free0() < innerHeight ? innerHeight / free0() : 1) * (8.5 / half);
+  const half = Math.tan((cam.fov * Math.PI) / 360), wide = 7 / (half * ((innerWidth - across) / innerHeight)), tall = (free0() < innerHeight ? innerHeight / free0() : 1) * (8.5 / half);
   return Math.min(70, Math.max(wide, tall * 0.8)) + 1.5;
 }
 // 1 from the front, -1 from the back.
@@ -686,6 +691,8 @@ function peek(dt) {
   shared.uPeek.value = data.still ? want : ease(shared.uPeek.value, want, dt, 5);
 }
 const lowest = () => 3.2, highest = () => (topY ?? 10) + 1.2;
+// How much of the left side a tablet panel covers.
+let across = 0;
 function aim(dt) {
   if (!held) {
     goal.y += flick * dt;
@@ -708,7 +715,8 @@ function aim(dt) {
   cam.position.set(px + n * d, look.y + d * 0.155 + 0.8, c * d + pz);
   cam.lookAt(px, look.y, pz);
   const w = innerWidth, h = innerHeight, i = data?.inset;
-  if (i) cam.setViewOffset(w, h, 0, ((i.bottom || 0) - (i.top || 0)) / 2, w, h);
+  across = data?.still ? i?.left || 0 : ease(across, i?.left || 0, dt, 7);
+  if (i) cam.setViewOffset(w, h, -across / 2, ((i.bottom || 0) - (i.top || 0)) / 2, w, h);
   cam.updateMatrixWorld();
   const s = paint.sky;
   s.uSpan.value = 30;
@@ -969,13 +977,15 @@ function loop(now) {
       actors.splice(i, 1);
       continue;
     }
+    a.was = [a.x, a.z];
+    a.tight = Math.min(1, (a.tight || 1) + dt * 0.3);
     if (a.fall) drift(a, dt);
     else if (!a.boating) act(a, data.still ? dt * 0.6 : dt);
     if (a.guest && !a.boating && !(a.steps[0]?.ride != null)) a.y = ease(a.y, base[a.floor] + (a.lift || 0), dt, 9);
     a.outside = a.boating || (a.floor === 1 && a.x < -4.7) ? 1 : 0;
     a.light = a.act === "watch" ? 0.86 : 1;
     const joy = a.joy > time;
-    for (const p of POSES) a.now[p] = ease(a.now[p] || 0, joy ? +(p === "cheer") : a.want[p] || 0, dt, p === "sip" ? 4 : 8);
+    for (const p of POSES) a.now[p] = ease(a.now[p] || 0, joy ? +(p === "cheer") : (a.want[p] || 0) * (p === "walk" && !a.riding ? Math.min(1, Math.max(0, (a.pace ?? 0) - 0.15) * 3) : 1), dt, p === "sip" ? 4 : 8);
     if (a.face != null) {
       let turn = a.face - a.ry;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -984,6 +994,13 @@ function loop(now) {
     a.hidden = Math.abs(a.y - look.y) > 16 / look.zoom + 3;
   }
   space(actors, dt);
+  // Legs move only as far as the body really went.
+  for (const a of actors) {
+    if (a.riding || a.boating || a.fall || !a.was) continue;
+    const m = Math.min(Math.hypot(a.x - a.was[0], a.z - a.was[1]), a.speed * dt * 1.5);
+    if (a.want.walk) a.stride += m * (cast[a.kind].small ? 7.5 : cast[a.kind].big ? 2.6 : 4.6);
+    a.pace = ease(a.pace || 0, a.want.walk ? m / Math.max(1e-4, a.speed * dt) : 0, dt, 7);
+  }
   for (const [i, c] of cups.entries()) {
     // Empty cups idle down by the dock.
     if (!c.by) c.y = ease(c.y, base[1] + 0.05, dt, 1);

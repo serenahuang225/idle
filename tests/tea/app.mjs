@@ -263,6 +263,19 @@ const parts = [
     await frame.evaluate("tower.whale()");
     await p.getByText("The sky whale is coming").waitFor();
     const before = await frame.evaluate("tower.actors.filter((a) => a.guest).length");
+    // Counts anyone whose legs walk for three seconds without getting anywhere.
+    await frame.evaluate(() => {
+      const spots = new Map();
+      window.stuck = 0;
+      setInterval(() => {
+        for (const a of tower.actors) {
+          const was = spots.get(a);
+          if (a.gone || a.riding || a.boating || !((a.now.walk || 0) > 0.35)) spots.delete(a);
+          else if (!was || Math.hypot(a.x - was.x, a.z - was.z) > 0.35) spots.set(a, { x: a.x, z: a.z, at: Date.now() });
+          else if (Date.now() - was.at > 3000 && !was.told) was.told = ++window.stuck;
+        }
+      }, 200);
+    });
     let pairs = 0, looks = 0, most = 0;
     // Watches the whole visit, and the crowd walking in afterwards.
     for (const end = Date.now() + 40000; Date.now() < end; looks++) {
@@ -273,6 +286,7 @@ const parts = [
     }
     assert.ok(most >= before + 8, "the whale brings a crowd: " + before + " to " + most);
     assert.ok(pairs / looks < 0.5, "guests keep apart: " + (pairs / looks).toFixed(2) + " pairs on average");
+    assert.equal(await frame.evaluate("stuck"), 0, "nobody walks on the spot");
   },
   async function returning() {
     const { p, press } = await start({ ...now, stamp: Date.now() - 3 * 3600e3 });
@@ -280,12 +294,21 @@ const parts = [
     await p.getByText(/3h 0m/).waitFor();
     await press("Thank you");
     // Controls fit narrow, short and wide screens.
-    for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
+    for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 744, height: 1133 }, { width: 1024, height: 768 }]) {
       await p.setViewportSize(size);
       for (const name of ["Floors", "Tea", "Helpers", "Guests", "Settings"]) {
         const box = await p.getByRole("button", { name, exact: true }).first().boundingBox();
         assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height, name + " at " + size.width);
         assert.ok(box.height >= 44, name + " is easy to press");
+      }
+      if (Math.min(size.width, size.height) >= 600) {
+        // Tablets: a bigger bar in the middle, and panels that stay on screen and off the bar.
+        const bar = await p.getByRole("navigation").boundingBox();
+        assert.ok(Math.abs(bar.x + bar.width / 2 - size.width / 2) < 2 && bar.height >= 76, "the bar suits " + size.width);
+        await press("Tea");
+        const tray = await p.getByRole("region", { name: "Tea" }).boundingBox();
+        assert.ok(tray.x >= 0 && tray.y >= 0 && tray.height > 300 && tray.y + tray.height <= bar.y, "the tray fits " + size.width);
+        await press("Close Tea");
       }
       await p.waitForTimeout(700);
       await p.screenshot({ path: "screenshots/tea/size-" + size.width + ".png" });
