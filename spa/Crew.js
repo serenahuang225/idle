@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
-import { PanResponder, Text, View as V } from "react-native";
-import { B, T, fmt, gold, mid, pill } from "./ui";
+import { PanResponder, View as V } from "react-native";
+import { B, Icon, T, fmt, gold, mid, pill } from "./ui";
 
 // A helper that can be tapped, or dragged out of the tray onto the map.
 export default function Helper({ name, icon, price, level, hat, on, press, drag }) {
@@ -43,16 +43,8 @@ export default function Helper({ name, icon, price, level, hat, on, press, drag 
             backgroundColor: on ? gold : "#98dfbd99",
           }}
         >
-          <Text
-            style={{ fontSize: 28, opacity: price == null ? 1 : 0.55 }}
-          >
-            {icon}
-          </Text>
-          {hat && (
-            <Text style={{ position: "absolute", top: -9, fontSize: 18 }}>
-              {hat}
-            </Text>
-          )}
+          <Icon name={icon} size={48} style={{ opacity: price == null ? 1 : 0.55 }} />
+          {hat && <Icon name={hat} size={30} style={{ position: "absolute", top: -13 }} />}
           {level > 0 && (
             <V
               style={{

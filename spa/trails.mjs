@@ -6,30 +6,51 @@ export function random(seed) {
     return seed / 4294967296;
   };
 }
-export const river = (p, z) =>
+// The map is worked out in small units, and everything exported is this much
+// larger. Change it to spread the whole world out or pull it together.
+export const WIDE = 1.85;
+// How much larger a finished station is than its model. Newer ones are smaller.
+export const GRAND = 2;
+const GAP = 13.6,
+  BANK = 6.2,
+  CLEAR = 8;
+// Nothing is placed farther out than this.
+const FARTHEST = 50;
+export const EDGE = FARTHEST * WIDE;
+// Guests wait at the door, and paths start from the gate.
+const STEP = 3.9,
+  EXIT = 6.6;
+export const DOOR = STEP * WIDE,
+  GATE = EXIT * WIDE;
+const river = (p, z) =>
   3.8 * Math.sin(z * 0.146 + p * 0.87) + 1.55 * Math.sin(z * 0.26 + p * 2.6);
-export const width = (p, z) =>
+const width = (p, z) =>
   2.15 + 0.54 * Math.sin(z * 0.23 + p) + 0.24 * Math.cos(z * 0.36);
 export const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // Signed distance to water, mirrored by the terrain shader.
-export function shore(p,x,z){
+export const shore = (p, x, z) => WIDE * coast(p, x / WIDE, z / WIDE);
+function coast(p,x,z){
  const radius=Math.hypot(x,z)
  switch(p){
- case 1:return Math.min(34-radius+2*Math.sin(z*.3),Math.hypot(x-9,z+3)-8)
+ case 1:return Math.min(50-radius+2*Math.sin(z*.3),Math.hypot(x-9,z+3)-8)
  case 2:return Math.min(Math.hypot(x+12,(z-6)*.68)-6,Math.hypot(x-13,(z+12)*.67)-7)
  case 3:return Math.abs(Math.hypot(x*.83,z)-14)-1.85
  case 4:return Math.hypot(x*.65,z)-7
  case 5:return Math.abs(z+6*Math.sin(x*.21)+6)-3
- case 6:return Math.max(...[[0,0],[-23,-15],[23,-15],[0,31],[32,16],[-32,16],[0,-36]].map(([a,b])=>15.3-Math.hypot(x-a,z-b)))
+ case 6:return Math.max(...[[0,0],[-23,-15],[23,-15],[0,31],[32,16],[-32,16],[0,-36]].map(([a,b])=>18-Math.hypot(x-a,z-b)))
  case 7:return Math.min(Math.abs(radius-10)-1.65,Math.abs(radius-26)-2)
  default:return Math.abs(x-river(p,z))-width(p,z)
  }
 }
-export function validSpot(p,pt,occupied,decor,small=false){
+const down = (s) => s && { x: s.x / WIDE, z: s.z / WIDE };
+const up = (s) => s && { x: s.x * WIDE, z: s.z * WIDE };
+export const validSpot = (p, pt, occupied, decor, small = false) =>
+  fits(p, down(pt), occupied.map(down), decor.map(down), small);
+function fits(p,pt,occupied,decor,small=false){
  const {x,z}=pt
- if(!Number.isFinite(x)||!Number.isFinite(z)||Math.max(Math.abs(x),Math.abs(z))>47)return false
- if(shore(p,x,z)<(small?1.6:4.7)||(!small&&shore(p,x,z+4.1)<1.2))return false
- return !occupied.some(s=>s&&Math.hypot(x-s.x,z-s.z)<(small?6:10.25))&&!decor.some(s=>Math.hypot(x-s.x,z-s.z)<(small?3.2:6))
+ if(!Number.isFinite(x)||!Number.isFinite(z)||Math.max(Math.abs(x),Math.abs(z))>FARTHEST)return false
+ if(coast(p,x,z)<(small?1.6:BANK)||(!small&&coast(p,x,z+EXIT)<1.2))return false
+ return !occupied.some(s=>s&&Math.hypot(x-s.x,z-s.z)<(small?CLEAR:GAP))&&!decor.some(s=>Math.hypot(x-s.x,z-s.z)<(small?3.2:CLEAR))
 }
 const defaults=new Map()
 export function layoutSites(g){
@@ -42,7 +63,7 @@ export function layoutSites(g){
  const rand=random(i+g.place*123)
  let best,score=Infinity
  for(let n=0;n<4500;n++){
- const x=rand()*92-46,z=rand()*92-46,d=Math.hypot(x,z)
+ const x=(rand()*2-1)*EDGE,z=(rand()*2-1)*EDGE,d=Math.hypot(x,z)
  if(d<score&&validSpot(g.place,{x,z},used,g.decor||[])){best={x,z};score=d}
  }
  result[i]=best
@@ -51,15 +72,41 @@ export function layoutSites(g){
  }
  return result
 }
-export function clearings(place) {
+// Saved layouts from before stations grew can be too tight. Moves whatever no
+// longer fits to the closest free spot, and leaves everything else alone.
+export function settle(g){
+ const base=clearings(g.place),taken=[],positions={...g.positions},decor=[]
+ const near=(home,used,items,small)=>{
+ if(validSpot(g.place,home,used,items,small))return home
+ for(let r=.5;r<EDGE*2;r+=r<12?.5:1.5)for(let k=0;k<32;k++){
+ const a=k*Math.PI/16,spot={x:Math.round((home.x+r*Math.cos(a))*2)/2||0,z:Math.round((home.z+r*Math.sin(a))*2)/2||0}
+ if(validSpot(g.place,spot,used,items,small))return spot
+ }
+ }
+ for(let i=0;i<base.length;i++){
+ if(!g.levels[i])continue
+ const home=positions[i]||base[i],spot=near(home,taken,[],false)
+ // Too crowded to fix one by one, so every station goes to its own clearing.
+ if(!spot)return settle({...g,positions:{}})
+ if(spot!==home)positions[i]=spot
+ taken.push(spot)
+ }
+ for(const o of g.decor||[]){
+ const spot=near(o,taken,decor,true)
+ decor.push(spot?{...o,x:spot.x,z:spot.z}:o)
+ }
+ return {positions,decor}
+}
+export const clearings = (place) => sketch(place).map(up);
+function sketch(place) {
  if(place){
  const rand=random(500+place),sites=[]
  for(let i=0;i<19;i++){
  let best,score=Infinity
  for(let n=0;n<12000;n++){
- const x=rand()*84-42,z=rand()*84-42
+ const x=(rand()*2-1)*FARTHEST,z=(rand()*2-1)*FARTHEST
  const d=Math.hypot(x,z*(place===2?.65:place===5?1.6:1))+rand()*4
- if(d<score&&validSpot(place,{x,z},sites,[])){best={x,z};score=d}
+ if(d<score&&fits(place,{x,z},sites,[])){best={x,z};score=d}
  }
  if(!best)throw Error("No site "+place+" "+i)
  sites.push(best)
@@ -72,17 +119,17 @@ export function clearings(place) {
   for (let i = 0; i < 19; i++) {
     let best,
       score = Infinity;
-    for (let k = 0; k < 560; k++) {
+    for (let k = 0; k < 2600; k++) {
       const side = i < 2 ? (i === 0 ? -1 : 1) : rand() < 0.5 ? -1 : 1;
       const z = i < 2 ? (i === 0 ? -2 : 1) - rand() * 4 : (rand() - 0.5) * 80;
-      const x = river(place, z) + side * (6.4 + rand() * (i < 2 ? 2.6 : 20));
+      const x = river(place, z) + side * (8.6 + rand() * (i < 2 ? 2.6 : 26));
       const gap = Math.min(...sites.map((s) => Math.hypot(x - s.x, z - s.z)));
-      if (gap < 10.5) continue;
+      if (gap < GAP || Math.abs(x) > FARTHEST) continue;
       let safe = true;
-      for (let j = -4; j <= 4; j++)
+      for (let j = -7; j <= 7; j++)
         if (
           Math.abs(x - river(place, z + j)) - width(place, z + j) <
-          Math.sqrt(21 - j * j)
+          (j > 6 ? 1.2 : j < -6 ? 0 : Math.sqrt(BANK ** 2 - j * j))
         )
           safe = false;
       if (!safe) continue;
@@ -97,7 +144,15 @@ export function clearings(place) {
   }
   return sites;
 }
-export function trails(place, points, decor=[]) {
+export function trails(place, points, decor = []) {
+  const plan = survey(place, points.map(down), decor.map(down)),
+    at = ([x, z]) => [x * WIDE, z * WIDE],
+    edges = plan.edges.map((e) => ({ a: at(e.a), b: at(e.b), bridge: e.bridge })),
+    routes = new Map();
+  for (const [key, path] of plan.routes) routes.set(key, path.map(at));
+  return { edges, routes, crossings: edges.filter((e) => e.bridge) };
+}
+function survey(place, points, decor) {
   const sites = points.flatMap((p, i) => (p ? [{ ...p, i }] : []));
   const edges = [],
     nodes = [],
@@ -133,7 +188,7 @@ export function trails(place, points, decor=[]) {
       const x = river(place, v);
       const safe = Math.min(
         ...sites.map((s) =>
-          Math.hypot(Math.max(0, Math.abs(s.x - x) - 4), s.z - v),
+          Math.hypot(Math.max(0, Math.abs(s.x - x) - 6), s.z - v),
         ),
       );
       const score =
@@ -155,16 +210,16 @@ export function trails(place, points, decor=[]) {
   function penalty(x, z) {
     const k = key(x, z);
     if (blocked.has(k)) return blocked.get(k);
-    const bank=shore(place,x,z);
+    const bank=coast(place,x,z);
     let gap = Infinity;
     for (const s of sites) gap = Math.min(gap, Math.hypot(s.x - x, s.z - z));
     const v =
       decor.some(s=>Math.hypot(x-s.x,z-s.z)<2.15)?60:bank < 0.76
         ? place?2.3:Infinity
-        : gap < 3.35
+        : gap < 5.6
           ? 40
           : 1 +
-            Math.max(0, 4.48 - gap) * 2 +
+            Math.max(0, 7 - gap) * 2 +
             0.22 * Math.sin(0.66 * x + 0.35 * z) +
             0.18 * Math.cos(0.52 * z - x * 0.35);
     blocked.set(k, v);
@@ -211,27 +266,33 @@ export function trails(place, points, decor=[]) {
     while (path[0] !== start) path.unshift(prev.get(path[0]));
     // Round bends by corner cutting. Keep endpoints fixed for shared junctions.
     let pts = path.map((i) => nodes[i].pt);
-    for (let pass = 0; pass < 4; pass++)
-      pts = pts.map(([x, z], j) =>
-        !j || j === pts.length - 1
-          ? [x, z]
-          : [
-              (pts[j - 1][0] + 2 * x + pts[j + 1][0]) / 4,
-              (pts[j - 1][1] + 2 * z + pts[j + 1][1]) / 4,
-            ],
+    // A point stays put rather than drift into water, a station or a decoration.
+    const room = (x, z) =>
+      Math.min(
+        coast(place, x, z) - 0.95,
+        ...sites.map((s) => Math.hypot(s.x - x, s.z - z) - 5.9),
+        ...decor.map((s) => Math.hypot(s.x - x, s.z - z) - 2.3),
       );
+    for (let pass = 0; pass < 24; pass++)
+      pts = pts.map(([x, z], j) => {
+        if (!j || j === pts.length - 1) return [x, z];
+        const X = (pts[j - 1][0] + 2 * x + pts[j + 1][0]) / 4,
+          Z = (pts[j - 1][1] + 2 * z + pts[j + 1][1]) / 4,
+          left = room(X, Z);
+        return pass < 4 || left > 0 || left >= room(x, z) ? [X, Z] : [x, z];
+      });
     let last = start;
     for (let j = 1; j < pts.length; j++) {
-      const wet=place!==0&&shore(place,...pts[j])<.95
- if(wet)while(j<pts.length-1&&shore(place,...pts[j])<.95)j++
+      const wet=place!==0&&coast(place,...pts[j])<.95
+ if(wet)while(j<pts.length-1&&coast(place,...pts[j])<.95)j++
  const b = j === pts.length - 1 ? goal : add(pts[j]);
  edge(last,b,wet);
       last = b;
     }
   }
   for (const s of sites) {
-    const door = add([s.x, s.z + 2.47]),
-      exit = node(Math.round(s.x), Math.round(s.z + 4.1));
+    const door = add([s.x, s.z + STEP]),
+      exit = node(Math.round(s.x), Math.round(s.z + EXIT));
     doors.set(s.i, door);
     edge(door, exit);
     banks[Number(!place&&s.x > river(place, s.z))].push(exit);
@@ -280,5 +341,5 @@ export function trails(place, points, decor=[]) {
         routes.set(from * 100 + to, path);
       }
   }
-  return { edges, routes, crossings: edges.filter((e) => e.bridge) };
+  return { edges, routes };
 }

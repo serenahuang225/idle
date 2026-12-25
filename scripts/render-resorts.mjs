@@ -31,6 +31,7 @@ try {
       command: place,
       pulse: 0,
       still: true,
+      hour: 13,
     });
     await page.waitForTimeout(700);
     await page.screenshot({
@@ -42,7 +43,7 @@ try {
   // Photos are shown larger, so they need more detail.
   page = await open(2);
   // Each guest at a station that suits them, at a different resort.
-  const scenes = [[0, 0], [18, 1], [3, 2], [4, 3], [16, 6], [11, 4], [10, 0], [5, 5], [18, 7]];
+  const scenes = [[0, 0], [18, 1], [3, 2], [4, 3], [16, 6], [11, 4], [10, 0], [5, 5], [18, 7], [12, 0]];
   for (const [kind, [i, place]] of scenes.entries()) {
     const levels = game.services.map((_, j) => (j === i ? 40 : j ? 0 : 1));
     const g = game.restore({ ...game.initial, place, highest: 7, levels, selected: i, staff: [-1, -1, -1, -1, -1] });
@@ -55,6 +56,7 @@ try {
         command: 100 + kind * 2 + (view === "focus"),
         pulse: 0,
         still: true,
+        hour: 13,
       });
     await page.waitForTimeout(500);
     await page.screenshot({
