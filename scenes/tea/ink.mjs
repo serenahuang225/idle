@@ -13,6 +13,10 @@ export const shared = {
   uNight: { value: 0.5 },
   uStorm: { value: 0 },
   uCalm: { value: 0 },
+  // The room being looked at. Anything in front of it is cut away.
+  uPeek0: { value: new T.Vector3() },
+  uPeek1: { value: new T.Vector3() },
+  uPeek: { value: 0 },
 };
 const vert = /* glsl */ `
 in vec3 aColor; in vec4 aMeta;
@@ -46,11 +50,20 @@ void main(){
 }`;
 const frag = /* glsl */ `
 precision highp float; precision highp sampler2DArray;
-uniform sampler2DArray uTex; uniform vec4 uLamps[${LAMPS}]; uniform vec3 uRoom0,uRoom1,uKey,uSun,uShade; uniform float uTime,uNight,uFade,uStorm,uCalm;
+uniform sampler2DArray uTex; uniform vec4 uLamps[${LAMPS}]; uniform vec3 uRoom0,uRoom1,uKey,uSun,uShade; uniform float uTime,uNight,uFade,uStorm,uCalm,uPeek; uniform vec3 uPeek0,uPeek1;
 in vec3 vPos,vN,vC,vLocal; in vec2 vUv; flat in vec4 vMeta; in float vDepth,vGlow;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oI;
 float noise(vec2 p){return texture(uTex,vec3(p,${layer.plain}.)).r;}
+// True when the line from the eye reaches this point before it enters the room.
+// Lines that come in through the ceiling are left alone, so floors stay whole.
+bool blocks(){
+ vec3 mid=(uPeek0+uPeek1)*.5, half_=(uPeek1-uPeek0)*.5*uPeek, d=vPos-cameraPosition; d+=vec3(equal(d,vec3(0)))*1e-5;
+ vec3 a=(mid-half_-cameraPosition)/d, b=(mid+half_-cameraPosition)/d, lo=min(a,b), hi=max(a,b);
+ float side=max(lo.x,lo.z), go=max(side,lo.y);
+ return side>=lo.y && go>1.002 && min(min(hi.x,hi.y),hi.z)>go;
+}
 void main(){
+ if(uPeek>.01 && blocks()) discard;
  vec3 N=normalize(vN); if(dot(N,cameraPosition-vPos)<0.) N=-N;
  float t=uTime*(1.-uCalm);
  float grain=(noise(vPos.xy*.21+vPos.z*.13)-.9)*2.2;

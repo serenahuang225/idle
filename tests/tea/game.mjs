@@ -100,3 +100,17 @@ for (const _ of goals) done = claim(done);
 assert.equal(done.goal, goals.length);
 assert.equal(goal(done), null);
 console.log("Rules hold");
+
+// Goals and tips lead somewhere real, and every tip goes away once it is done or closed.
+const menus = ["floors", "tea", "helpers", "guests", "bell"], { tips, tip, close: shutTip } = (await import("../../tea/tips.js")).default;
+for (const [title, , to] of goals) assert.ok(menus.includes(to) || rooms[to], title);
+const newcomer = restore({ ...initial, cash: 25 });
+assert.equal(tip(newcomer).id, "upgrade");
+assert.equal(tip(upgrade(newcomer, 1)), null);
+assert.equal(tip(shutTip(newcomer, "upgrade")), null);
+assert.deepEqual(restore(shutTip(newcomer, "upgrade")).tips, ["upgrade"]);
+assert.equal(shutTip(shutTip(newcomer, "bell"), "bell").tips.length, 1);
+for (const t of tips) assert.ok(t.go == null || menus.includes(t.go) || rooms[t.go], t.id);
+// Someone far along never sees beginner tips.
+const veteran = restore({ ...initial, cash: 1e12, levels: [40, 40, 30, 30, 5, 0, 0, 0, 0, 0], known: [1], helpers: [0] });
+assert.equal(tip(veteran), null);

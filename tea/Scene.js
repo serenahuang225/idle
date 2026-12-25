@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { WebView } from "react-native-webview";
 import html from "./room";
 const source = { html };
-export default function Scene({ design, onMessage }) {
+export default function Scene({ design, onMessage, handle }) {
   const ref = useRef();
   // The system can kill the WebView to free memory. A new key replaces it.
   const [view, replace] = useState(0);
@@ -11,6 +11,7 @@ export default function Scene({ design, onMessage }) {
   const show = () =>
     ref.current?.injectJavaScript("window.pulse?.(" + data + ");true;");
   useEffect(show, [data]);
+  if (handle) handle.current = { snap: () => ref.current?.injectJavaScript("window.snap?.();true;") };
   return (
     <WebView
       key={view}

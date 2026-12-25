@@ -23,7 +23,7 @@ node tests/spa/art.mjs            # no server or browser needed
 node tests/spa/saves.mjs          # no server or browser needed
 node tests/spa/delights.mjs       # no server or browser needed
 node tests/spa/pacing.mjs         # no server or browser needed
-npm run tea-test                  # needs the 8083 server, for app.mjs only
+npm run tea-test                  # needs the 8083 server, for app.mjs only (also reads tracked spa and toilet screenshots)
 ```
 
 - Browser tests use installed Google Chrome (`channel: "chrome"`), not Playwright's Chromium.
@@ -58,9 +58,15 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only
 ## Teahouse Tower
 
 - Rules are in `tea/game.js`, tables in `tea/content.js`, the main screen in `tea/index.js` and its trays in `tea/Panels.js`.
-- In `scenes/tea/`: `ink.mjs` has the shaders and ink lines, `paint.mjs` the textures, `kit.mjs` the shape builder, `cast.mjs` the characters, `rooms.mjs` and `wings.mjs` the building, `front.mjs` the closed-up view, `outside.mjs` the sides and back, `island.mjs` the rock, and `scene.js` the crowd, camera and touch.
+- `tea/icons.js` draws the color icons (ingredients, blend cups, floors, signs) from path lists, in the same order as `tea/content.js`. A new ingredient or floor needs a picture there too.
+- `tea/tips.js` holds the first-time tips. Closed ones are saved in `g.tips` by ID. Each goal in `tea/game.js` ends with where it leads: a room index, a menu or `"bell"`.
+- "Reset the game" in Settings shows only when `__DEV__` is true. It keeps photos and settings.
+- In `scenes/tea/`: `ink.mjs` has the shaders and ink lines, `paint.mjs` the textures, `kit.mjs` the shape builder, `cast.mjs` the characters, `rooms.mjs` and `wings.mjs` the building, `front.mjs` the closed-up view, `outside.mjs` the sides and back, `island.mjs` the rock, `crowd.mjs` the personal space rules, and `scene.js` the crowd's plans, camera and touch.
+- `space()` in `crowd.mjs` pushes people apart every frame. Anyone moved by something else (boat, lift, whale) sets `boating` or `riding` and is skipped, so give them clear landing spots. The sky whale's crowd is only for show: guests on screen don't affect income.
 - `tower.html` in that folder shows the scene without the app. Serve the repo root with Vite.
 - The scene posts `{ tea: 1, type, ... }` to `heard` in `tea/index.js`. `view` in `design` moves the camera only when `view.command` changes; `view.shut` closes the front. The rock over the cellar (floor 0) stays shut unless `view.room` is 0.
+- `blocks()` in `ink.mjs` cuts away whatever stands between the camera and the room being looked at. `peek` in `scene.js` picks that room and turns it off for the whole tower, the closed front and the back.
+- The memory book is `tea/Book.js`, with its list rules in `tea/memories.js`. Pictures are stored by `tea/shelf.js` (files) and `tea/shelf.web.js` (IndexedDB), which must keep the same functions. Taking a photo calls `window.snap()` in the scene, which answers with a `photo` message.
 - Floors, helpers and guests use the same order in `tea/content.js`, `rooms.mjs` and `cast.mjs` (ten staff first, then guests). Saves and `tea/portraits/` use it too, so append only.
 - Prices, fees and `GROWTH` are tuned together. Rerun `tests/tea/pacing.mjs` after changing any of them.
 - Honored guests and events start only in live play, as in the spa.
@@ -76,7 +82,7 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only
 
 ## Saves
 
-- AsyncStorage keys are `tycoon1` (Toilet Tycoon), `snooze1` (Bubble Bungalow) and `steep1` (Teahouse Tower). Renaming one wipes players' progress.
+- AsyncStorage keys are `tycoon1` (Toilet Tycoon), `snooze1` (Bubble Bungalow) and `steep1` (Teahouse Tower). Renaming one wipes players' progress. Photo details are under `memories1`, and pictures are stored by ID because app folders move after updates.
 - Old saves must keep loading. Give new fields a default in `initial`, and in `fresh()` for per-resort spa state. Spa migrations and validation go in `restore()`, which must accept any saved object.
 - The spa loads and saves only through `spa/save.js`. It keeps `snooze1-backup`, refreshed about once a minute, and moves unreadable saves to `snooze1-damaged`. If storage can't be read, autosave stays off so nothing is overwritten.
 - The spa saves every 10 seconds, when the app is hidden, and at once when anything in `choices()` (`spa/index.js`) changes. Add new player decisions there. Tests that write a save must do it before the page loads, because leaving a page saves too.

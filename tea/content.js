@@ -12,6 +12,19 @@ const rooms = [
   ["Cricket Hall", 3.1e12, 1.2, 520000, 9.3e11, "The band plays until the lamps go out."],
   ["Owner's Attic", 1.9e14, 1.4, 4.2e6, 5.7e13, "Madam Tansy counts every coin twice."],
 ];
+// What each floor is for, in plain words.
+const purpose = [
+  "Heats the water. Every cup of tea needs it.",
+  "Guests arrive here and pay to come in.",
+  "Prepares the tea leaves, and lets you mix your own teas.",
+  "Guests sit and drink here. Bigger halls seat more of them.",
+  "Guests pay extra for a quiet private room.",
+  "Guests pay extra for a hot meal.",
+  "Guests pay extra to sit under the moon.",
+  "Guests pay extra for a warm soak.",
+  "Guests pay extra to hear the band.",
+  "Your richest guests visit the owner here.",
+];
 const TIERS = [5, 15, 30, 50, 75, 100],
   MAX = 100;
 const upgrades = [
@@ -86,9 +99,9 @@ const blends = [
 ];
 // What a blend does while it is the house tea. The kind is its index mod 4.
 const moods = [
-  ["Cozy", "Upstairs rooms earn 25% more"],
+  ["Cozy", "Every floor above the Tea Hall earns 25% more"],
   ["Bright", "Guests arrive and are served 15% faster"],
   ["Calm", "Earn 50% more while you are away"],
-  ["Lucky", "Honored guests and events pay double"],
+  ["Lucky", "Honored guests, festivals and storms pay double"],
 ];
-module.exports = { rooms, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods };
+module.exports = { rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods };

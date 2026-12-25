@@ -4,7 +4,24 @@
     "slug": "teahouse-tower",
     "orientation": "portrait",
     "backgroundColor": "#2b2440",
-    "ios": { "bundleIdentifier": "com.serena.teahousetower" },
-    "android": { "package": "com.serena.teahousetower" }
+    "ios": {
+      "bundleIdentifier": "com.serena.teahousetower",
+      "infoPlist": {
+        "NSPhotoLibraryAddUsageDescription": "Lets you save photos from your memory book."
+      }
+    },
+    "android": {
+      "package": "com.serena.teahousetower"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Lets you add your own photos to the memory book.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }

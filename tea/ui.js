@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { BackHandler, Image, Platform, Pressable, Text, View as V } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
+import { Sign } from "./icons";
 export const ink = "#4a2420", paper = "#fff3d6", shade = "#f3dfb3", red = "#a5302b", gold = "#e3b04e", teal = "#2a6666", soft = "#7c5247";
 export const row = { flexDirection: "row", alignItems: "center", gap: 8 }, mid = { alignItems: "center", justifyContent: "center" };
 export const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
@@ -42,12 +43,24 @@ export function B({ children, press, disabled = false, style, label, ...rest }) 
   );
 }
 // Red lacquer marks the main action. `quiet` buttons are plain paper.
-export function Button({ title, sub, on = true, quiet, press, style, label }) {
+// With a `price`, it shows a coin, or how much more is needed when `cash` is short.
+export function Button({ title, sub, on = true, quiet, press, style, label, price, cash }) {
+  const short = price != null && on && cash < price;
+  if (price != null) {
+    if (label && short) label += ". You need " + fmt(price - cash) + " more";
+    on = on && !short;
+  }
   const c = !on ? "#75594c" : quiet ? ink : "#fff6de";
   return (
     <B press={press} disabled={!on} label={label}
       style={[{ minHeight: 46, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 6, borderWidth: 2, borderColor: on ? ink : "#a58b78", backgroundColor: !on ? "#e2cfa9" : quiet ? shade : red }, on && { boxShadow: quiet ? "0 3px 0 #c9a870" : "0 3px 0 #5f1b1c, inset 0 0 0 2px #e3b04e88" }, style]}>
       <T c={c} bold lines={1}>{title}</T>
+      {price != null && (
+        <V style={{ ...row, gap: 3 }}>
+          {!short && <Sign name="coin" size={15} />}
+          <T n={13} c={short ? "#8c3a30" : c} lines={1}>{short ? "Need " + fmt(price - cash) + " more" : fmt(price)}</T>
+        </V>
+      )}
       {sub != null && <T n={13} c={c} lines={1}>{sub}</T>}
     </B>
   );
@@ -84,6 +97,10 @@ const paths = {
   shut: "M3 4h18M4 4v16M20 4v16M3 20h18M12 4v16M8 4v16M16 4v16M4 12h16",
   open: "M3 4h18M3 20h18M4 4v16l5-3V7zM20 4v16l-5-3V7z",
   turn: "M4 12a8 4 0 1 0 5-3.7M9 4v4.5H4.5",
+  camera: "M4 8h4l1.5-3h5L16 8h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
+  photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 8v3M13.5 9.5h3",
+  back: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
   near: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5M10 7v6M7 10h6",
   heart: "M12 20C3 14 3 6 8 5c2 0 3 1 4 3 1-2 2-3 4-3 5 1 5 9-4 15z",
 };
@@ -92,12 +109,7 @@ export const Icon = ({ name, size = 24, c = ink, solid }) => (
     <Path d={paths[name]} />
   </Svg>
 );
-export const Coin = ({ size = 22 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Circle cx={12} cy={12} r={10} fill={gold} stroke={ink} strokeWidth={2} />
-    <Path d="M9 9h6v6H9z" fill={paper} stroke={ink} strokeWidth={1.8} />
-  </Svg>
-);
+export const Coin = ({ size = 22 }) => <Sign name="coin" size={size} />;
 export function Dialog({ title, children }) {
   return (
     <V accessibilityViewIsModal aria-modal role="dialog" aria-label={title} style={[fill, mid, { zIndex: 9, padding: 20, backgroundColor: "#1d132dbb" }]}>

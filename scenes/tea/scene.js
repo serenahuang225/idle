@@ -7,8 +7,9 @@ import { STAFF, cast, kinds, troupe } from "./cast.mjs";
 import { BUILD, HEIGHTS, boat, cliff, gondola, roof, rooms, scaffold } from "./rooms.mjs";
 import { X, Z, basket, teapot } from "./parts.mjs";
 import { whale } from "./wings.mjs";
+import { clear, space, settled, touching } from "./crowd.mjs";
 import { hinge, leaf } from "./front.mjs";
-import { parts, seen } from "./outside.mjs";
+import { foot, parts, seen } from "./outside.mjs";
 T.ColorManagement.enabled = false;
 document.head.insertAdjacentHTML("beforeend", `<style>
 html,body{margin:0;height:100%;overflow:hidden;background:#2b2440;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
@@ -18,6 +19,7 @@ canvas{display:block;touch-action:none}
 .sign{pointer-events:auto;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .sign b{display:block;min-width:128px;margin:-34px 0 0 -84px;width:168px;box-sizing:border-box;padding:8px 12px 9px;text-align:center;background:#fff3d6;border:2.5px solid #4a2420;border-radius:5px;box-shadow:0 4px 0 #8f2a2a,0 8px 16px #0005;font-size:14px;line-height:1.25;font-weight:400}
 .sign strong{display:block;font-size:19px;color:#a5302b}
+.sign.far b{width:auto;min-width:0;margin:-46px 0 0 0;transform:translateX(-50%);padding:3px 9px 4px;font-size:12px;display:inline-block;white-space:nowrap}.sign.far strong{font-size:14px}
 .sign.no strong{color:#7a5a50}.sign.ok b{animation:nod 1.6s ease-in-out infinite}
 .bub{pointer-events:auto;border:0;background:none;padding:0;cursor:pointer}
 .bub i{display:grid;place-items:center;margin:-56px 0 0 -26px;width:52px;height:52px;border-radius:50%;background:#fff3d6;border:2.5px solid #4a2420;box-shadow:0 4px 0 #0003;animation:nod 1.1s ease-in-out infinite}
@@ -182,7 +184,9 @@ function staffRoom(i) {
   o.stand.forEach((p, n) => {
     if (n % 4 === 3 && i === 3) return;
     const met = data?.kinds?.length ? data.kinds : [1, 2, 4], kind = guests[met[(n * 7 + i * 5 + 2) % met.length]];
-    if (!cast[kind].big) join(kind, p.x, y + (p.y || 0), p.z, { ry: p.ry, crew: i, size: SIZE * 0.95, cup: n % 2, act: "watch" });
+    if (cast[kind].big) return;
+    const a = join(kind, p.x, y + (p.y || 0), p.z, { ry: p.ry, crew: i, size: SIZE * 0.95, cup: n % 2, act: "watch" });
+    if (actors.some((b) => b !== a && !b.gone && !b.helper && settled(b) && touching(a, b))) actors.pop();
   });
   for (const s of o.seats) s.by = null;
   for (const a of actors) if (a.floor === i && a.seat && !o.seats.includes(a.seat)) a.gone = true;
@@ -192,7 +196,7 @@ function staffRoom(i) {
 function hands() {
   for (const a of actors) if (a.helper) a.gone = true;
   for (const { kind, room } of data?.staff || [])
-    if (built[room]) join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, act: "helper", ry: 0.2 });
+    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, act: "helper", ry: 0.2 }));
 }
 const LIFT = 5.5;
 function walkTo(floor, x, z, y) {
@@ -200,25 +204,30 @@ function walkTo(floor, x, z, y) {
 }
 function toSeat(floor, s) {
   const side = Math.sign(s.x) || 1;
-  const list = [walkTo(floor, 4.75, -0.55), walkTo(floor, s.z < -3 ? side * 1.3 : s.x, -0.5)];
+  // People coming in keep to the back of the path and people leaving to the front.
+  const list = [walkTo(floor, 4.2, -1), walkTo(floor, s.z < -3 ? side * 1.3 : s.x, -1)];
   if (s.z < -3) list.push(walkTo(floor, side * 1.3, s.z));
   list.push(walkTo(floor, s.x, s.z));
   return list;
 }
-const free = (i) => built[i]?.userData.o.seats.filter((s) => !s.by) || [];
+// Big guests need the places beside them empty.
+const free = (i, big) => {
+  const all = built[i]?.userData.o.seats || [];
+  return all.filter((s) => !s.by && !all.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
+};
 // A guest's evening: check in, climb to a room, enjoy it, maybe see another.
 function plan(a) {
-  const steps = [], options = [];
-  for (let i = 3; i < open; i++) if (free(i).length) options.push(i);
+  const steps = [], options = [], big = cast[a.kind].big;
+  for (let i = 3; i < open; i++) if (free(i, big).length) options.push(i);
   a.visits = (a.visits || 0) + 1;
   let to = options[Math.floor(rand() * options.length)];
   if (a.visits === 1 && options.includes(3) && rand() < 0.7) to = 3;
   if (to == null || a.visits > 2 + rand() * 2) {
     if (a.floor !== 1) steps.push(...exitSeat(a), { ride: 1 });
     else if (a.visits < 2) steps.push(walkTo(1, -3 + rand() * 2.4, -1.3 - rand() * 2), { rest: 4 + rand() * 5, pose: { sip: 0 }, tea: 1 });
-    steps.push(walkTo(1, 0.4, -2.5), walkTo(1, 0, -6.5), { end: 1 });
+    steps.push(walkTo(1, -1.7, -2.6), walkTo(1, -1.5, -5.4), walkTo(1, 0, -6.5), { end: 1 });
   } else {
-    const seats = free(to), s = seats[Math.floor(rand() * seats.length)];
+    const seats = free(to, big), s = seats[Math.floor(rand() * seats.length)];
     s.by = a;
     a.next = s;
     if (a.floor !== to) steps.push(...exitSeat(a), { ride: to });
@@ -227,7 +236,7 @@ function plan(a) {
   a.steps = steps;
 }
 function exitSeat(a) {
-  return [...(a.floor > 1 && a.z < -3 ? [walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, a.z), walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, -0.5)] : []), walkTo(a.floor, 4.75, -0.55)];
+  return [...(a.floor > 1 && a.z < -3 ? [walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, a.z), walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, -0.35)] : []), walkTo(a.floor, 3.3, -0.35)];
 }
 function act(a, dt) {
   const w = a.want;
@@ -264,7 +273,15 @@ function act(a, dt) {
   if (s.go) {
     const dx = s.go[0] - a.x, dz = s.go[1] - a.z, d = Math.hypot(dx, dz), v = a.speed * (a.act === "serve" ? 0.8 : 1);
     if (s.floor != null) a.floor = s.floor;
-    if (d < 0.06) return void a.steps.shift();
+    // Close enough counts when somebody else is standing there.
+    if (d < (a.bumped ? 0.55 : 0.06)) return void a.steps.shift();
+    // Somebody is in the way: try the other side, then give up on this spot.
+    if (!(d > (s.best ?? 99) - 0.05)) Object.assign(s, { best: d, since: time });
+    else if (time - s.since > 6) return void a.steps.shift();
+    else if (time - Math.max(s.since, s.tried || 0) > 0.7) {
+      s.tried = time;
+      a.turnaway = -(a.turnaway || 1);
+    }
     const m = Math.min(d, v * dt);
     a.x += (dx / d) * m;
     a.z += (dz / d) * m;
@@ -293,6 +310,7 @@ function act(a, dt) {
     } else a.want = s.pose || (s.tea ? { sip: (p * 0.2 + a.seed) % 1 < 0.4 ? 1 : 0 } : {});
     if (s.tea) a.want.sip = (p * 0.22 + a.seed) % 1 < 0.4 ? 1 : 0;
     if (p > s.rest) {
+      a.hold = false;
       if (a.seat) {
         a.seat.by = null;
         a.seat = null;
@@ -313,7 +331,8 @@ function act(a, dt) {
       a.line = ahead;
     }
     const dx = s.line.x - a.x, dz = s.line.z - a.z, d = Math.hypot(dx, dz);
-    if (d > 0.07) {
+    a.hold = d <= 0.07;
+    if (!a.hold) {
       const m = Math.min(d, a.speed * dt);
       a.x += (dx / d) * m;
       a.z += (dz / d) * m;
@@ -328,6 +347,7 @@ function act(a, dt) {
       if (n === 0 && time - s.at > 1.6 + 3.5 * (data?.queue || 0)) {
         s.line.by = null;
         a.line = null;
+        a.hold = false;
         a.steps.shift();
         if (rand() < 0.5) coin(a.x, base[1] + 1.9, a.z, 1);
       }
@@ -337,36 +357,46 @@ function act(a, dt) {
 function ride(a, s, dt) {
   // Step into a teacup, float up the outside of the tower, step out.
   if (!s.cup) {
-    s.cup = cups.find((c) => !c.by);
-    if (!s.cup) return void (a.want = {});
-    s.cup.by = a;
-    s.cup.y = a.y;
-    s.t = 0;
-    s.from = a.y;
+    // Cups going up and coming down hang on separate ropes, with room between.
+    // The person nearest the lift goes first, once the landing is clear.
+    const same = (o) => o !== a && !o.gone && !o.boating && Math.abs(o.y - a.y) < 1;
+    if (actors.some((o) => same(o) && ((o.steps[0]?.ride != null && !o.riding && o.x > a.x) || (o.riding && o.x < LIFT - 0.05)))) return void (a.want = {});
+    const up = base[s.ride] > a.y, cup = cups.find((c) => !c.by);
+    if (!cup || cups.some((c) => c.by && c.up === up && Math.abs(c.y - a.y) < GAP)) return void (a.want = {});
+    s.cup = Object.assign(cup, { by: a, y: a.y, up });
+    Object.assign(s, { t: 0, from: a.y, x: a.x, z: a.z });
+    a.hold = false;
   }
   const c = s.cup, to = base[s.ride];
   s.t += dt;
-  const lane = to > s.from ? 0 : 0.0;
+  const lane = c.up ? -0.55 : DOWN;
   if (s.t < 0.9) {
     const k = Math.min(1, s.t / 0.7);
-    a.x = 4.75 + (LIFT - 4.75) * k;
-    a.z = -0.55 - lane;
+    a.x = s.x + (LIFT - s.x) * k;
+    a.z = s.z + (lane - s.z) * k;
     a.y = s.from + 0.2 * k + Math.sin(k * Math.PI) * 0.45;
     a.face = Math.PI / 2;
     c.y = s.from;
     a.want = { walk: k < 1 ? 0.6 : 0 };
   } else if (Math.abs(c.y - to) > 0.02) {
     const v = Math.min(4.2, 0.5 + Math.min(Math.abs(c.y - to), Math.abs(c.y - s.from) + 0.15) * 2.4);
-    c.y += Math.sign(to - c.y) * Math.min(Math.abs(to - c.y), v * dt);
+    const way = Math.sign(to - c.y);
+    let step = Math.min(Math.abs(to - c.y), v * dt);
+    for (const o of cups) if (o !== c && o.by && o.up === c.up && (o.y - c.y) * way > 0) step = Math.max(0, Math.min(step, Math.abs(o.y - c.y) - GAP + 0.1));
+    c.y += way * step;
     a.y = c.y + 0.2;
     a.x = LIFT + 0.05 * Math.sin(time * 1.7);
     a.face = 0.2;
     a.want = {};
     s.off = 0;
+  } else if (!s.off && (s.held = (s.held || 0) + dt) < 4 && actors.some((o) => o !== a && !o.gone && !o.boating && (!o.riding || o.x < LIFT - 0.1) && Math.abs(o.y - to) < 1 && Math.hypot(o.x - 4.6, o.z + 0.6) < 0.95)) {
+    // Stay in the cup until there is room to step out.
+    a.want = {};
   } else {
     s.off += dt;
     const k = Math.min(1, s.off / 0.6);
-    a.x = LIFT + (4.7 - LIFT) * k;
+    a.x = LIFT + (4.6 - LIFT) * k;
+    a.z = lane + ((c.up ? -0.8 : -0.4) - lane) * k;
     a.y = to + 0.2 * (1 - k) + Math.sin(k * Math.PI) * 0.4;
     a.face = -Math.PI / 2;
     a.want = { walk: 0.6 };
@@ -380,6 +410,7 @@ function ride(a, s, dt) {
   a.riding = !!(a.steps[0] === s);
 }
 // Teacup lift.
+const GAP = 2.8, DOWN = 0.95;
 const cupGeo = (() => { const k = new Kit(); gondola(k); return k.geometry(); })(), cupMat = toon();
 cupMat.uniforms.uLamps.value[0].set(0, 0, 0, 0);
 const cups = Array.from({ length: 14 }, () => {
@@ -392,6 +423,9 @@ const rope = (() => { const k = new Kit(); k.cyl(0, 0, 0, 0.03, 1, 0xc99a54); k.
 rope.position.set(LIFT, base[1], -0.55);
 rope.frustumCulled = false;
 scene.add(rope);
+const second = rope.clone();
+second.position.z = DOWN;
+scene.add(second);
 // Boats bring everyone in.
 const boatGeo = (() => { const k = new Kit(); boat(k); return k.geometry(); })();
 const boats = [0, 1, 2].map((i) => {
@@ -404,15 +438,19 @@ const pier = [-8.6, base[1] + 0.3, 0.95];
 function sail(b, dt) {
   const crowded = actors.filter((a) => a.guest).length;
   const fast = Math.min(1.6, 0.5 + (data?.flow || 0) * 0.55);
+  // One boat at the landing at a time.
+  if (b.t < 0 && b.t + dt * fast >= 0 && (visit?.t < COME + STAY || boats.some((o) => o !== b && o.t >= 0 && o.t < 8.5))) return;
   b.t += dt * (b.t < 0 ? fast : 1);
   const t = b.t, m = b.mesh;
   m.visible = t > 0;
   if (t < 0) return;
   if (!b.loaded) {
     b.loaded = 1;
-    const room = Math.max(0, limit() - crowded), n = Math.min(room, 1 + Math.floor(rand() * 2.4 + (data?.flow || 0) * 0.5), 4);
+    const room = Math.max(0, limit() - crowded), n = Math.min(room, 1 + Math.floor(rand() * 2.4 + (data?.flow || 0) * 0.5), 3);
     const allowed = data?.kinds?.length ? data.kinds : [1, 2, 4];
-    b.crew = Array.from({ length: n }, () => join(guests[allowed[Math.floor(rand() * allowed.length)]], 0, 0, 0, { guest: 1, floor: 1, boating: 1, outside: 1 }));
+    const who = Array.from({ length: n }, () => guests[allowed[Math.floor(rand() * allowed.length)]]), big = who.find((k) => cast[k].big);
+    // Big guests need the boat to themselves.
+    b.crew = (big ? [big] : who).map((k) => join(k, 0, 0, 0, { guest: 1, floor: 1, boating: 1, outside: 1 }));
   }
   let x, y, z, a;
   if (t < 8) {
@@ -429,7 +467,7 @@ function sail(b, dt) {
   m.rotation.set(0.04 * Math.sin(time * 1.1), a, 0.05 * Math.sin(time * 0.9));
   b.crew.forEach((g, i) => {
     if (!g.boating) return;
-    const off = 0.95 - i * 0.58, c = Math.cos(a), s = Math.sin(a);
+    const off = 0.95 - i * 0.9, c = Math.cos(a), s = Math.sin(a);
     g.x = x + off * c; g.z = z - off * s; g.y = y - 0.06; g.face = a + 0.5; g.ry = g.face;
     g.want = { sit: cast[g.kind].big ? 0 : 0.6 };
     if (t > 8.4 + i * 0.8) {
@@ -443,6 +481,46 @@ function sail(b, dt) {
   });
 }
 const limit = () => Math.min(56, 6 + open * 5);
+// Now and then the whale comes down to the landing with a crowd on board.
+const COME = 9, STAY = 12, PARTY = 18, HOVER = [-20.5, 5.6, 3.5];
+let visit = null, due = 22;
+function crowdIn(dt) {
+  if (!visit) {
+    due -= dt;
+    if (due > 0 || open < 2 || data.still || queue.length) return;
+    visit = { t: 0, crew: [], n: Math.max(8, Math.min(PARTY, 76 - actors.filter((a) => a.guest).length)) };
+    send({ type: "whale" });
+  }
+  const v = visit;
+  v.t += dt;
+  const allowed = (data.kinds?.length ? data.kinds : [1, 2, 4]).filter((k) => !cast[guests[k]].big), party = allowed.length ? allowed : [1, 2, 4];
+  while (v.crew.length < v.n && v.t > COME + 0.3 + v.crew.length * 0.45) {
+    const i = v.crew.length, from = [beast.position.x + 5 - (i % 6) * 1.9, beast.position.y - 3.4, beast.position.z + (i % 2 ? 0.6 : -0.6)];
+    // Each one floats down to a spot of their own on the landing.
+    const to = [-5.6 - (i % 6) * 0.96, -0.95 - (2 - (Math.floor(i / 6) % 3)) * 0.95];
+    v.crew.push(join(guests[party[Math.floor(rand() * party.length)]], ...from, { guest: 1, floor: 1, boating: 1, outside: 1, fall: { t: 0, from, to, nth: (i % 6) * 3 + 2 - Math.floor(i / 6), last: time + (v.n - i) * 0.45 + 3.4 }, visits: 0 }));
+  }
+  if (v.t > COME * 2 + STAY) {
+    visit = null;
+    due = 80 + rand() * 25;
+  }
+}
+function drift(a, dt) {
+  const f = a.fall;
+  f.t = Math.min(1, f.t + dt / 3.4);
+  const k = f.t * f.t * (3 - 2 * f.t);
+  a.x = f.from[0] + (f.to[0] - f.from[0]) * k;
+  a.z = f.from[2] + (f.to[1] - f.from[2]) * k;
+  a.y = f.from[1] + (base[1] - f.from[1]) * f.t + 0.5 * Math.sin(f.t * Math.PI);
+  a.face = Math.PI / 2 + 0.5 * Math.sin(time * 2 + a.seed * 6);
+  a.want = { cheer: f.t < 0.92 ? 1 : 0 };
+  if (f.t < 1) return;
+  a.fall = null;
+  a.boating = 0;
+  // Everyone waits for the last one down, then the front of the crowd goes in first.
+  a.hold = true;
+  a.steps = [{ rest: Math.max(0.3, f.last - time) + f.nth * 0.35, pose: { cheer: 0.5 } }, walkTo(1, -4.4, -1 - rand() * 1.8), walkTo(1, -2.6 + rand() * 5, -1 - rand() * 0.8)];
+}
 // Kettles and leaf baskets heap up when the next step can't keep pace.
 const heaps = { kettle: [], leaf: [] };
 {
@@ -487,7 +565,7 @@ function pin(id, cls, html, x, y, z, press) {
     pins.set(id, p);
     el.onclick = () => p.press?.();
   }
-  if (p.el.className !== cls) p.el.className = cls;
+  if (p.cls !== cls) p.el.className = p.cls = cls;
   if (p.html !== html) p.el.innerHTML = p.html = html;
   Object.assign(p, { x, y, z, press, live: 1 });
   return p;
@@ -521,7 +599,14 @@ function overlay() {
   for (const [id, p] of pins) if (!p.until) p.live = 0;
   if (open < 10 && data.next) {
     const n = data.next;
-    pin("next", "sign " + (n.ready ? "ok" : "no"), `<b>${n.name}<strong>${n.price}</strong></b>`, 0, topY == null ? base[open] : works.userData.y, 0.4, () => send({ type: "build" })).move = (p) => { p.around = 1; p.y = works.userData.y + 1.15; [p.x, p.z] = beside(0, 0.4); };
+    pin("next", "sign " + (n.ready ? "ok" : "no"), `<b>${n.name}<strong>${n.price}</strong></b>`, 0, topY == null ? base[open] : works.userData.y, 0.4, () => send({ type: "build" })).move = (p) => { 
+      p.around = 1;
+      // From far away the sign is bigger than the floor it names, so it moves above the roof.
+      const far = look.zoom < 0.6;
+      p.el.classList.toggle("far", far);
+      p.y = works.userData.y + (far ? 10 : 1.15);
+      [p.x, p.z] = far ? [0, -6] : beside(0, 0.4);
+    };
   }
   const e = data.event;
   if (e) for (const s of e.spots) {
@@ -545,12 +630,13 @@ function special() {
     star = null;
   }
   if (v && !star && built[v.room]) star = join(guests[v.kind], -0.2, base[v.room], -1.5, { key, act: "helper", size: 1, ry: 0.15 });
+  if (v && star && !star.set) clear(actors, star).set = 1;
 }
 
 // --- Camera and touch --------------------------------------------------------
 const look = { y: 6, x: 0, zoom: 1, yaw: 0.17 }, goal = { ...look };
 const FRONT = 0.17, lap = Math.PI * 2;
-let spin = 0, turns = 0, flick = 0, command = -1, held = null, moved = 0;
+let spin = 0, turns = 0, zooms = 0, flick = 0, command = -1, held = null, moved = 0;
 const fingers = new Map();
 const free0 = () => Math.max(260, innerHeight - (data?.inset?.top || 0) - (data?.inset?.bottom || 0));
 function distance() {
@@ -570,6 +656,17 @@ const middle = (yaw) => -2.4 - 4.8 * (0.5 - 0.5 * Math.cos(yaw));
 function beside(x, off) {
   const c = Math.cos(look.yaw), s = Math.sin(look.yaw), out = girth(look.yaw) + off;
   return [s * out + c * x, middle(look.yaw) + c * out - s * x];
+}
+// Opens a cutaway through whatever stands before the room you are looking at.
+function peek(dt) {
+  let i = 0;
+  while (i < open - 1 && look.y > base[i + 1]) i++;
+  const { l, r } = foot(i), right = i && look.x > X + 1, left = i > 1 && look.x < -X - 1;
+  const box = [right ? X + 1.85 : left ? l : -X, right ? r : left ? -X : X], busy = fronts[i]?.some((m) => m.userData.t > 0);
+  const view = Math.min(1, Math.max(0, (facing() - 0.42) / 0.2)), want = data.view?.all || busy || look.zoom < 0.7 ? 0 : view, p0 = shared.uPeek0.value, p1 = shared.uPeek1.value, k = data.still || shared.uPeek.value < 0.02 ? 1 : 1 - Math.exp(-dt * 7);
+  p0.lerp(vec.set(box[0] + 0.12, base[i] + 0.04, Z + 0.1), k);
+  p1.lerp(vec.set(box[1] - 0.12, base[i + 1] - 0.46, -0.03), k);
+  shared.uPeek.value = data.still ? want : ease(shared.uPeek.value, want, dt, 5);
 }
 const lowest = () => 3.2, highest = () => (topY ?? 10) + 1.2;
 function aim(dt) {
@@ -718,6 +815,7 @@ window.pulse = (d) => {
   data = d;
   shared.uCalm.value = d.still ? 1 : 0;
   over.classList.toggle("still", !!d.still);
+  over.style.display = d.photo ? "none" : "";
   const n = d.stages.filter((s) => s >= 0).length;
   if (n !== open) {
     open = n;
@@ -740,6 +838,10 @@ window.pulse = (d) => {
     turns = d.view.turns || 0;
     goal.zoom = Math.min(1, goal.zoom);
     goal.x = spin = 0;
+  }
+  if (d.view && (d.view.zooms || 0) !== zooms) {
+    if (!first) goal.zoom *= 1.35 ** ((d.view.zooms || 0) - zooms);
+    zooms = d.view.zooms || 0;
   }
   if (d.view && d.view.command !== command) {
     command = d.view.command;
@@ -772,6 +874,23 @@ window.pulse = (d) => {
   special();
   pile();
   overlay();
+};
+// Takes a sharp picture of what is on screen, without the signs.
+window.snap = () => {
+  const was = density;
+  let photo = null;
+  try {
+    density = Math.min(2, 1800 / Math.max(innerWidth, innerHeight));
+    resize();
+    paint.render(scene, cam);
+    // The picture has to be read before the browser clears the canvas.
+    photo = canvas.toDataURL("image/jpeg", 0.92);
+  } catch {}
+  const [width, height] = [canvas.width, canvas.height];
+  density = was;
+  resize();
+  paint.render(scene, cam);
+  send({ type: "photo", uri: photo, width, height });
 };
 function loop(now) {
   requestAnimationFrame(loop);
@@ -819,6 +938,7 @@ function loop(now) {
     }
   }
   if (!data.still || !actors.some((a) => a.guest)) for (const b of boats) if (built[1]) sail(b, dt);
+  if (built[1]) crowdIn(dt);
   for (let i = actors.length - 1; i >= 0; i--) {
     const a = actors[i];
     if (a.gone) {
@@ -827,7 +947,8 @@ function loop(now) {
       actors.splice(i, 1);
       continue;
     }
-    if (!a.boating) act(a, data.still ? dt * 0.6 : dt);
+    if (a.fall) drift(a, dt);
+    else if (!a.boating) act(a, data.still ? dt * 0.6 : dt);
     if (a.guest && !a.boating && !(a.steps[0]?.ride != null)) a.y = ease(a.y, base[a.floor] + (a.lift || 0), dt, 9);
     a.outside = a.boating || (a.floor === 1 && a.x < -4.7) ? 1 : 0;
     a.light = a.act === "watch" ? 0.86 : 1;
@@ -840,25 +961,35 @@ function loop(now) {
     }
     a.hidden = Math.abs(a.y - look.y) > 16 / look.zoom + 3;
   }
+  space(actors, dt);
   for (const [i, c] of cups.entries()) {
     // Empty cups idle down by the dock.
     if (!c.by) c.y = ease(c.y, base[1] + 0.05, dt, 1);
-    c.mesh.visible = !!c.by || (i === 0 && open > 3);
-    c.mesh.position.set(LIFT + (c.by ? 0.05 * Math.sin(time * 1.7) : 0), c.y, -0.55);
+    if (!c.by) c.up = true;
+    c.mesh.visible = !!c.by || (i === 0 && open > 3 && !cups.some((o) => o.by && o.up && Math.abs(o.y - c.y) < GAP));
+    c.mesh.position.set(LIFT + (c.by ? 0.05 * Math.sin(time * 1.7) : 0), c.y, c.up ? -0.55 : DOWN);
     c.mesh.rotation.z = 0.04 * Math.sin(time * 1.9 + i);
   }
-  rope.visible = open > 3;
-  rope.scale.y = Math.max(1, topY - base[1] + 0.2);
+  rope.visible = second.visible = open > 3;
+  rope.scale.y = second.scale.y = Math.max(1, topY - base[1] + 0.2);
   // The whale circles the tower, slower and higher than you expect.
   const w = time * 0.035 + 2.2;
   // It keeps to the far side of the tower, whichever way you look.
   const far = -26 + Math.sin(w) * 12, across = Math.cos(w) * 34, yc = Math.cos(look.yaw - FRONT), ys = Math.sin(look.yaw - FRONT);
   beast.position.set(across * yc + far * ys, 15 + (topY - 8) * 0.55 + Math.sin(time * 0.23) * 1.6, -8 + far * yc - across * ys);
   beast.rotation.set(0.05 * Math.sin(time * 0.3), look.yaw - FRONT - w - Math.PI / 2 - 0.25, 0.06 * Math.sin(time * 0.37));
+  if (visit) {
+    // Swing round the left side of the tower to the landing, and back again.
+    const t = visit.t, u = t < COME ? t / COME : t < COME + STAY ? 1 : Math.max(0, 1 - (t - COME - STAY) / COME), k = u * u * (3 - 2 * u), p = beast.position;
+    const bend = (a, b, c) => a * (1 - k) * (1 - k) + 2 * b * k * (1 - k) + c * k * k, bob = 0.25 * Math.sin(time * 0.9);
+    p.set(bend(p.x, -34, HOVER[0]), bend(p.y, Math.max(p.y, base[1] + 12), base[1] + HOVER[1] + bob), bend(p.z, -20, HOVER[2]));
+    beast.rotation.y = Math.atan2(Math.sin(beast.rotation.y), Math.cos(beast.rotation.y)) * (1 - k);
+  }
   swing(dt);
   sky(dt);
   aim(dt);
   if (Math.abs(look.y - steamAt) > 6) vapour();
+  peek(dt);
   let inside = true;
   for (let i = 0; i < open; i++) {
     const can = seen(i || 1, cam.position);
@@ -886,6 +1017,6 @@ function loop(now) {
     }
   }
 }
-window.tower = { get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
+window.tower = { crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
 requestAnimationFrame(loop);
 send({ type: "ready" });

@@ -17,14 +17,22 @@ async function start(save, size = { width: 390, height: 844 }) {
   await p.frameLocator("iframe").locator("canvas").waitFor();
   const frame = p.frames().find((f) => f !== p.mainFrame());
   await frame.waitForFunction("window.settled", null, { timeout: 30000 });
-  const press = (name) => p.getByRole("button", { name }).first().click();
+  const press = (name) => p.getByRole("button", { name, exact: true }).first().click();
   return { p, c, frame, press, read: () => p.evaluate(() => JSON.parse(localStorage.steep1)) };
 }
 const { stamp, ...now } = mid;
 const parts = [
   async function beginning() {
     const { p, press, frame, read } = await start(null);
-    await p.mouse.click(195, 450);
+    // The first tip leads to the first upgrade. Locked menus say what to build.
+    await p.getByRole("note", { name: "Tip" }).getByText("Make your first upgrade").waitFor();
+    await p.screenshot({ path: "screenshots/tea/first-tip.png" });
+    await press("Tea");
+    await p.getByText("Build the Leaf Pantry to mix tea").waitFor();
+    await press("Go to Floors");
+    await p.getByText(/^Unlocks green leaf/).waitFor();
+    await press("Close Floors");
+    await press("Show the dock");
     await p.getByRole("region", { name: "Lantern Dock" }).waitFor();
     await press(/^Upgrade Lantern Dock/);
     await p.waitForTimeout(400);
@@ -42,8 +50,15 @@ const parts = [
     await press("Tea");
     await press("Green leaf");
     await press("Ginger");
-    await press(/^Try this mix/);
+    await press(/^Mix this tea/);
     await p.getByText("You found First Lantern").waitFor();
+    await p.getByText("Build the Teacup Baths to unlock").waitFor();
+    await p.screenshot({ path: "screenshots/tea/mix.png" });
+    await p.getByRole("tab", { name: "Your teas" }).click();
+    await press("First Lantern");
+    await press("Pour First Lantern");
+    await p.screenshot({ path: "screenshots/tea/teas.png" });
+    assert.equal((await read()).tea, 3);
     await press("Helpers");
     await press("Move Mr. Reed");
     await press(/^Lantern Dock/);
@@ -94,11 +109,16 @@ const parts = [
     await frame.waitForFunction("tower.shut === 1");
     await p.waitForTimeout(1200);
     await p.screenshot({ path: "screenshots/tea/dock.png" });
+    // A room you are looking at is never blocked; from behind the walls are whole.
+    await frame.waitForFunction("tower.peek > 0.95");
     // The button goes all the way around in four presses; a tap comes back to the front.
     for (let n = 1; n <= 4; n++) {
       await press("Turn the tower");
       await frame.waitForFunction((n) => Math.abs(tower.look.yaw - 0.17 - (n * Math.PI) / 2) < 0.03, n);
-      if (n === 2) await p.screenshot({ path: "screenshots/tea/back.png" });
+      if (n === 2) {
+        await frame.waitForFunction("tower.peek < 0.05");
+        await p.screenshot({ path: "screenshots/tea/back.png" });
+      }
     }
     await press("Turn the tower");
     // Dragging sideways spins it as well.
@@ -133,6 +153,95 @@ const parts = [
     await p.waitForTimeout(500);
     const g = await read();
     assert.deepEqual([g.honored, g.events, g.vip, g.event], [1, 1, null, null]);
+  },
+  async function remembering() {
+    const { p, press, frame } = await start(now);
+    await press("Take a photo");
+    await p.waitForTimeout(1200);
+    await p.screenshot({ path: "screenshots/tea/photo.png" });
+    await press("Zoom in");
+    await press("Turn the tower");
+    await press("Take the photo");
+    await p.getByRole("button", { name: "Open the memory book, 1 photos" }).waitFor();
+    // Tapping the tower in photo mode opens nothing.
+    await p.mouse.click(195, 420);
+    assert.equal(await p.getByRole("region").count(), 0);
+    const file = "screenshots/spa/preview.png";
+    const pick = async (name, files) => { const [chooser] = await Promise.all([p.waitForEvent("filechooser"), press(name)]); await chooser.setFiles(files); };
+    await pick("Add a photo from your device", file);
+    await press("Open the memory book, 2 photos");
+    await pick("Add a photo", [file, "screenshots/toilet/preview.png"]);
+    await p.getByText("4 of 60").waitFor();
+    await p.getByText("Page 2 of 2").waitFor();
+    await press("Previous page");
+    await p.getByRole("button", { name: /^Open photo/ }).first().click();
+    await p.getByRole("textbox", { name: "Caption" }).fill("The far side");
+    const [saved] = await Promise.all([p.waitForEvent("download"), press("Save to your device")]);
+    assert.match(saved.suggestedFilename(), /^teahouse-.*jpg$/);
+    await press("Back to the book");
+    await p.getByRole("button", { name: "Open photo, The far side" }).waitFor();
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: "screenshots/tea/book.png" });
+    await p.reload();
+    await p.locator("[aria-label=Floors]").waitFor();
+    await press("Guests");
+    await press("Open the memory book");
+    await p.getByText("4 of 60").waitFor();
+    await press("Previous page").catch(() => {});
+    await press("Open photo, The far side");
+    const size = await p.getByRole("img", { name: "The far side" }).evaluate((e) => { const i = e.tagName === "IMG" ? e : e.querySelector("img"); return [i.naturalWidth, i.naturalHeight]; });
+    assert.ok(size[1] > 1200 && size[1] > size[0], "photo is sharp: " + size);
+    await p.screenshot({ path: "screenshots/tea/look.png" });
+    await press("Delete");
+    await press("Delete it");
+    await p.getByText("3 of 60").waitFor();
+    for (const [width, height] of [[320, 568], [844, 390], [1280, 800]]) {
+      await p.setViewportSize({ width, height });
+      await p.waitForTimeout(400);
+      for (const name of ["Close the memory book", "Next page", "Take a photo", "Add a photo"]) {
+        const box = await p.getByRole("button", { name, exact: true }).last().boundingBox();
+        assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, name + " at " + width);
+      }
+      await p.screenshot({ path: "screenshots/tea/book-" + width + ".png" });
+    }
+    await press("Close the memory book");
+  },
+  async function resetting() {
+    const { p, press, read, frame } = await start({ ...now, music: false, haptics: false });
+    await press("Settings");
+    await press(/^Reset the game/);
+    await press("Keep my tower");
+    assert.equal((await read()).levels[0], 40);
+    await press("Settings");
+    await press(/^Reset the game/);
+    await press("Yes, start over");
+    await p.getByText("A brand new tower").waitFor();
+    await p.waitForFunction(() => JSON.parse(localStorage.steep1).levels[2] === 0);
+    const g = await read(), spare = await p.evaluate(() => JSON.parse(localStorage["steep1-backup"]));
+    assert.deepEqual([g.levels[0], g.known, g.goal, g.haptics, spare.levels[0]], [1, [], 0, false, 1]);
+    assert.ok(g.cash < 1000);
+    // The old tower is gone from the scene, and stays gone after a reload.
+    await p.waitForTimeout(4000);
+    assert.equal(await p.frames().find((f) => f !== p.mainFrame()).evaluate("tower.open"), 2);
+    await p.reload();
+    await p.getByRole("button", { name: "Floors", exact: true }).waitFor();
+    assert.equal((await read()).levels[0], 1);
+  },
+  async function crowding() {
+    const { p, frame } = await start(now);
+    await frame.evaluate("tower.whale()");
+    await p.getByText("The sky whale is coming").waitFor();
+    const before = await frame.evaluate("tower.actors.filter((a) => a.guest).length");
+    let pairs = 0, looks = 0, most = 0;
+    // Watches the whole visit, and the crowd walking in afterwards.
+    for (const end = Date.now() + 40000; Date.now() < end; looks++) {
+      const [close, guests] = await frame.evaluate("[tower.crowded(0.7), tower.actors.filter((a) => a.guest).length]");
+      pairs += close;
+      most = Math.max(most, guests);
+      await p.waitForTimeout(250);
+    }
+    assert.ok(most >= before + 8, "the whale brings a crowd: " + before + " to " + most);
+    assert.ok(pairs / looks < 0.5, "guests keep apart: " + (pairs / looks).toFixed(2) + " pairs on average");
   },
   async function returning() {
     const { p, press } = await start({ ...now, stamp: Date.now() - 3 * 3600e3 });

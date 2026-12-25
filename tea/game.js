@@ -34,6 +34,7 @@ const initial = {
   music: true,
   haptics: true,
   still: false,
+  tips: [],
 };
 const open = (g) => g.levels.filter(Boolean).length;
 const stage = (level) => TIERS.filter((n) => level >= n).length;
@@ -144,49 +145,50 @@ function ring(g) {
 }
 const visitors = (g) => guests.flatMap(([, , at], k) => (open(g) + 1 > at ? [k] : []));
 
+// Title, progress and where to do it: a room, a menu or the bell.
 // Goals come one at a time. Each finished goal adds 3% to everything.
 const goals = [
-  ["Raise the dock to level 3", (g) => [g.levels[1], 3]],
-  ["Open the Leaf Pantry", (g) => [open(g), 3]],
-  ["Ring the bell", (g) => [g.bells, 1]],
-  ["Discover a blend", (g) => [g.known.length, 1]],
-  ["Open the Grand Tea Hall", (g) => [open(g), 4]],
-  ["Hire your first helper", (g) => [g.helpers.filter((x) => x !== null).length, 1]],
-  ["Raise the boiler to level 15", (g) => [g.levels[0], 15]],
-  ["Discover 3 blends", (g) => [g.known.length, 3]],
-  ["Raise the Tea Hall to level 15", (g) => [g.levels[3], 15]],
-  ["Reach 3 hearts with guests", (g) => [friendships(g), 3]],
-  ["Open the Paper Rooms", (g) => [open(g), 5]],
-  ["Hire 3 helpers", (g) => [g.helpers.filter((x) => x !== null).length, 3]],
-  ["Serve an honored guest", (g) => [g.honored, 1]],
-  ["Raise the pantry to level 30", (g) => [g.levels[2], 30]],
-  ["Discover 6 blends", (g) => [g.known.length, 6]],
-  ["Open the Steam Kitchen", (g) => [open(g), 6]],
-  ["Help with 3 events", (g) => [g.events, 3]],
-  ["Raise the Tea Hall to level 30", (g) => [g.levels[3], 30]],
-  ["Hire 5 helpers", (g) => [g.helpers.filter((x) => x !== null).length, 5]],
-  ["Open the Moon Garden", (g) => [open(g), 7]],
-  ["Discover 12 blends", (g) => [g.known.length, 12]],
-  ["Reach 20 hearts with guests", (g) => [friendships(g), 20]],
-  ["Raise the dock to level 50", (g) => [g.levels[1], 50]],
-  ["Open the Teacup Baths", (g) => [open(g), 8]],
-  ["Raise the kitchen to level 50", (g) => [g.levels[5], 50]],
-  ["Serve 10 honored guests", (g) => [g.honored, 10]],
-  ["Open the Cricket Hall", (g) => [open(g), 9]],
-  ["Hire 8 helpers", (g) => [g.helpers.filter((x) => x !== null).length, 8]],
-  ["Discover 20 blends", (g) => [g.known.length, 20]],
-  ["Raise the Tea Hall to level 75", (g) => [g.levels[3], 75]],
-  ["Open the Owner's Attic", (g) => [open(g), 10]],
-  ["Reach 45 hearts with guests", (g) => [friendships(g), 45]],
-  ["Discover all 28 blends", (g) => [g.known.length, 28]],
-  ["Hire everyone", (g) => [g.helpers.filter((x) => x !== null).length, 10]],
-  ["Raise the attic to level 50", (g) => [g.levels[9], 50]],
-  ["Raise every floor to level 100", (g) => [g.levels.filter((l) => l >= 100).length, 10]],
+  ["Upgrade the Lantern Dock to level 3", (g) => [g.levels[1], 3], 1],
+  ["Build the Leaf Pantry", (g) => [open(g), 3], "floors"],
+  ["Ring the red bell", (g) => [g.bells, 1], "bell"],
+  ["Mix your first tea", (g) => [g.known.length, 1], "tea"],
+  ["Build the Grand Tea Hall", (g) => [open(g), 4], "floors"],
+  ["Hire your first helper", (g) => [g.helpers.filter((x) => x !== null).length, 1], "helpers"],
+  ["Upgrade the Boiler Cellar to level 15", (g) => [g.levels[0], 15], 0],
+  ["Discover 3 teas", (g) => [g.known.length, 3], "tea"],
+  ["Upgrade the Grand Tea Hall to level 15", (g) => [g.levels[3], 15], 3],
+  ["Earn 3 hearts from your guests", (g) => [friendships(g), 3], "guests"],
+  ["Build the Paper Rooms", (g) => [open(g), 5], "floors"],
+  ["Hire 3 helpers", (g) => [g.helpers.filter((x) => x !== null).length, 3], "helpers"],
+  ["Serve an honored guest", (g) => [g.honored, 1], "guests"],
+  ["Upgrade the Leaf Pantry to level 30", (g) => [g.levels[2], 30], 2],
+  ["Discover 6 teas", (g) => [g.known.length, 6], "tea"],
+  ["Build the Steam Kitchen", (g) => [open(g), 6], "floors"],
+  ["Help out in 3 festivals or storms", (g) => [g.events, 3], "guests"],
+  ["Upgrade the Grand Tea Hall to level 30", (g) => [g.levels[3], 30], 3],
+  ["Hire 5 helpers", (g) => [g.helpers.filter((x) => x !== null).length, 5], "helpers"],
+  ["Build the Moon Garden", (g) => [open(g), 7], "floors"],
+  ["Discover 12 teas", (g) => [g.known.length, 12], "tea"],
+  ["Earn 20 hearts from your guests", (g) => [friendships(g), 20], "guests"],
+  ["Upgrade the Lantern Dock to level 50", (g) => [g.levels[1], 50], 1],
+  ["Build the Teacup Baths", (g) => [open(g), 8], "floors"],
+  ["Upgrade the Steam Kitchen to level 50", (g) => [g.levels[5], 50], 5],
+  ["Serve 10 honored guests", (g) => [g.honored, 10], "guests"],
+  ["Build the Cricket Hall", (g) => [open(g), 9], "floors"],
+  ["Hire 8 helpers", (g) => [g.helpers.filter((x) => x !== null).length, 8], "helpers"],
+  ["Discover 20 teas", (g) => [g.known.length, 20], "tea"],
+  ["Upgrade the Grand Tea Hall to level 75", (g) => [g.levels[3], 75], 3],
+  ["Build the Owner's Attic", (g) => [open(g), 10], "floors"],
+  ["Earn 45 hearts from your guests", (g) => [friendships(g), 45], "guests"],
+  ["Discover all 28 teas", (g) => [g.known.length, 28], "tea"],
+  ["Hire everyone", (g) => [g.helpers.filter((x) => x !== null).length, 10], "helpers"],
+  ["Upgrade the Owner's Attic to level 50", (g) => [g.levels[9], 50], 9],
+  ["Upgrade every floor to level 100", (g) => [g.levels.filter((l) => l >= 100).length, 10], "floors"],
 ];
 function goal(g) {
   if (!goals[g.goal]) return null;
-  const [title, test] = goals[g.goal], [have, need] = test(g);
-  return { title, have: Math.min(have, need), need, done: have >= need, reward: prize(g, 90) };
+  const [title, test, to] = goals[g.goal], [have, need] = test(g);
+  return { title, to, have: Math.min(have, need), need, done: have >= need, reward: prize(g, 90) };
 }
 const claim = (g) => (goal(g)?.done ? { ...pay(g, goal(g).reward), goal: g.goal + 1 } : g);
 
@@ -273,6 +275,7 @@ function restore(saved) {
   // Floors stack, so none can float above a missing one.
   const gapAt = g.levels.indexOf(0);
   if (gapAt >= 0) g.levels = g.levels.map((l, i) => (i > gapAt ? 0 : l));
+  g.tips = Array.isArray(g.tips) ? [...new Set(g.tips)].filter((id) => typeof id === "string") : [];
   const taken = new Set();
   g.helpers = helpers.map((_, j) => {
     const i = g.helpers?.[j];
