@@ -14,7 +14,7 @@ function keep(a, most) {
   if (!a.guest) return void (a.z = within(a.z, back, front, most));
   const pier = a.floor === 1 && a.x < -4.7;
   a.x = within(a.x, a.floor === 1 ? -10.8 : -4.55 + w, 4.8, most);
-  a.z = within(a.z, pier ? -3.7 : back, pier ? -0.65 : front, most);
+  a.z = within(a.z, pier ? -4.3 : back, pier ? -0.55 : front, most);
 }
 function part(a, b, most, slide) {
   if (Math.abs(a.y - b.y) >= 1.1) return;

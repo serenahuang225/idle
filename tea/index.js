@@ -312,7 +312,7 @@ function Game() {
     <V style={{ flex: 1, backgroundColor: "#2b2440", overflow: "hidden" }}>
       <StatusBar barStyle="light-content" />
       <V style={fill} aria-hidden={busy || scene === "book"}><Scene key={round} design={design} onMessage={heard} handle={handle} /></V>
-      <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", top, left: big && !land ? (width - span) / 2 : 12, width: big ? column : wide ? 380 : width - 24, gap: 10, ...hide }} onLayout={(e) => e.nativeEvent.layout.height && measure(Math.round(e.nativeEvent.layout.height))}>
+      <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", top, left: big && !land ? (width - span) / 2 : 12, right: big || wide ? undefined : 12, width: big ? column : wide ? 380 : undefined, gap: 10, ...hide }} onLayout={(e) => e.nativeEvent.layout.height && measure(Math.round(e.nativeEvent.layout.height))}>
         <V style={row} pointerEvents="box-none">
           <Paper style={{ ...row, flex: 1, paddingHorizontal: 12, paddingVertical: 6 }}>
             <Coin size={30} />

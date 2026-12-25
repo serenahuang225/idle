@@ -999,7 +999,11 @@ function loop(now) {
     if (a.riding || a.boating || a.fall || !a.was) continue;
     const m = Math.min(Math.hypot(a.x - a.was[0], a.z - a.was[1]), a.speed * dt * 1.5);
     if (a.want.walk) a.stride += m * (cast[a.kind].small ? 7.5 : cast[a.kind].big ? 2.6 : 4.6);
-    a.pace = ease(a.pace || 0, a.want.walk ? m / Math.max(1e-4, a.speed * dt) : 0, dt, 7);
+    // Shuffling back and forth cancels out, so it does not count as walking.
+    const per = a.want.walk ? 1 / Math.max(1e-4, a.speed * dt) : 0;
+    a.vx = ease(a.vx || 0, (a.x - a.was[0]) * per, dt, 5);
+    a.vz = ease(a.vz || 0, (a.z - a.was[1]) * per, dt, 5);
+    a.pace = Math.min(1.5, Math.hypot(a.vx, a.vz));
   }
   for (const [i, c] of cups.entries()) {
     // Empty cups idle down by the dock.

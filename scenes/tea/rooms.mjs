@@ -194,6 +194,15 @@ function dock(k, s, o) {
   k.box(0, 3.4, Z + 0.14, 3.4, 0.26, 0.3, C.red);
   noren(k, 0, 3.35, Z + 0.36, 2.5, 1.5);
   k.panel(0, 3.66, Z + 0.3, 1.7, 0.66, C.white, { t: "lacquer", uv: [2, 1] });
+  // The way in from the landing: a curtained doorway in the left wall.
+  // It stays within the wall, so it is cut away along with it.
+  for (const a of [-1, 1]) k.at(-X + a * 0.012, 0, -1.95, (a * Math.PI) / 2, 1, () => {
+    k.panel(0, 0, 0, 2.6, 3.1, 0xffdc9a, { t: "paper", uv: [1, 1], g: 0.55 });
+    for (const e of [-1, 1]) k.box(e * 1.38, 0, 0.02, 0.2, 3.3, 0.1, C.dark);
+    k.box(0, 3.15, 0.02, 3.3, 0.24, 0.12, C.red);
+    k.box(0, 3.39, 0.02, 3.5, 0.07, 0.14, C.gold);
+    noren(k, 0, 3.12, 0.06, 2.5, 1.25);
+  });
   // The front desk, where the heron keeps the guest book.
   k.box(2.55, 0, -4.3, 2.3, 1.0, 0.8, C.white, { t: "waves" });
   k.box(2.55, 1.0, -4.3, 2.5, 0.1, 1.0, C.red);
@@ -583,16 +592,19 @@ export function cliff(k, o) {
   // The landing, with steps up to the door and a tall red gate.
   const y = 6.72;
   k.with({ out: 1 }, () => {
-    k.box(-7.9, y - 0.16, -2.2, 6.4, 0.22, 3.7, C.white, { t: "floor" });
-    for (const x of [-10.8, -8.9, -7, -5.2]) for (const z of [-0.5, -3.7]) k.cyl(x, 1.5, z, 0.13, 5.2, C.dark);
-    for (const x of [-10.2, -6.6]) { k.cyl(x, y, -3.3, 0.2, 4.4, C.red); k.cyl(x, y, -3.3, 0.28, 0.4, C.dark); }
-    k.tube([[-11.3, y + 4.75, -3.3], [-10, y + 4.5, -3.3], [-6.8, y + 4.5, -3.3], [-5.5, y + 4.75, -3.3]], 0.22, C.red);
-    k.box(-8.4, y + 3.55, -3.3, 4.4, 0.24, 0.24, C.red);
+    k.box(-7.95, y - 0.16, -2.45, 6.7, 0.22, 4.8, C.white, { t: "floor" });
+    for (const x of [-10.8, -8.9, -7, -5.2]) for (const z of [-0.3, -4.6]) k.cyl(x, 1.5, z, 0.13, 5.2, C.dark);
+    for (const x of [-10.2, -6.6]) { k.cyl(x, y, -4.6, 0.2, 4.4, C.red); k.cyl(x, y, -4.6, 0.28, 0.4, C.dark); }
+    k.tube([[-11.3, y + 4.75, -4.6], [-10, y + 4.5, -4.6], [-6.8, y + 4.5, -4.6], [-5.5, y + 4.75, -4.6]], 0.22, C.red);
+    k.box(-8.4, y + 3.55, -4.6, 4.4, 0.24, 0.24, C.red);
   });
-  k.panel(-8.4, y + 3.62, -3.1, 0.9, 0.9, C.white, { t: "lacquer", out: 1 });
-  for (const x of [-10.8, -9.1, -7.6]) { k.box(x, y, -0.5, 0.09, 1.9, 0.09, C.red); k.box(x, y + 1.9, -0.4, 0.55, 0.08, 0.08, C.red); lantern(k, o, x, y + 1.25, -0.3, 0.2, 0xffc877, 1.2, y + 1.9); }
-  for (let i = 0; i < 3; i++) k.with({ out: 1 }, () => jar(k, -10.4 + i * 0.8, y, -3.75, 0.3, 0.8, [C.indigo, 0x7a4632, C.teal][i]));
-  for (const [x, r] of [[-9.6, -0.4], [-6.2, 0.4]]) o.stand.push({ x, y, z: -2.8, ry: r });
+  // A red runner leads from the boats to the door.
+  k.box(-7.75, y + 0.05, -1.95, 6.2, 0.03, 1.9, C.red);
+  for (const a of [-1, 1]) k.box(-7.75, y + 0.055, -1.95 + a * 0.86, 6.2, 0.035, 0.09, C.gold);
+  k.panel(-8.4, y + 3.62, -4.4, 0.9, 0.9, C.white, { t: "lacquer", out: 1 });
+  for (const x of [-10.8, -9.1, -7.6]) { k.box(x, y, -0.2, 0.09, 1.9, 0.09, C.red); k.box(x, y + 1.9, -0.1, 0.55, 0.08, 0.08, C.red); lantern(k, o, x, y + 1.25, 0, 0.2, 0xffc877, 1.2, y + 1.9); }
+  for (let i = 0; i < 3; i++) k.with({ out: 1 }, () => jar(k, -9.4 + i * 0.75, y, -4.55, 0.3, 0.8, [C.indigo, 0x7a4632, C.teal][i]));
+  for (const [x, r] of [[-9.6, -0.4], [-6.2, 0.4]]) o.stand.push({ x, y, z: -3.7, ry: r });
 }
 // A paper-sailed boat that floats in on the mist.
 export function boat(k) {

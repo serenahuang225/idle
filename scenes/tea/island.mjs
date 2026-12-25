@@ -59,11 +59,14 @@ export function island(k, o) {
     k.ball(x, y, z, q * 1.3, q * 0.8, q * 0.7, [0xb0a6ac, 0x9a929c, 0xc0b4aa][i % 3], { t: "rock", out: 1, ry, rz: 0.3 * Math.sin(i), seg: 9 });
     if (i % 3 === 0) k.ball(x + Math.sin(ry) * 0.1, y + q * 0.55, z + Math.cos(ry) * 0.1, q * 1.15, q * 0.3, q * 0.72, 0x7da058, { t: "leaves", uv: [2, 1], out: 1, ry, grad: 0xb0ca6c, seg: 9 });
   }
-  // Waterfalls run off the front corners and down the back.
+  // Waterfalls run off the front corners and down the back, all the way to
+  // where the rock ends, and break into foam there.
+  const END = rows[rows.length - 1];
   for (const [x, y, w, rear] of [[-12.2, 6.3, 1.1], [9.6, 6.3, 1.1], [3, 6.3, 2.2, 1]]) {
     const z = (yy) => (rear ? back(yy) - 1.15 : face(x, yy) + 0.95);
-    k.surface((u, v) => [x + (rear ? -1 : 1) * (u - 0.5) * (w + v * 0.9), y + 0.35 * (v < 0.02) - v * 24, z(y - v * 24) - (v < 0.02 ? (rear ? -1.4 : 1.4) : 0)], 5, 26, 0x8fc4cc, { liquid: 1, uv: [1, 4], out: 1, two: 1, g: 0.12 });
-    o.steam.push({ x, y: y - 14, z: z(y - 14), size: 1.3, rise: 1.4, n: 6, speed: 0.16, wide: 0.8, a: 0.7 });
+    k.surface((u, v) => [x + (rear ? -1 : 1) * (u - 0.5) * (w + v * 1.3), y + 0.35 * (v < 0.02) - v * (y - END), z(y - v * (y - END)) - (v < 0.02 ? (rear ? -1.4 : 1.4) : 0)], 5, 34, 0x8fc4cc, { liquid: 1, uv: [1, 4], out: 1, two: 1, g: 0.12 });
+    for (let i = 0; i < 9; i++) k.ball(x + (i / 8 - 0.5) * (w + 2.6), END + 0.12 * (i % 3), z(END) + (rear ? -1 : 1) * 0.3 * (i % 2), 0.62, 0.4, 0.55, 0xe4f4f2, { g: 0.12, out: 1, seg: 9 });
+    o.steam.push({ x, y: END + 0.6, z: z(END), size: 1.6, rise: 1.6, n: 8, speed: 0.16, wide: w + 1, a: 0.7 });
   }
   for (const [x, z, h, c, t, b] of [[-13.6, -5.4, 4.6, 0x3f7560, 0x9ec28a, -0.6], [-12.6, -9.5, 5, 0xd9583c, 0xffb25a, -0.4], [-8, -12, 4.6, 0xe08a9a, 0xffe3dc, 0.3], [-10.4, -15.6, 5, 0x5d8a5b, 0xb5cf7c, -0.4], [-2, -17, 3.4, 0xd9583c, 0xffb25a, 0.2], [14.6, -4.6, 4.4, 0x3f7560, 0x9ec28a, 0.6], [14.4, -13.4, 4.8, 0xe08a9a, 0xffe3dc, 0.4], [9.4, -17.2, 3.4, 0x3f7560, 0x9ec28a, 0.3]]) tree(k, x, TOP - 0.1, z, h, c, { bend: b, out: 1, top: t });
 }

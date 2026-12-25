@@ -69,6 +69,51 @@ export function balcony(k, x0, x1, y, d = 0.72) {
   k.box((x0 + x1) / 2, y - 0.2, FACE + d, x1 - x0, 0.24, 0.08, 0x8c3b2d);
   rail(k, x0 + 0.06, FACE + d - 0.06, x1 - 0.06, FACE + d - 0.06, y, 0.5);
 }
+// One leaf of the front door with its half of the porch, steps and guardians.
+function portal(k, o, s) {
+  const out = FACE + 1.12;
+  // Wide stone steps.
+  for (const [y, w, d] of [[-0.2, 2.75, 1.35], [-0.42, 3.1, 1.7]]) k.box((s * w) / 2, y, FACE + d / 2, w, 0.21, d, 0xd8cec4, { t: "rock" });
+  k.box(s * 0.62, 0.005, FACE + 0.66, 1.24, 0.03, 1.24, C.red);
+  k.box(s * 1.2, 0.01, FACE + 0.66, 0.08, 0.035, 1.24, C.gold);
+  // The door: a glowing lattice above, a carved panel below, gold on the edges.
+  k.box(s * 0.78, 0, FACE + 0.08, 1.5, 3.05, 0.14, 0xa8322c, { t: "dark" });
+  k.panel(s * 0.78, 1.3, FACE + 0.17, 1.2, 1.45, 0xffe0a0, { t: "paper", uv: [1, 1], g: 0.85 });
+  for (let i = 0; i < 4; i++) k.box(s * (0.33 + i * 0.3), 1.3, FACE + 0.19, 0.05, 1.45, 0.05, C.dark);
+  for (let i = 0; i < 4; i++) k.box(s * 0.78, 1.28 + i * 0.47, FACE + 0.19, 1.24, 0.05, 0.05, C.dark);
+  k.box(s * 0.78, 0.2, FACE + 0.17, 1.2, 0.92, 0.05, 0x6d1f22);
+  k.ring(s * 0.78, 0.66, FACE + 0.22, 0.3, 0.035, C.gold, { rx: Math.PI / 2 });
+  for (const a of [-1, 0, 1]) k.ball(s * 0.78 + a * 0.1, 0.65 + (a ? 0 : 0.05), FACE + 0.22, 0.05, 0.19, 0.03, C.gold, { rz: -a * 0.6, seg: 8 });
+  for (const y of [0.04, 1.16, 2.86]) k.box(s * 0.78, y, FACE + 0.2, 1.5, 0.09, 0.07, C.gold);
+  k.box(s * 0.09, 0, FACE + 0.2, 0.1, 3.05, 0.1, C.gold);
+  k.ring(s * 0.24, 1.5, FACE + 0.3, 0.15, 0.04, C.gold, { rx: Math.PI / 2 });
+  k.ball(s * 0.24, 1.67, FACE + 0.26, 0.07, 0.07, 0.07, C.gold, { seg: 8 });
+  for (let i = 0; i < 2; i++) cloth(k, s * (0.42 + i * 0.76), 3.42, FACE + 0.5, 0.73, 0.72, "noren", C.white, { uv: [1, 0.8] });
+  // Porch posts and beams.
+  for (const [x, z] of [[1.7, FACE + 0.14], [1.86, FACE + 0.98]]) {
+    k.cyl(s * x, 0, z, 0.16, 3.6, C.red);
+    for (const y of [0, 0.5, 3.1]) k.cyl(s * x, y, z, 0.2, y ? 0.1 : 0.26, y ? C.gold : C.stone);
+  }
+  k.box(s * 1.12, 3.42, FACE + 0.14, 2.24, 0.24, 0.26, C.dark);
+  k.box(s * 1.14, 3.42, FACE + 0.98, 2.28, 0.22, 0.2, C.red);
+  k.box(s * 1.14, 3.38, FACE + 1.09, 2.28, 0.06, 0.04, C.gold);
+  // The roof swells in the middle and turns up at the end.
+  const line = (u) => 3.72 + 0.74 * Math.pow(Math.cos((Math.min(1, u * 1.12) * Math.PI) / 2), 2) + 0.26 * Math.pow(u, 5);
+  k.surface((u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 2.42, 3.64 + (line(x) - 3.64) * v, out - 0.16]; }, 16, 1, C.white, { t: "lacquer", uv: [1, 0.4], two: 1 });
+  k.surface((u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 2.6, line(x) + 0.12 * (1 - v), FACE + v * 1.2]; }, 18, 4, C.white, { t: "tiles", uv: [2, 0.8], two: 1, flip: 1, out: 0.6 });
+  k.tube(Array.from({ length: 13 }, (_, i) => [s * (i / 12) * 2.6, line(i / 12) - 0.05, out + 0.08]), 0.08, C.gold, { seg: 6 });
+  half(k, s, 0, 3.98, 0, 0.27, out - 0.08, 0xffe0a0, { t: "paper", uv: [1, 1], g: 0.8 });
+  half(k, s, 0, 3.98, 0.25, 0.35, out - 0.06, C.gold);
+  lantern(k, o, s * 1.3, 2.5, FACE + 1, 0.19, 0xffc877, 1.35, 3.42);
+  // A stone kettle keeps watch on each side.
+  const x = s * 2.28, z = FACE + 0.72;
+  k.box(x, 0, z, 0.66, 0.42, 0.6, 0xc4bab4, { t: "rock" });
+  k.lathe(x, 0.42, z, [[0.18, 0], [0.31, 0.16], [0.29, 0.38], [0.12, 0.52]], 0xb4aaa8, { t: "rock", seg: 14 });
+  k.ball(x, 0.99, z, 0.07, 0.07, 0.07, C.gold, { seg: 8 });
+  k.tube([[x - s * 0.24, 0.62, z], [x - s * 0.42, 0.7, z], [x - s * 0.46, 0.9, z]], 0.055, 0xb4aaa8, { t: "rock" });
+  k.tube([[x + s * 0.22, 0.84, z], [x + s * 0.44, 0.76, z], [x + s * 0.26, 0.55, z]], 0.035, 0xb4aaa8);
+  for (const a of [-1, 1]) k.ball(x + a * 0.1, 0.72, z + 0.27, 0.035, 0.045, 0.03, C.dark, { seg: 7 });
+}
 function rock(k, o, s) {
   // The same lamps the cliff has, so the rock matches.
   o.lamps.push([s * 2.6, 3, FACE + 2.6, 0.5], [s * 0.4, 3, FACE + 1.9, 0.7]);
@@ -98,17 +143,13 @@ function rock(k, o, s) {
 export const walls = [null, ["lacquer", 0xf0d0b8], ["plaster", 0xe8c9a0], ["lacquer", C.white], ["plaster", 0xf6dcc0], ["pale", 0xd9a878], ["plaster", 0xc8dcc0], ["plaster", 0xb8d4dc], ["lacquer", 0xf2b8a8], ["pale", 0xe8c090]];
 const inside = [
   null,
-  // Dock: tall studded doors under a long curtain.
+  // Dock: the front door, under a curved porch.
   (k, o, s) => {
-    k.box(s * 0.82, 0, FACE + 0.08, 1.6, 3.6, 0.14, 0x8f2a2a, { t: "dark" });
-    for (let i = 0; i < 12; i++) k.ball(s * (0.36 + (i % 3) * 0.45), 0.6 + (i >> 2 ? Math.floor(i / 3) : 0) * 0.8, FACE + 0.17, 0.07, 0.07, 0.05, C.gold, { seg: 7 });
-    k.ring(s * 0.2, 1.7, FACE + 0.22, 0.13, 0.03, C.gold, { rx: Math.PI / 2 });
-    k.box(s * 0.95, 3.6, FACE + 0.12, 1.9, 0.28, 0.3, C.dark);
-    for (let i = 0; i < 2; i++) cloth(k, s * (0.44 + i * 0.86), 3.58, FACE + 0.32, 0.82, 1.15, "noren", C.white, { uv: [1, 1] });
-    pane(k, s * 3.05, 0.95, 1.9, 2.6, s > 0 ? 6 : 4);
-    half(k, s, 0, 5.05, 0, 0.8, FACE + 0.12, C.cream, { t: "lacquer", uv: [1, 1], g: 0.6 });
-    half(k, s, 0, 5.05, 0.78, 0.96, FACE + 0.16, C.gold);
-    for (const x of [1.95, 4.2]) lantern(k, x < 2 ? o : quiet, s * x, 4.5, FACE + 0.62, 0.32, 0xff9a6a, 1.3, 5.7);
+    portal(k, o, s);
+    pane(k, s * 3.3, 0.95, 1.5, 2.6, s > 0 ? 6 : 4);
+    half(k, s, 0, 5.32, 0, 0.56, FACE + 0.12, C.cream, { t: "lacquer", uv: [1, 1], g: 0.6 });
+    half(k, s, 0, 5.32, 0.54, 0.7, FACE + 0.16, C.gold);
+    lantern(k, quiet, s * 4.25, 4.5, FACE + 0.62, 0.32, 0xff9a6a, 1.3, 5.7);
     pane(k, s * 3.05, 4.25, 1.9, 1.1, 1);
   },
   // Pantry: shutters, drying leaves and jars.
