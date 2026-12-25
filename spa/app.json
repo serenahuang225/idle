@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Bubble Bungalow",
+    "slug": "bubble-bungalow",
+    "orientation": "portrait",
+    "backgroundColor": "#f6eedb",
+    "ios": {
+      "bundleIdentifier": "com.serena.soaksnooze"
+    },
+    "android": {
+      "package": "com.serena.soaksnooze"
+    }
+  }
+}

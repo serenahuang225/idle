@@ -1,0 +1,26 @@
+{
+  "name": "idle",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node check.mjs && node progression.mjs && node empire-test.mjs",
+    "start": "npm --prefix mobile start",
+    "build": "node bundle.mjs && npm --prefix mobile run build",
+    "spa": "npm --prefix spa start",
+    "spa-build": "node spa-bundle.mjs && npm --prefix spa run build",
+    "spa-test": "node spa-art-test.mjs && node spa-test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "lucide": "^1.96.0",
+    "playwright": "^1.66.1",
+    "three": "^0.170.0",
+    "vite": "^8.4.6"
+  }
+}
