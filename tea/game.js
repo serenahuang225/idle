@@ -1,5 +1,6 @@
 // All the rules. State is plain data. Actions return a new state, or the same
 // one when they are not allowed.
+const { cards } = require("./culture");
 const { places, TIERS, MAX, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, lessons, keepsakes, gifts, wishes } = require("./content");
 const { rooms } = places[0], FLOORS = rooms.length;
 const AWAY = 28800,
@@ -32,11 +33,14 @@ const initial = {
   work: helpers.map(() => 0),
   trained: helpers.map(() => 1),
   sides: places[0].sides.map(() => 0),
+  stars: 3, // this teahouse's rating, from 1 to 5
+  line: 0, // how full the waiting line is, from 0 to 1
   known: [],
   tea: -1,
   hearts: guests.map(() => 0),
   favors: guests.map(() => 0),
   shown: [], // keepsakes on display
+  read: [], // culture cards already opened, by ID
   done: [], // goals already collected, by ID
   daily: null,
   days: 0,
@@ -71,11 +75,11 @@ const levelsIn = (g, h) => (h === g.house ? g.levels : g.houses[h]?.levels || []
 const openIn = (g, h) => levelsIn(g, h).filter(Boolean).length;
 // The owner's floor at the top of one teahouse opens the way to the next.
 const canTravel = (g, h) => !!places[h] && (h === 0 || h === g.house || !!g.houses[h] || openIn(g, h - 1) >= FLOORS);
-const fresh = (h) => ({ cash: places[h].start, earned: places[h].start, levels: rooms.map((_, i) => +(i < 2)), sides: places[h].sides.map(() => 0) });
-const stay = ({ cash, earned, levels, sides }) => ({ cash, earned, levels, sides });
+const fresh = (h) => ({ cash: places[h].start, earned: places[h].start, levels: rooms.map((_, i) => +(i < 2)), sides: places[h].sides.map(() => 0), stars: 3 });
+const stay = ({ cash, earned, levels, sides, stars }) => ({ cash, earned, levels, sides, stars });
 function travel(g, h) {
   if (h === g.house || !canTravel(g, h)) return g;
-  return { ...g, ...(g.houses[h] || fresh(h)), house: h, houses: put(put(g.houses, g.house, stay(g)), h, null), vip: null, event: null, whale: null, bell: 0 };
+  return { ...g, ...(g.houses[h] || fresh(h)), house: h, houses: put(put(g.houses, g.house, stay(g)), h, null), vip: null, event: null, whale: null, bell: 0, line: 0 };
 }
 // One bonus for reaching the top of a teahouse, another for bringing every floor to 50.
 const crowns = (g) => places.reduce((n, _, h) => n + (openIn(g, h) >= FLOORS) + (openIn(g, h) >= FLOORS && levelsIn(g, h).every((l) => l >= 50)), 0);
@@ -164,6 +168,8 @@ const bonuses = (g) => ({
   days: 0.01 * Math.min(50, g.days),
   keepsakes: display(g, 0),
   houses: 0.5 * crowns(g),
+  // Three stars is an ordinary teahouse. Each star more or less is worth a tenth.
+  stars: 0.1 * (g.stars - 3),
   // Better water, boats and leaves make every cup worth a little more.
   quality: 0.01 * (g.levels[0] + g.levels[1] + g.levels[2] - 2),
 });
@@ -189,6 +195,35 @@ const bellWait = (g) => Math.max(0, Math.ceil((g.bell + BELL_REST * 1000 - g.sta
 const income = (g) => rooms.reduce((n, _, i) => n + (g.levels[i] ? incomeOf(g, i) : 0), 0);
 // How much of each step is waiting on the others, from 0 to 1.
 const backlog = (g, i) => (g.levels[i] ? Math.max(0, 1 - flow(g) / rate(g, i)) : 0);
+
+// --- The waiting line and the rating ------------------------------------------
+// Boats bring guests at the dock's pace. If the other rooms can't keep up, a line
+// forms. Once it is full, new guests turn around and tell their friends.
+// It only counts once there is a hall to sit in, and only while someone plays.
+const ROOMY = 0.1, FILL = 30, DRAIN = 12, FALL = 180, CLIMB = 300, PARTY_LINE = 0.34, HUFF = 0.1;
+const judged = (g) => g.levels[3] > 0;
+const others = (g) => [0, 2, 3].filter((i) => g.levels[i]);
+// The share of arriving guests that nobody has time for. Below zero is room to spare.
+const excess = (g, dock = rate(g, 1)) => (judged(g) ? 1 - (Math.min(...others(g).map((i) => rate(g, i))) * (ringing(g) ? 3 : 1)) / dock : 0);
+const crowded = (g) => excess(g) > ROOMY;
+const leaving = (g) => (g.line >= 1 && crowded(g) ? Math.min(1, excess(g)) : 0);
+// The room that is holding up the line.
+const behind = (g) => others(g).reduce((a, i) => (rate(g, i) < rate(g, a) ? i : a));
+// Whether `n` more dock upgrades would bring more guests than the rooms can serve.
+const overrun = (g, n = 1) => judged(g) && excess(g, rate({ ...g, bell: 0, levels: put(g.levels, 1, Math.min(MAX, g.levels[1] + n)) }, 1)) > ROOMY;
+// The rating settles here if this share of guests keeps being turned away. It is
+// always under three stars, and never so low that a first day feels hopeless.
+const lowest = (share) => 3 - 1.6 * (Math.max(0, Math.min(1, share) - ROOMY) / (1 - ROOMY));
+const falling = (g) => leaving(g) > 0 && g.stars > lowest(excess(g));
+const between = (v, low, high) => Math.max(low, Math.min(high, v));
+function wait(g, seconds) {
+  if (!judged(g)) return g.line ? { ...g, line: 0 } : g;
+  const share = excess(g), line = between(g.line + (seconds * (Math.max(-1, share) - ROOMY)) / (share > ROOMY ? FILL : DRAIN), 0, 1);
+  // The worst crowding costs a star in three minutes. It takes five to earn one back.
+  // While the line has room nobody is turned away, so the rating climbs.
+  const stars = line < 1 ? g.stars + seconds / CLIMB : Math.min(g.stars, Math.max(lowest(share), g.stars - (Math.min(1, share) * seconds) / FALL));
+  return { ...g, line, stars: between(stars, 1, 5) };
+}
 const prize = (g, seconds) => Math.max(20, Math.floor(income(g) * seconds));
 
 const pay = (g, amount) => ({ ...g, cash: g.cash + amount, earned: g.earned + amount });
@@ -373,10 +408,22 @@ function finish(g, n) {
   return { ...pay(g, t.reward), daily: { ...g.daily, list }, days: g.days + list.every((x) => x.paid) };
 }
 
+// --- Culture cards -----------------------------------------------------------
+// A card is found once its floor is fully repaired. Reading one pays nothing:
+// these are things people hold dear, not prizes.
+const MENDED = TIERS[2];
+const found = (g) => cards.flatMap((c, id) => ((levelsIn(g, c.house)[c.floor] || 0) >= MENDED ? [id] : []));
+const unread = (g) => found(g).filter((id) => !g.read.includes(id));
+const reading = (g, id) => (unread(g).includes(id) ? { ...g, read: [...g.read, id] } : g);
 // --- The sky whale -----------------------------------------------------------
 const PARTY = 18, WHALE = 60000;
 // The whale is on its way. Each of its guests leaves one tip if you greet them.
-const land = (g) => (g.stamp < g.nextWhale ? g : { ...g, whale: { left: PARTY, until: g.stamp + 48000 }, nextWhale: g.stamp + WHALE });
+// They join the line all at once, and whoever doesn't fit goes home cross.
+function land(g) {
+  if (g.stamp < g.nextWhale) return g;
+  const line = judged(g) ? g.line + PARTY_LINE : 0;
+  return { ...g, whale: { left: PARTY, until: g.stamp + 48000 }, nextWhale: g.stamp + WHALE, line: Math.min(1, line), stars: between(g.stars - (HUFF * Math.max(0, line - 1)) / PARTY_LINE, 1, 5) };
+}
 const tipPrize = (g) => prize(g, 8) * luck(g);
 function greet(g) {
   if (!g.whale?.left || g.stamp >= g.whale.until) return g;
@@ -449,8 +496,8 @@ function advance(g, now, watching = false) {
   const hearts = g.hearts.map((h, k) => (list.includes(k) ? h + each * (g.tea === guests[k][3] ? 3 : 1) : h));
   const work = g.work.map((w, j) => (g.helpers[j] >= 0 && hired(g, j) ? w + seconds : w));
   const after = { ...pay(g, made), houses, hearts, work, counts: tally(g, "served", flow(g) * (seconds + 2 * rung)), stamp: g.stamp + gap * 1000 };
-  if (away) return { ...after, vip: null, event: null, whale: null };
-  return watching ? morning(happenings(after, seconds)) : after;
+  if (away) return { ...after, vip: null, event: null, whale: null, line: 0 };
+  return watching ? morning(happenings(wait(after, seconds), seconds)) : after;
 }
 
 const count = (v, low = 0, high = Infinity) => Number.isInteger(v) && v >= low && v <= high;
@@ -465,7 +512,7 @@ function tidy(x, h) {
   levels[1] ||= 1;
   const gapAt = levels.indexOf(0);
   if (gapAt >= 0) levels.fill(0, gapAt);
-  return { cash: amount(x.cash, base.cash), earned: amount(x.earned, base.earned), levels, sides: places[h].sides.map((s, k) => (levels[s[1]] && count(x.sides?.[k], 0, SIDE_MAX) ? x.sides[k] : 0)) };
+  return { cash: amount(x.cash, base.cash), earned: amount(x.earned, base.earned), levels, sides: places[h].sides.map((s, k) => (levels[s[1]] && count(x.sides?.[k], 0, SIDE_MAX) ? x.sides[k] : 0)), stars: Number.isFinite(x.stars) ? between(x.stars, 1, 5) : base.stars };
 }
 // What each heart took before friendships were made slower.
 const ONCE = [0, 30, 200, 1200, 7000, 40000];
@@ -479,10 +526,12 @@ function restore(saved) {
   for (const k of ["sound", "music", "haptics", "still"]) if (typeof g[k] !== "boolean") g[k] = initial[k];
   g.house = count(g.house, 0, places.length - 1) ? g.house : 0;
   Object.assign(g, tidy(g, g.house));
+  g.line = Number.isFinite(g.line) ? between(g.line, 0, 1) : 0;
   g.houses = places.map((_, h) => (h !== g.house && (record(g.houses?.[h]) || h < g.house) ? tidy(g.houses?.[h] || {}, h) : null));
   // Goals used to be a single number, counting up from the first.
   g.done = old ? (count(g.goal, 0, 39) ? Array.from({ length: g.goal }, (_, i) => i) : []) : list(g.done, goals.length);
   delete g.goal;
+  g.read = list(g.read, cards.length);
   g.sheet = Number.isFinite(g.sheet) && g.sheet >= 0.15 && g.sheet <= 0.75 ? g.sheet : initial.sheet;
   g.tips = Array.isArray(g.tips) ? [...new Set(g.tips)].filter((id) => typeof id === "string") : [];
   const taken = new Set();
@@ -520,8 +569,9 @@ function restore(saved) {
   return g;
 }
 module.exports = {
-  DAILY, FLOORS, GOALS, ORDER, SHELF, asks, canTravel, crowns, dayOf, display, favor, favorPrize, finish, goalsNow, granted, greet, land, levelsIn, openIn, place, post, requests, show, tasks, tipPrize, travel, within,
+  DAILY, FLOORS, GOALS, MENDED, ORDER, SHELF, found, reading, unread, asks, canTravel, crowns, dayOf, display, favor, favorPrize, finish, goalsNow, granted, greet, land, levelsIn, openIn, place, post, requests, show, tasks, tipPrize, travel, within,
   SIDE_MAX, TRAIN_MAX, bellTime, fix, knows, moodOf, sideBonus, sideCost, train, trainCost, worth,
+  behind, crowded, excess, falling, judged, leaving, overrun,
   AWAY, BELL, BELL_REST, HONORED, advance, affordable, answer, assign, backlog, bellWait, blend, blendCost, bonuses, boost, build, bulk, canBlend, canServe,
   claim, cost, eventPrize, fee, flow, friend, friendships, goal, goals, hasLeaf, help, helperIn, hire, hired, income, incomeOf, initial, open, pour, prize,
   rate, restore, ring, ringing, serve, served, skill, slowest, stage, upgrade, vipPrize, visitors,

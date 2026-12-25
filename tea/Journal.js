@@ -1,9 +1,10 @@
 // Goals, daily requests, the three teahouses, and what guests share with you.
-import React, { useState } from "react";
-import { View as V } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Linking, View as V } from "react-native";
 import { B, Bar, Button, Face, Icon, Paper, T, fmt, gold, ink, mid, red, row, shade, soft, teal } from "./ui";
-import { Cup, FloorSign, Keep, Sign, Tile } from "./icons";
+import { Cup, Custom, FloorSign, Keep, Sign, Tile } from "./icons";
 const game = require("./game");
+const { cards, traditions } = require("./culture");
 const { places, guests, BEFRIEND, blends, tales, keepsakes, gifts, wishes } = require("./content");
 const card = { borderWidth: 2, borderColor: ink, borderRadius: 8, padding: 10, backgroundColor: "#ffe9bf", boxShadow: "inset 0 0 0 2px #e3b04e66" };
 const percent = (n) => Math.round(n * 100);
@@ -178,6 +179,67 @@ export function Friend({ g, k, act, back }) {
       </V>
       {n === 5 && !up && g.shown.length >= game.SHELF && <T n={13} c={soft}>Your shelf is full. Take something down first.</T>}
       <Button quiet title="Back to all guests" press={back} />
+    </V>
+  );
+}
+// A colored label for the tradition a card comes from.
+const Tradition = ({ kind }) => <V style={{ alignSelf: "flex-start", borderRadius: 5, paddingHorizontal: 7, paddingVertical: 1, backgroundColor: traditions[kind][1] }}><T n={13} bold c="#fff6de">{traditions[kind][0]}</T></V>;
+export function Culture({ g, pick }) {
+  const found = game.found(g), fresh = game.unread(g);
+  return (
+    <V style={{ gap: 10 }}>
+      <T n={14}>These teahouses are made up, but every idea on these cards is real. <T n={14} bold>Fully repair a floor to find its card.</T></T>
+      {places.map((p, h) => {
+        const all = cards.flatMap((c, id) => (c.house === h ? [id] : [])), there = game.levelsIn(g, h).length > 0;
+        return (
+          <V key={h}>
+            <Head note={there ? null : all.length + " cards wait here. " + (game.canTravel(g, h) ? "The sky whale can take you." : "You can travel here later on.")}>{p.name}</Head>
+            {there && all.map((id) => {
+              const c = cards[id], floor = p.rooms[c.floor][0];
+              if (!found.includes(id)) return (
+                <V key={id} style={{ ...row, minHeight: 58, borderTopWidth: 1.5, borderColor: "#4a242022" }}>
+                  <Tile size={46} dim><Custom kind={id} size={36} fade /></Tile>
+                  <T n={14} c={soft} style={{ flex: 1 }}>Bring the {floor} to level {game.MENDED} to find this card</T>
+                </V>
+              );
+              return (
+                <B key={id} label={c.title + (fresh.includes(id) ? ", new" : "")} press={() => pick(id)} style={{ ...row, justifyContent: "flex-start", minHeight: 58, borderTopWidth: 1.5, borderColor: "#4a242022" }}>
+                  <Tile size={46}><Custom kind={id} size={38} /></Tile>
+                  <V style={{ flex: 1 }}><T bold>{c.title}</T><T n={13} c={soft}>{c.word}</T></V>
+                  {fresh.includes(id) && <T n={13} bold c={red}>New</T>}
+                  <Icon name="next" size={20} c={soft} />
+                </B>
+              );
+            })}
+          </V>
+        );
+      })}
+    </V>
+  );
+}
+export function Card({ g, id, act, pick, back }) {
+  const c = cards[id], found = game.found(g), at = found.indexOf(id), near = (n) => found[(at + n + found.length) % found.length];
+  useEffect(() => act.read(id), [id]);
+  return (
+    <V style={{ gap: 11 }}>
+      <V style={row}>
+        <Tile size={92}><Custom kind={id} size={78} /></Tile>
+        <V style={{ flex: 1, gap: 3 }}>
+          <T n={20} bold accessibilityRole="header">{c.title}</T>
+          <T n={16} c={red}>{c.word}{c.script ? "  " + c.script : ""}</T>
+          {!!c.say && <T n={13} c={soft}>Say “{c.say}”</T>}
+          <Tradition kind={c.kind} />
+        </V>
+      </V>
+      <T n={16}>{c.text}</T>
+      {!!c.also && <V style={{ ...card, gap: 2 }}><T n={14} bold c={teal}>Good to know</T><T n={14}>{c.also}</T></V>}
+      <B accessibilityRole="link" label={"Read more at " + c.from + ". Opens your browser"} press={() => Linking.openURL(c.url).catch(() => {})} style={{ minHeight: 44, alignItems: "flex-start" }}>
+        <T n={14} c={teal} style={{ textDecorationLine: "underline" }}>Read more: {c.from}</T>
+      </B>
+      <V style={row}>
+        <Button quiet title="All cards" press={back} style={{ flex: 1 }} />
+        {found.length > 1 && <Button quiet title="Next card" press={() => pick(near(1))} style={{ flex: 1 }} />}
+      </V>
     </V>
   );
 }

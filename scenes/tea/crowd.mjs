@@ -4,8 +4,12 @@ export const girth = (kind) => WIDE[kind] || 0.44;
 // Riders, sailors and people floating down are placed by whatever carries them.
 const carried = (a) => a.gone || a.boating || a.riding;
 // People who hold their place: others walk around them.
+// Someone waiting for the lift stands still, but steps aside when nudged.
+const yields = (a) => a.hold === "line";
 export const settled = (a) => a.act === "watch" || a.act === "helper" || !!a.seat || !!a.hold || (!a.guest && a.act !== "serve" && a.act !== "carry");
 export const touching = (a, b, part = 1) => Math.abs(a.y - b.y) < 1.1 && Math.hypot(a.x - b.x, a.z - b.z) < (girth(a.kind) + girth(b.kind)) * part;
+// How far apart two people keep. Someone sitting tucks in to let others by.
+export const apart = (a, b) => (girth(a.kind) + girth(b.kind)) * (a.seat || b.seat ? 0.8 : 1);
 // The floor someone may be pushed around on.
 const within = (v, lo, hi, most) => (v < lo ? Math.min(lo, v + most) : v > hi ? Math.max(hi, v - most) : v);
 // Everyone stays a body away from the walls and the open front.
@@ -18,13 +22,13 @@ function keep(a, most) {
 }
 function part(a, b, most, slide) {
   if (Math.abs(a.y - b.y) >= 1.1) return;
-  const need = (girth(a.kind) + girth(b.kind)) * Math.min(a.tight || 1, b.tight || 1), fa = settled(a), fb = settled(b);
+  const need = apart(a, b) * Math.min(a.tight || 1, b.tight || 1), ya = yields(a), yb = yields(b), fa = settled(a) && !ya, fb = settled(b) && !yb;
   let dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz);
   if (d >= need || (fa && fb)) return;
   // Two people on the same spot still need a direction to go.
   if (d < 1e-4) { dx = Math.cos(a.seed * 6.28); dz = Math.sin(a.seed * 6.28); }
   else { dx /= d; dz /= d; }
-  const push = Math.min(most, need - d), wa = fa ? 0 : fb ? 1 : 0.5, wb = 1 - wa;
+  const push = Math.min(most, need - d), wa = fa ? 0 : fb ? 1 : ya === yb ? 0.5 : ya ? 0.35 : 0.65, wb = 1 - wa;
   // Everyone passes on the same side, so nobody gets stuck face to face.
   const sa = slide * push * (a.turnaway || 1), sb = slide * push * (b.turnaway || 1);
   if (wa) { a.x += (dx * push - dz * sa) * wa; a.z += (dz * push + dx * sa) * wa; a.bumped = 1; }
@@ -46,7 +50,7 @@ export function steer(actors, a, x, z, dt) {
   a.behind = false;
   for (const b of actors) {
     if (b === a || carried(b) || Math.abs(b.y - a.y) >= 1.1) continue;
-    const bx = b.x - a.x, bz = b.z - a.z, far = Math.hypot(bx, bz), need = (girth(a.kind) + girth(b.kind)) * (a.tight || 1);
+    const bx = b.x - a.x, bz = b.z - a.z, far = Math.hypot(bx, bz), need = apart(a, b) * (a.tight || 1);
     if (far > need + 0.5 || far > near || far > d + need * 0.5) continue;
     let turn = Math.atan2(bx, bz) - straight;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -65,7 +69,7 @@ export function steer(actors, a, x, z, dt) {
   a.bend = 0.5;
   // Two walkers both keep right. Someone standing is passed on the shorter side.
   a.side ||= who.want.walk ? -1 : off > 0 ? -1 : 1;
-  const need = (girth(a.kind) + girth(who.kind)) * (a.tight || 1), w = girth(a.kind);
+  const need = apart(a, who) * (a.tight || 1), w = girth(a.kind);
   const around = () => straight + Math.max(-1.7, Math.min(1.7, off + a.side * Math.asin(Math.min(1, (need * 1.05) / Math.max(near, 0.01)))));
   const after = a.z + Math.cos(around()) * 0.4;
   if (a.floor !== 1 || a.x > -4.7) if (after > -0.05 - w || after < -6.95 + w) a.side = -a.side;

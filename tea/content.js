@@ -5,12 +5,12 @@ const rooms = [
   ["Lantern Dock", 0, 0.45, 4, 110, "Where spirits step off their boats."],
   ["Leaf Pantry", 5000, 0.55, 0, 15000, "Leaves are dried, roasted and sorted here."],
   ["Grand Tea Hall", 6e5, 0.5, 16, 64000, "The great pot has never once run dry."],
-  ["Paper Rooms", 4e7, 0.62, 110, 5.5e6, "Quiet tables behind sliding screens."],
-  ["Steam Kitchen", 2e10, 0.72, 780, 3.1e8, "Dumplings, broth and small sweet things."],
-  ["Moon Garden", 1.1e13, 0.85, 5500, 1.1e10, "A garden that only opens at night."],
-  ["Teacup Baths", 2.5e14, 1, 38000, 2.3e11, "Soak in a cup big enough for six."],
-  ["Cricket Hall", 2.9e15, 1.2, 2.7e5, 3.2e12, "The band plays until the lamps go out."],
-  ["Owner's Attic", 1.1e16, 1.4, 1.9e6, 4.8e13, "Madam Tansy counts every coin twice."],
+  ["Paper Rooms", 6e7, 0.62, 110, 5.5e6, "Quiet tables behind sliding screens."],
+  ["Steam Kitchen", 3e10, 0.72, 780, 3.1e8, "Dumplings, broth and small sweet things."],
+  ["Moon Garden", 1.65e13, 0.85, 5500, 1.1e10, "A garden that only opens at night."],
+  ["Teacup Baths", 3.75e14, 1, 38000, 2.3e11, "Soak in a cup big enough for six."],
+  ["Cricket Hall", 4.35e15, 1.2, 2.7e5, 3.2e12, "The band plays until the lamps go out."],
+  ["Owner's Attic", 1.65e16, 1.4, 1.9e6, 4.8e13, "Madam Tansy counts every coin twice."],
 ];
 // What each floor is for, in plain words.
 const purpose = [
@@ -190,9 +190,9 @@ const isleSides = [
 const replant = (list, flower) => list.map((u) => u.map((s) => s.replace(/[Cc]herr(y|ies)/, (w, end) => (w[0] === "C" ? flower : flower.toLowerCase()) + (end === "y" ? "" : "s"))));
 // Later houses charge more for everything: each floor's opening price, then its
 // first upgrade. tests/tea/pacing.mjs checks how many days they take.
-const LODGE = [0, 0, 1.8e6, 2.1e8, 1.4e10, 6e11, 7.5e13, 1.3e15, 1.4e16, 2e17],
+const LODGE = [0, 0, 1.8e6, 2.1e8, 2.1e10, 9e11, 1.125e14, 1.95e15, 2.1e16, 3e17],
   LODGE_UP = [52000, 38000, 6.5e5, 1.1e7, 5.8e8, 2.2e10, 4.8e11, 6.7e12, 7.6e13, 8e14],
-  ISLE = [0, 0, 3.5e6, 4.2e8, 2.8e10, 2.6e13, 5.4e15, 5.5e16, 4.2e17, 5.7e18],
+  ISLE = [0, 0, 3.5e6, 4.2e8, 4.2e10, 3.9e13, 8.1e15, 8.25e16, 6.3e17, 8.55e18],
   ISLE_UP = [1e5, 77000, 1.3e6, 2.2e7, 1.2e9, 3.3e10, 5.8e11, 6.7e12, 7.6e13, 8e14];
 const build = (list, open, up) => list.map(([name, about], i) => [name, open[i], rooms[i][2], rooms[i][3], up[i], about]);
 const places = [

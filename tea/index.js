@@ -10,17 +10,18 @@ import Scene from "./Scene";
 import ErrorBoundary from "./ErrorBoundary";
 import useMusic from "./music";
 import { Book, PhotoMode, useMemories } from "./Book";
-import { Floors, Guests, Helpers, Room, SideRoom, Tea, sideEffect } from "./Panels";
-import { Friend, Goals, Houses, Today } from "./Journal";
-import { Cup, FloorSign, Ingredient, Keep, SideSign, Sign, Tile } from "./icons";
-import { B, Button, Coin, Dialog, Face, Icon, Paper, T, fill, fmt, gold, ink, mid, paper, red, row, shade, soft, timeAway, useBack, useBig } from "./ui";
+import { Floors, Guests, Helpers, Rating, Room, SideRoom, Tea, sideEffect } from "./Panels";
+import { Card, Culture, Friend, Goals, Houses, Today } from "./Journal";
+import { Cup, Custom, FloorSign, Ingredient, Keep, SideSign, Sign, Tile } from "./icons";
+import { B, Bar, Button, Coin, Dialog, Face, Icon, Paper, T, fill, fmt, gold, ink, mid, paper, red, row, shade, soft, teal, timeAway, useBack, useBig } from "./ui";
 const game = require("./game");
+const { cards } = require("./culture");
 const { places, helpers, guests, blends, leaves, pairs, talents, lessons, keepsakes, tales } = require("./content");
 const { tip, close } = require("./tips");
 const { loadSave, writeSave } = require("./save");
 const web = Platform.OS === "web";
 // Everything the player decides. advance() keeps these references unchanged.
-const choices = (g) => [g.house, g.levels, g.helpers, g.trained, g.sides, g.known, g.tea, g.done, g.favors, g.shown, g.daily, g.counts.tipped, g.bells, g.honored, g.events, g.sound, g.music, g.haptics, g.still, g.tips, g.sheet];
+const choices = (g) => [g.house, g.levels, g.helpers, g.trained, g.sides, g.known, g.tea, g.done, g.favors, g.shown, g.read, g.daily, g.counts.tipped, g.bells, g.honored, g.events, g.sound, g.music, g.haptics, g.still, g.tips, g.sheet];
 const same = (a, b) => a.every((v, i) => v === b[i]);
 const earnings = (was, next, seconds) => ({ seconds, cash: next.cash - was.cash, others: next.houses.flatMap((x, h) => (x && was.houses[h] ? [{ h, cash: x.cash - was.houses[h].cash }] : [])) });
 // How much of the screen a panel may cover, and the size its button returns to.
@@ -34,6 +35,7 @@ function Game() {
   const [room, choose] = useState(1);
   const [side, enter] = useState(0); // which side room the "side" panel shows
   const [who, know] = useState(0); // whose story the "friend" panel shows
+  const [page, turn] = useState(0); // the culture card the "card" panel shows
   const [pull, drag] = useState(null); // the panel's height while a finger moves it
   const [voyage, sail] = useState(null); // the teahouse the whale is carrying us to
   const [view, move] = useState({ room: 1, zoom: 1, command: 0 });
@@ -41,6 +43,7 @@ function Game() {
   const [away, showAway] = useState(null);
   const [trouble, warn] = useState(null);
   const [vip, meet] = useState(false);
+  const [reader, hear] = useState(false); // a screen reader is on
   const [settings, showSettings] = useState(false);
   const [cheer, celebrate] = useState(0);
   const [calm, setCalm] = useState(false);
@@ -116,7 +119,7 @@ function Game() {
         play("cheer");
         celebrate((c) => c + 1);
         look(i, view.zoom && !view.all ? Math.max(1, view.zoom) : 1);
-        tell({ title: upgrades[i][a - 1], text: "New in the " + rooms[i][0] + ". It serves faster and charges more.", floor: i });
+        tell({ title: upgrades[i][a - 1], text: "New in the " + rooms[i][0] + ". It serves faster and charges more." + (game.found(s).length > game.found(was).length ? " You found a culture card, too." : ""), floor: i });
       }
     }),
     fix: (k) => run((s) => game.fix(s, k), "build", (s) => {
@@ -137,6 +140,7 @@ function Game() {
     }),
     favor: (k) => run((s) => game.favor(s, k), "cheer", () => { celebrate((c) => c + 1); tell({ title: guests[k][0] + " thanks you", text: "That is a fourth heart. They will not forget it.", of: "guests", kind: k }); }),
     show: (k) => run((s) => game.show(s, k), "tap"),
+    read: (id) => run((s) => game.reading(s, id)),
     greet: () => run(game.greet, "coin"),
     travel: (h) => {
       if (!game.canTravel(g, h) || h === g.house) return;
@@ -179,7 +183,10 @@ function Game() {
     });
     AccessibilityInfo.isReduceMotionEnabled().then(setCalm).catch(() => {});
     const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setCalm);
-    return () => sub?.remove();
+    // Browsers never say, and the web version of this always answers yes.
+    if (!web) AccessibilityInfo.isScreenReaderEnabled().then(hear).catch(() => {});
+    const voice = web ? null : AccessibilityInfo.addEventListener("screenReaderChanged", hear);
+    return () => { sub?.remove(); voice?.remove(); };
   }, []);
   useEffect(() => {
     if (!ready) return;
@@ -223,6 +230,12 @@ function Game() {
     open("side");
     look(sides[k][1], 1, { side: sides[k][2] });
   }
+  // Opens a culture card.
+  function learn(id) {
+    play("tap");
+    turn(id);
+    open("card");
+  }
   // Moves one room over. An open room panel comes along.
   function step(to) {
     const k = sides.findIndex((s) => s[1] === to.room && s[2] === to.side);
@@ -231,6 +244,19 @@ function Game() {
     choose(to.room);
     if (k >= 0) enter(k);
     look(to.room, 1, k < 0 ? {} : { side: to.side });
+  }
+  // Takes you to something that needs doing. You still have to do it yourself.
+  function attend(task, to) {
+    play("tap");
+    open(null);
+    const there = view.at || view, floor = to ?? Math.min(there.room ?? room, game.open(g) - 1);
+    choose(floor);
+    look(floor, 1, task === "whale" ? { x: -6.8 } : to == null && there.side ? { side: there.side } : {}); // the whale lands them left of the dock
+  }
+  // The next leaking room above this one, or the lowest.
+  function leak() {
+    const from = (view.at || view).room ?? -1, leaks = g.event.spots.map((s) => s.room).sort((a, b) => a - b);
+    return leaks.find((r) => r > from) ?? leaks[0];
   }
   // For testing: a new tower. Photos and settings stay.
   function startOver() {
@@ -270,8 +296,15 @@ function Game() {
   const event = g.event?.kind;
   useEffect(() => {
     if (!ready || !event) return;
-    tell(event === "festival" ? { title: "Lantern festival!", text: "Catch the lanterns as they float past." } : { title: "A storm rolls in", text: "The roof is leaking. Tap each drip to patch it." });
+    tell(event === "festival" ? { title: "Lantern festival!", text: "Catch the lanterns as they float past." } : { title: "A storm rolls in", text: "Rooms are leaking. Find each drip and tap it to patch it." });
   }, [event, ready]);
+  // Say so when guests start going home, but not every time the line fills again.
+  const turned = game.leaving(g) > 0, warned = useRef(0);
+  useEffect(() => {
+    if (!ready || !turned || Date.now() - warned.current < 180000) return;
+    warned.current = Date.now();
+    tell({ title: "Guests are going home", text: "The line is full. Upgrade the " + rooms[game.behind(g)][0] + ", or ring the bell.", sign: "guests" });
+  }, [turned, ready]);
   // Friends say when they have something new to tell.
   const hearts = useRef(null), close5 = guests.map((_, k) => game.friend(g, k)).join("");
   useEffect(() => {
@@ -331,6 +364,7 @@ function Game() {
     else if (msg.type === "build") g.cash >= rooms[game.open(g)]?.[1] ? act.build() : open("floors");
     else if (msg.type === "event") run((s) => game.answer(s, msg.id), "coin");
     else if (msg.type === "vip") meet(true);
+    else if (msg.type === "goto") attend(msg.task, msg.room);
     else if (msg.type === "sky") open(null);
     else if (msg.type === "room") {
       play("tap");
@@ -347,6 +381,7 @@ function Game() {
   }
   if (!ready) return <V style={[fill, mid, { backgroundColor: "#2b2440" }]}><T c={paper} n={18}>Warming the pot…</T></V>;
   const n = game.open(g), next = rooms[n], wait = game.bellWait(g), rung = game.ringing(g), rate = game.income(g) * (rung ? 3 : 1);
+  const rated = game.judged(g), gone = game.leaving(g) > 0, slim = width < 360;
   const top = safe.top + 10, base = safe.bottom + (big ? 16 : 10);
   // On a tablet the bar sits in the middle. Held sideways, panels open beside the tower.
   const bar = big ? 78 : 60, span = big ? Math.min(width - 24, 700) : wide ? 400 : undefined, column = land ? Math.min(420, width * 0.4) : span;
@@ -355,7 +390,7 @@ function Game() {
   const sheet = !panel ? 0 : land ? Math.min(height - top - tall - base - bar - 34, 640) : Math.max(Math.min(150, limit), Math.min(height * size, limit));
   Object.assign(grip.current, { height, sheet });
   const calls = [g.vip, g.event, g.whale, game.canTravel(g, 1)].filter(Boolean).length, stack = land || (!panel && height >= 640 + calls * 58);
-  const hint = panel || scene || view.all ? null : tip(g);
+  const hint = panel || scene || view.all || g.event ? null : tip(g), nudge = hint && !land ? low + 10 : 0; // tips wait while something needs doing
   // The arrows between rooms: along the floor to the side rooms, and up and down.
   const rail = !scene && !view.all && (!panel || panel === "room" || panel === "side") ? (big ? 60 : 50) : 0;
   const spot = view.at || view, floor = Math.min(spot.room ?? room, n - 1), has = (r, s) => !s || sides.some((x) => x[1] === r && x[2] === s), here = has(floor, spot.side) ? spot.side || 0 : 0;
@@ -381,14 +416,15 @@ function Game() {
     kinds: game.visitors(g).filter((k) => !game.HONORED.includes(k)).flatMap((k) => (g.house && guests[k][5] === g.house ? [k, k, k] : [k])),
     staff: helpers.flatMap((_, kind) => { const at = game.post(g, kind); return at?.house === g.house ? [{ kind, room: at.room, rank: g.trained[kind] }] : []; }),
     tips: g.whale?.left || 0,
+    leaving: Math.round(game.leaving(g) * 20) / 20,
     pay: rooms.map((r, i) => (r[3] && g.levels[i] ? fmt(game.fee(g, i)) : null)),
     next: next && !panel ? { name: next[0], price: fmt(next[1]), ready: g.cash >= next[1] } : null,
     event: g.event ? { kind: g.event.kind, spots: g.event.spots } : null,
     vip: g.vip ? { kind: g.vip.kind, room: g.vip.room } : null,
     still, cheer, view, photo: scene === "photo", hour: Math.round(((g.stamp / 420000) % 1) * 500) / 500,
-    inset: scene === "photo" ? { top: 0, bottom: 0 } : big ? { top: land ? 0 : top + tall, bottom: base + bar + (land ? 0 : sheet) + (rail && rail + 16), left: land && panel ? column + 12 : 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet + (rail && rail + 10) },
+    inset: scene === "photo" ? { top: 0, bottom: 0 } : big ? { top: land ? 0 : top + tall, bottom: base + bar + (land ? 0 : sheet) + nudge + (rail && rail + 16), left: land && panel ? column + 12 : 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet + nudge + (rail && rail + 10) },
   };
-  const title = { room: rooms[room][0], side: sides[side]?.[0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests", friend: guests[who][0], today: "Today's requests", travel: "Your teahouses" }[panel];
+  const title = { room: rooms[room][0], side: sides[side]?.[0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests", friend: guests[who][0], culture: "Culture cards", card: "Culture card", today: "Today's requests", travel: "Your teahouses", rating: "Your rating" }[panel];
   const float = { width: big ? 62 : 50, height: big ? 62 : 50, borderRadius: 7, borderWidth: 2, borderColor: ink, backgroundColor: paper, boxShadow: "0 3px 0 #7a2622" };
   const busy = !!(away || trouble || vip || settings || erasing || voyage != null), covered = busy || !!scene, hide = scene ? { display: "none" } : null;
   const place = big ? { width: column, alignSelf: land ? "flex-start" : "center" } : null;
@@ -396,9 +432,10 @@ function Game() {
   const tools = big || !panel;
   const floats = (
     <V style={{ ...row, justifyContent: "flex-end", alignSelf: "flex-end", flexWrap: stack ? "nowrap" : "wrap", flexShrink: 1, flexDirection: stack ? "column" : "row" }} pointerEvents="box-none" onLayout={(e) => { const { width, height } = e.nativeEvent.layout; sizeKnobs({ width, height }); }}>
-      {g.vip && !vip && <B label={"Meet " + guests[g.vip.kind][0]} press={() => { look(g.vip.room, 1.6); meet(true); }} style={{ borderRadius: 7, boxShadow: "0 3px 0 #7a2622" }}><Face kind={g.vip.kind} size={46} /></B>}
-      {g.event && <B label={(event === "storm" ? "Patch a leak" : "Catch a lantern") + ", " + g.event.spots.length + " left"} press={() => run((s) => game.answer(s, g.event.spots[0].id), "coin")} style={{ ...float, backgroundColor: "#ffe6ae" }}><T bold>{g.event.spots.length}</T></B>}
-      {g.whale && <B label={"Greet a guest from the whale, " + g.whale.left + " left"} press={act.greet} style={{ ...float, backgroundColor: "#ffe6ae" }}><Sign name="whale" size={26} /><T n={11} bold>{g.whale.left}</T></B>}
+      {/* These lead to what needs doing. With a screen reader on they do it, because it can't tap the scene. */}
+      {g.vip && !vip && <B label={(reader ? "Meet " : "Go to ") + guests[g.vip.kind][0]} press={() => { attend("vip", g.vip.room); if (reader) meet(true); }} style={{ borderRadius: 7, boxShadow: "0 3px 0 #7a2622" }}><Face kind={g.vip.kind} size={46} /></B>}
+      {g.event && <B label={(event === "storm" ? (reader ? "Patch a leak" : "Go to the next leak") : reader ? "Catch a lantern" : "Go to the lanterns") + ", " + g.event.spots.length + " left"} press={() => (reader ? run((s) => game.answer(s, g.event.spots[0].id), "coin") : event === "storm" ? attend("storm", leak()) : attend("festival"))} style={{ ...float, backgroundColor: "#ffe6ae" }}><T bold>{g.event.spots.length}</T></B>}
+      {g.whale && <B label={(reader ? "Greet a guest from the whale, " : "Go to the whale's guests, ") + g.whale.left + " left"} press={() => (reader ? act.greet() : attend("whale", 1))} style={{ ...float, backgroundColor: "#ffe6ae" }}><Sign name="whale" size={26} /><T n={11} bold>{g.whale.left}</T></B>}
       {tools && game.canTravel(g, 1) && <B label="Your teahouses" press={() => go("travel")} style={float}><Sign name={"house" + g.house} size={26} /><T n={11}>Travel</T></B>}
       {tools && <B label="Take a photo" press={() => { play("tap"); open(null); stage("photo"); }} style={float}><Icon name="camera" size={22} /><T n={11}>Photo</T></B>}
       {tools && <B label="Turn the tower" press={spinTower} style={float}><Icon name="turn" size={22} /><T n={11}>Spin</T></B>}
@@ -429,13 +466,19 @@ function Game() {
       {pull != null && <V style={fill} />}
       <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", top, left: big && !land ? (width - span) / 2 : 12, right: big || wide ? undefined : 12, width: big ? column : wide ? 380 : undefined, gap: 10, ...hide }} onLayout={(e) => e.nativeEvent.layout.height && measure(Math.round(e.nativeEvent.layout.height))}>
         <V style={row} pointerEvents="box-none">
-          <Paper style={{ ...row, flex: 1, paddingHorizontal: 12, paddingVertical: 6 }}>
-            <Coin size={30} />
+          <Paper style={{ ...row, flex: 1, paddingHorizontal: slim ? 7 : 12, paddingVertical: 6, gap: slim ? 5 : 8 }}>
+            <Coin size={slim ? 24 : 30} />
             <V style={{ flex: 1 }}>
-              <T n={23} bold lines={1} testID="cash">{fmt(g.cash)}</T>
+              <T n={slim ? 20 : 23} bold lines={1} testID="cash">{fmt(g.cash)}</T>
               <T n={13} c={rung ? red : soft} lines={1}>{fmt(rate)} a second</T>
             </V>
-            {g.tea >= 0 && <B label={"Pouring " + blends[g.tea] + ". Change it"} press={() => go("tea")} style={{ minHeight: 44, maxWidth: 96 }}><Cup id={g.tea} size={30} /><T n={11} c={soft} lines={1}>{blends[g.tea]}</T></B>}
+            {g.tea >= 0 && <B label={"Pouring " + blends[g.tea] + ". Change it"} press={() => go("tea")} style={{ minHeight: 44, minWidth: slim ? 34 : 44, maxWidth: slim ? 34 : rated ? 78 : 96 }}><Cup id={g.tea} size={30} />{!slim && <T n={11} c={soft} lines={1}>{blends[g.tea]}</T>}</B>}
+            {rated && (
+              <B label={"Your rating is " + g.stars.toFixed(1) + " stars. " + (gone ? "The line is full and guests are leaving" : "The line is " + Math.round(g.line * 100) + "% full")} aria-expanded={panel === "rating"} press={() => (panel === "rating" ? open(null) : go("rating"))} style={{ minHeight: 44, width: big ? 64 : 50, gap: 3 }}>
+                <V style={{ ...row, gap: 2 }}><Sign name="star" size={big ? 22 : 18} /><T n={16} bold c={gone ? red : ink}>{g.stars.toFixed(1)}</T></V>
+                <V style={{ ...row, gap: 3, alignSelf: "stretch" }}><Sign name="guests" size={big ? 18 : 15} /><Bar label="How full the waiting line is" value={g.line} color={gone ? red : game.crowded(g) ? gold : teal} style={{ flex: 1, height: 8 }} /></V>
+              </B>
+            )}
           </Paper>
           <B label="Settings" press={() => showSettings(true)} style={{ ...float, height: 52, width: 48 }}><Sign name="gear" size={30} /></B>
         </V>
@@ -479,21 +522,24 @@ function Game() {
           <Paper role="region" aria-label={title} style={{ ...place, height: sheet, overflow: "hidden" }}>
             <V {...(land ? {} : hold.current.panHandlers)} style={{ ...row, paddingLeft: 10, minHeight: 50, ...(web && !land && { touchAction: "none", cursor: "ns-resize", userSelect: "none" }), backgroundColor: red, borderBottomWidth: 2, borderColor: ink, boxShadow: "inset 0 -3px 0 #e3b04e, inset 0 2px 0 #c95a4a" }}>
               {!land && <V pointerEvents="none" style={{ position: "absolute", top: 4, left: 0, right: 0, ...mid }}><V style={{ width: 44, height: 4, borderRadius: 2, backgroundColor: "#fff6deaa" }} /></V>}
-              <V style={{ ...mid, width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: gold, backgroundColor: paper }}>{panel === "room" ? <FloorSign kind={room} size={27} /> : panel === "side" ? <SideSign kind={sides[side][3]} size={27} /> : <Sign name={{ friend: "guests", today: "today", travel: "whale" }[panel] || tabs.find((t) => t[0] === panel)[1]} size={27} />}</V>
+              <V style={{ ...mid, width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: gold, backgroundColor: paper }}>{panel === "room" ? <FloorSign kind={room} size={27} /> : panel === "side" ? <SideSign kind={sides[side][3]} size={27} /> : panel === "card" || panel === "culture" ? <Custom kind={panel === "card" ? page : 0} size={28} /> : <Sign name={{ friend: "guests", today: "today", travel: "whale", rating: "star" }[panel] || tabs.find((t) => t[0] === panel)[1]} size={27} />}</V>
               <T n={19} bold c="#fff6de" accessibilityRole="header" style={{ flex: 1 }} lines={1}>{title}</T>
               {!land && <B label={size > (HALF + FULL) / 2 ? "Make this panel shorter" : "Make this panel taller"} press={() => { play("tap"); set((s) => ({ ...s, sheet: size > (HALF + FULL) / 2 ? HALF : FULL })); }} style={{ width: 44, height: 44 }}><Icon name={size > (HALF + FULL) / 2 ? "down" : "up"} c="#fff6de" /></B>}
               <B label={"Close " + title} press={() => open(null)} style={{ width: 46, height: 44 }}><Icon name="close" c="#fff6de" /></B>
             </V>
-            <ScrollView key={panel + (panel === "side" ? side : panel === "room" ? room : panel === "friend" ? who : "")} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
-              {panel === "room" && <Room g={g} i={room} act={act} show={open} visit={go} enter={visit} inside={!view.all && view.zoom > 2} />}
+            <ScrollView key={panel + (panel === "side" ? side : panel === "room" ? room : panel === "friend" ? who : panel === "card" ? page : "")} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
+              {panel === "room" && <Room g={g} i={room} act={act} show={open} visit={go} enter={visit} learn={learn} inside={!view.all && view.zoom > 2} />}
               {panel === "side" && sides[side] && <SideRoom key={side} g={g} k={side} act={act} back={() => go(sides[side][1])} />}
               {panel === "floors" && <Floors g={g} act={act} show={open} pick={(i) => { choose(i); open("room"); look(i, 1); }} />}
               {panel === "tea" && <Tea key={wish} g={g} act={act} show={open} wish={wish} />}
               {panel === "helpers" && <Helpers g={g} act={act} />}
-              {panel === "guests" && <Guests g={g} book={() => stage("book")} meet={(k) => { play("tap"); know(k); open("friend"); }} />}
+              {panel === "guests" && <Guests g={g} book={() => stage("book")} meet={(k) => { play("tap"); know(k); open("friend"); }} culture={() => go("culture")} />}
+              {panel === "culture" && <Culture g={g} pick={learn} />}
+              {panel === "card" && <Card g={g} id={page} act={act} pick={learn} back={() => go("culture")} />}
               {panel === "friend" && <Friend g={g} k={who} act={act} back={() => { play("tap"); open("guests"); }} />}
               {panel === "today" && <Today g={g} act={act} />}
               {panel === "travel" && <Houses g={g} act={act} />}
+              {panel === "rating" && <Rating g={g} act={act} visit={go} />}
             </ScrollView>
           </Paper>
         )}
@@ -502,6 +548,7 @@ function Game() {
             <B key={t[0]} label={t[2]} aria-expanded={panel === t[0]} press={() => { play("tap"); ask(-1); open(panel === t[0] ? null : t[0]); }} style={{ flex: 1, height: bar - 8, borderRadius: 5, backgroundColor: panel === t[0] ? "#f0cf8c" : "transparent" }}>
               <Sign name={t[1]} size={big ? 40 : 30} />
               <T n={13} bold={panel === t[0]} c={panel === t[0] ? red : ink}>{t[2]}</T>
+              {t[0] === "guests" && game.unread(g).length > 0 && <V style={{ position: "absolute", top: 5, right: "22%", width: 11, height: 11, borderRadius: 6, borderWidth: 1.5, borderColor: ink, backgroundColor: red }} />}
             </B>
           ) : (
             <B key="bell" label={rung ? "The bell is ringing" : wait ? "Bell ready in " + timeAway(wait) : "Ring the bell"} disabled={!!wait || rung} press={act.ring}

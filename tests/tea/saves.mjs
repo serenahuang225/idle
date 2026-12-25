@@ -54,4 +54,12 @@ assert.equal(today.daily.list.length, 3);
 assert.deepEqual(restore(today).daily, today.daily);
 assert.equal(restore({ ...today, daily: { day: today.daily.day, list: [{ kind: 99, need: 1, from: 0 }] } }).daily, null);
 assert.deepEqual(restore({ ...g, shown: [0, 1, 99] }).shown, []); // only from guests with all five hearts
+assert.deepEqual(restore({ ...g, read: [2, 2, 99, -1, "x"] }).read, [2]);
+assert.deepEqual(restore({ ...g, read: undefined }).read, []);
+// Every teahouse starts at three stars, and a line never outlives a visit by much.
+const { stars, line, ...unrated } = far;
+assert.deepEqual([restore(unrated).stars, restore(unrated).line], [3, 0]);
+assert.equal(restore({ ...far, houses: far.houses.map((x) => x && (({ stars, ...rest }) => rest)(x)) }).houses[0].stars, 3);
+assert.deepEqual([4.2, 0, 9, "x", null, NaN].map((n) => restore({ ...far, stars: n }).stars), [4.2, 1, 5, 3, 3, 3]);
+assert.deepEqual([0.4, -1, 7, "x", null].map((n) => restore({ ...far, line: n }).line), [0.4, 0, 1, 0, 0]);
 console.log("Saves hold");

@@ -9,7 +9,7 @@ import { X, Z, basket, teapot } from "./parts.mjs";
 import { whale } from "./wings.mjs";
 import { ROOF } from "./houses.mjs";
 import { DEEP, LIGHT, REACH, SPREAD, house, spans } from "./style.mjs";
-import { clear, space, steer, taken, settled, touching } from "./crowd.mjs";
+import { apart, clear, girth as wide, space, steer, taken, settled, touching } from "./crowd.mjs";
 import { hinge, leaf } from "./front.mjs";
 import { age, patch, wear } from "./worn.mjs";
 import { foot, parts, seen } from "./outside.mjs";
@@ -25,6 +25,7 @@ canvas{display:block;touch-action:none}
 .sign strong{display:block;font-size:19px;color:#a5302b}
 .sign.far b{width:auto;min-width:0;margin:-46px 0 0 0;transform:translateX(-50%);padding:3px 9px 4px;font-size:12px;display:inline-block;white-space:nowrap}.sign.far strong{font-size:14px}
 .sign.no strong{color:#7a5a50}.sign.ok b{animation:nod 1.6s ease-in-out infinite}
+.bub.far i,.tip.far i{animation:none;opacity:.62;transform:scale(.6);transform-origin:50% 100%}
 .bub{pointer-events:auto;border:0;background:none;padding:0;cursor:pointer}
 .bub i{display:grid;place-items:center;margin:-56px 0 0 -26px;width:52px;height:52px;border-radius:50%;background:#fff3d6;border:2.5px solid #4a2420;box-shadow:0 4px 0 #0003;animation:nod 1.1s ease-in-out infinite}
 .bub svg{width:30px;height:30px}
@@ -34,6 +35,10 @@ canvas{display:block;touch-action:none}
 .coin span{display:block;transform:translate(-50%,0);animation:up 1.5s ease-out forwards}
 @keyframes up{0%{opacity:0;transform:translate(-50%,8px) scale(.7)}15%{opacity:1;transform:translate(-50%,-4px) scale(1.1)}100%{opacity:0;transform:translate(-50%,-46px)}}
 @keyframes nod{50%{transform:translateY(-5px)}}
+.huff i{display:grid;place-items:center;box-sizing:border-box;margin:-46px 0 0 6px;width:38px;height:34px;border-radius:50% 50% 50% 12%;background:#fff3d6;border:2.5px solid #4a2420;animation:huff .5s ease-out,shake .22s .5s 5 linear}
+.huff svg{width:23px;height:23px}.huff.far i{animation:none;transform:scale(.6);transform-origin:0 100%}
+@keyframes huff{0%{transform:scale(0)}65%{transform:scale(1.25)}}
+@keyframes shake{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
 .still *{animation-duration:0s!important}
 </style>`);
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
@@ -254,8 +259,10 @@ const LIFT = 5.5;
 function walkTo(floor, x, z, y) {
   return { go: [x, z], floor, y };
 }
+// Baths are climbed into from the closest edge.
 function toSeat(floor, s) {
-  return [walkTo(floor, s.x, s.z)];
+  const deep = s.soak && maps[floor] && space_at(maps[floor], s.x, s.z) < 0.2;
+  return [walkTo(floor, ...(deep ? nearby(maps[floor], s.x, s.z) : [s.x, s.z]))];
 }
 // Standing places on a floor, a body apart and clear of the furniture. Whoever
 // has nowhere to go yet takes one and stays there.
@@ -273,26 +280,67 @@ function waitAt(a, floor) {
   if (s) { s.by = a; a.wait = s; }
   return s;
 }
-// The line for the lift: a neat row along the front, first come first served.
+// Where people wait for the lift, closest first.
 function lineSpot(floor, n) {
   const list = (maps[floor].line ||= (() => {
-    const out = [];
-    for (const z of [-0.72, -1.65]) for (let x = 3.45; x > -4; x -= 0.95) if (space_at(maps[floor], x, z) >= 0.24 && !built[floor].userData.o.seats.some((s) => Math.hypot(s.x - x, s.z - z) < 0.8)) out.push([x, z]);
-    return out.length ? out : [[3.45, -0.72]];
+    const map = maps[floor], { seats, queue } = built[floor].userData.o, spots = [], out = [];
+    for (let x = 4.3; x > -3.8; x -= 0.45) for (let z = -0.72; z > -5.4; z -= 0.45) if (space_at(map, x, z) >= 0.26 && Math.hypot(x - 4.6, z + 0.6) > 1.1 && ![...seats, ...queue].some((s) => Math.hypot(s.x - x, s.z - z) < 0.85)) spots.push([x, z]);
+    // Where everyone walks after stepping off the lift. The line keeps out of the way.
+    const ends = floor === 1 ? [[0, -6.4], ...queue.slice(0, 1).map((s) => [s.x, s.z])] : seats.map((s) => [s.x, s.z]);
+    const paths = ends.map(([x, z]) => { const way = [[4.6, -0.6], ...route(map, 4.6, -0.6, x, z)], dots = []; for (let i = 1; i < way.length; i++) for (let k = 0; k <= 12; k++) dots.push([way[i - 1][0] + ((way[i][0] - way[i - 1][0]) * k) / 12, way[i - 1][1] + ((way[i][1] - way[i - 1][1]) * k) / 12]); return dots; });
+    const near = ([x, z], [a, b]) => Math.hypot(x - a, z - b);
+    const cost = (s) => near(s, [3.4, -0.72]) + (out.length ? (3 * paths.filter((p) => p.some((q) => near(s, q) < 0.75)).length) / Math.max(1, paths.length) : 0);
+    while (out.length < 8) {
+      const best = spots.filter((s) => out.every((q) => near(s, q) >= 0.92)).sort((a, b) => cost(a) - cost(b))[0];
+      if (!best) break;
+      out.push(best);
+    }
+    return out.length ? out.sort((a, b) => near(a, [4.6, -0.6]) - near(b, [4.6, -0.6])) : [[3.4, -0.72]];
   })());
   return list[Math.min(n, list.length - 1)];
+}
+// Whoever stands closest to the lift is next, so nobody at the front is ever
+// waiting for someone who can't get through.
+const lines = [], LINE = 4;
+const long = (i) => (lines[i]?.length || 0) >= (i === 1 ? LINE + 2 : LINE);
+function lineUp() {
+  for (let i = 1; i < open; i++) {
+    const waiting = (a) => !a.gone && a.floor === i && a.steps[0]?.ride != null && !a.steps[0].cup, off = (a) => Math.hypot(a.x - 4.6, a.z + 0.6);
+    const list = (lines[i] = (lines[i] || []).filter(waiting));
+    for (const a of actors) if (a.guest && waiting(a) && !list.includes(a)) list.push(a);
+    for (let n = list.length - 1; n > 0; n--) if (off(list[n]) + 0.5 < off(list[n - 1])) [list[n], list[n - 1]] = [list[n - 1], list[n]];
+  }
 }
 // Big guests need the places beside them empty.
 const free = (i, big) => {
   const all = built[i]?.userData.o.seats || [];
   return all.filter((s) => !s.by && !all.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
 };
+// How many guests are on their feet in the entry hall.
+const DOCK = 13;
+const busyDock = () => actors.filter((a) => a.guest && !a.gone && !a.off && a.floor === 1 && !a.riding && (a.boating ? !a.fall : a.x > -4.7 || a.steps[0]?.go || a.steps[0]?.ride != null)).length;
+// A guest nobody has room for says what they think of that.
+const CROSS = '<i><svg viewBox="0 0 24 24" fill="none" stroke="#c2352b" stroke-width="3.2" stroke-linecap="round"><path d="M9 3c0 4-2 6-6 6M15 3c0 4 2 6 6 6M9 21c0-4-2-6-6-6M15 21c0-4 2-6 6-6"/></svg></i>';
+function huff(a) {
+  if (a.huffed || data.photo) return;
+  a.huffed = true;
+  Object.assign(pin("h" + ++coins, "huff", CROSS, a.x, a.y + 1.5, a.z), { until: time + 2.8, at: a, move: fade() });
+}
 // A guest's evening: check in, climb to a room, enjoy it, maybe see another.
 function plan(a) {
   const steps = [], options = [], big = cast[a.kind].big;
-  for (let i = 3; i < open; i++) if (free(i, big).length) options.push(i);
-  a.visits = (a.visits || 0) + 1;
+  // A floor whose lift line is long gets no more guests until it clears.
+  if (a.floor !== 1 || !long(1)) for (let i = 3; i < open; i++) if (!long(i) && free(i, big).length) options.push(i);
+  const outside = a.floor === 1 && a.x < -4.7;
   a.wait = null;
+  // The whale's guests wait on the landing until there is room inside, and
+  // float home if it takes too long.
+  if (a.sour) return void depart(a, true);
+  if (outside && (!options.length || busyDock() >= DOCK)) {
+    if ((a.asked = (a.asked || 0) + 1) > 6) return void depart(a);
+    return void (a.steps = [{ rest: 2.5 + rand() * 2, stand: 1, tea: 0 }]);
+  }
+  a.visits = (a.visits || 0) + 1;
   let to = options[Math.floor(rand() * options.length)];
   if (a.visits === 1 && options.includes(3) && rand() < 0.7) to = 3;
   if (to == null || a.visits > 2 + rand() * 2) {
@@ -315,31 +363,62 @@ function plan(a) {
 function exitSeat(a) {
   return [];
 }
+// Everyone standing still on this floor, and how close this walker can pass.
+const standing = (a) => actors.flatMap((b) => (b !== a && !b.gone && !b.riding && !b.boating && settled(b) && Math.abs(b.y - a.y) < 1 ? [{ x: b.x, z: b.z, r: apart(a, b) - 0.06 }] : []));
 // One stride towards a spot. Returns how long it has been since they got closer.
 function stroll(a, s, x, z, v, dt) {
   // Plan a way around the furniture, and again if the crowd pushed them off it.
   const map = maps[a.floor ?? a.crew], key = x + "," + z, lost = s.way?.length && Math.hypot(s.way[0][0] - a.x, s.way[0][1] - a.z) > (s.leg || 0) + 0.7;
-  if (map && (s.key !== key || lost)) Object.assign(s, { key, way: route(map, a.x, a.z, x, z), best: 99, leg: null });
+  // Held up for a while: look again, because the people in the way have changed.
+  const again = s.key === key && time - (s.since ?? time) > 1.8 && time - (s.routed || 0) > 2.5;
+  if (map && (s.key !== key || lost || again)) {
+    s.late = again ? time - s.since + (s.late || 0) : 0;
+    Object.assign(s, { key, way: route(map, a.x, a.z, x, z, standing(a), -0.05 - wide(a.kind)), best: 99, leg: null, routed: time });
+  }
   while (s.way?.length > 1 && Math.hypot(s.way[0][0] - a.x, s.way[0][1] - a.z) < 0.3) { s.way.shift(); s.best = 99; s.leg = null; }
   const last = !s.way || s.way.length < 2;
   if (!last) [x, z] = s.way[0];
   const d = Math.hypot(x - a.x, z - a.z);
   s.leg ??= d;
-  if (!(d > (s.best ?? 99) - 0.05)) Object.assign(s, { best: d, since: time });
-  const late = time - s.since;
+  if (!(d > (s.best ?? 99) - 0.05)) { if (s.best !== 99) s.late = 0; Object.assign(s, { best: d, since: time }); }
+  const late = time - s.since + (s.late || 0);
   // Held up: try the other side, and squeeze past if that doesn't help.
   if (late > 0.9 && time - Math.max(s.since, s.tried || 0) > 0.9) {
     s.tried = time;
     a.side = -(a.side || 1);
     a.turnaway = -(a.turnaway || 1);
   }
-  a.tight = Math.min(a.tight || 1, 1 - 0.16 * Math.min(1, Math.max(0, (late - 1.5) / 2)));
+  a.tight = Math.min(a.tight || 1, 1 - 0.16 * Math.min(1, Math.max(0, (late - 1.5) / 2)) - 0.34 * Math.min(1, Math.max(0, (late - 4) / 3)));
   // Behind somebody going the same way, match their pace instead of weaving.
   const way = steer(actors, a, x, z, dt), m = Math.min(d, v * dt * (a.behind ? 0.55 : 1));
   a.x += Math.sin(way) * m;
   a.z += Math.cos(way) * m;
   if (a.pace > 0.3 || late < 0.3) a.face = way;
   return late;
+}
+const PATIENCE = 40;
+// Goes home at once, in a puff. `cross` guests let you know why.
+function depart(a, cross) {
+  if (a.off) return;
+  if (a.line) a.line.by = null;
+  if (a.next?.by === a) a.next.by = null;
+  if (a.seat) a.seat.by = null;
+  Object.assign(a, { off: { t: 0, y: a.y, size: a.size }, line: null, next: null, seat: null, hold: false, cup: 0, steps: [], cross });
+  if (cross) huff(a);
+}
+// They shake their head at you.
+const huffy = (t) => (data.still ? 0 : 7 * Math.cos(t * 14));
+function vanish(a, dt) {
+  const o = a.off;
+  o.t += dt;
+  a.boating = 1;
+  // Outside they float away. Indoors they are gone before they reach the ceiling.
+  const up = a.floor === 1 && a.x < -4.7, wait = a.cross ? 1.3 : 0, k = Math.min(1, Math.max(0, o.t - wait) / (up ? 2.6 : 0.6));
+  a.want = o.t < wait ? { bow: 0.35 } : { cheer: up && !a.cross ? 1 : 0 };
+  if (o.t < wait) a.face += huffy(o.t) * dt;
+  if (o.t >= wait) { a.face = up ? -Math.PI / 2 : a.face; a.y = o.y + k * k * (up ? 7 : 0.5); if (up) a.x -= dt * 2.2 * k; }
+  a.size = o.size * (1 - k ** (up ? 4 : 2));
+  if (k === 1) a.gone = true;
 }
 function act(a, dt) {
   const w = a.want;
@@ -374,6 +453,8 @@ function act(a, dt) {
   const s = a.steps[0];
   w.walk = 0;
   if (!s) return a.guest && plan(a);
+  // Anyone who has got nowhere for this long gives up and goes home.
+  if (a.guest && (s.go || s.line || s.ride != null) && !s.cup && time - (s.born ??= time) > PATIENCE) return depart(a);
   if (s.go) {
     const d = Math.hypot(s.go[0] - a.x, s.go[1] - a.z), v = a.speed * hurry(a) * (a.act === "serve" ? 0.8 : 1);
     if (s.floor != null) a.floor = s.floor;
@@ -404,8 +485,11 @@ function act(a, dt) {
     } else a.want = s.pose || (s.tea ? { sip: (p * 0.2 + a.seed) % 1 < 0.4 ? 1 : 0 } : {});
     if (s.tea) a.want.sip = (p * 0.22 + a.seed) % 1 < 0.4 ? 1 : 0;
     if (s.stand) a.hold = true;
+    // Nobody gets up while the line for the lift is long.
+    if (p > s.rest && a.seat && long(a.floor)) s.rest = p + 1 + rand();
     if (p > s.rest) {
       a.hold = false;
+      const deep = a.seat?.soak && nearby(maps[a.floor], a.x, a.z);
       if (a.seat) {
         a.seat.by = null;
         a.seat = null;
@@ -414,7 +498,16 @@ function act(a, dt) {
       a.cup = 0;
       a.lift = 0;
       a.steps.shift();
+      if (deep) a.steps.unshift({ hop: deep, t: 0, x: a.x, z: a.z });
     }
+  } else if (s.hop) {
+    // Out of the bath and over the rim.
+    const k = Math.min(1, (s.t += dt) / 0.6);
+    a.x = s.x + (s.hop[0] - s.x) * k;
+    a.z = s.z + (s.hop[1] - s.z) * k;
+    a.y = base[a.floor] + 0.5 * (1 - k) + 0.6 * Math.sin(k * Math.PI);
+    a.boating = k < 1 ? 1 : 0;
+    if (k === 1) a.steps.shift();
   } else if (s.line) {
     // Waiting at the front desk.
     const o = built[1].userData.o.queue, n = o.indexOf(s.line);
@@ -426,17 +519,17 @@ function act(a, dt) {
       a.line = ahead;
     }
     const d = Math.hypot(s.line.x - a.x, s.line.z - a.z);
-    a.hold = d <= 0.07;
+    a.hold = d <= (a.hold ? 0.35 : 0.07) && "line";
     if (!a.hold) {
-      if (s.to !== s.line) Object.assign(s, { to: s.line, best: 99 });
+      if (s.to !== s.line) Object.assign(s, { to: s.line, best: 99, at: time, born: time });
       stroll(a, s, s.line.x, s.line.z, a.speed * hurry(a), dt);
       a.want = { walk: 1 };
-      s.at = time;
+      if (d > 0.6) s.at = time;
     } else {
       a.face = 2.4;
       a.want = { bow: n === 0 && time - s.at < 0.9 ? 1 : 0 };
       // The desk clears guests faster when the rooms upstairs keep up.
-      if (n === 0 && time - s.at > 1.6 + 3.5 * (data?.queue || 0)) {
+      if (n === 0 && !long(1) && time - s.at > 1.6 + 3.5 * (data?.queue || 0)) {
         s.line.by = null;
         a.line = null;
         a.hold = false;
@@ -446,7 +539,6 @@ function act(a, dt) {
     }
   }
 }
-let ticket = 0;
 // Nobody dawdles in the entry hall or on the landing.
 const hurry = (a) => (a.guest && a.floor === 1 ? 1.6 : 1);
 function ride(a, s, dt) {
@@ -454,10 +546,10 @@ function ride(a, s, dt) {
   if (!s.cup) {
     // Cups going up and coming down hang on separate ropes, with room between.
     // The person nearest the lift goes first, once the landing is clear.
-    s.no ??= ++ticket;
-    const line = actors.filter((o) => !o.gone && !o.riding && !o.boating && o.steps[0]?.no && Math.abs(o.y - a.y) < 1);
-    const n = line.filter((o) => o.steps[0].no < s.no).length, [lx, lz] = lineSpot(a.floor, n), off = Math.hypot(lx - a.x, lz - a.z);
-    a.hold = off < 0.12;
+    const n = Math.max(0, lines[a.floor]?.indexOf(a) ?? 0), up = base[s.ride] > a.y, cup = cups.find((c) => !c.by);
+    const clear = !n && cup && !cups.some((c) => c.by && c.up === up && Math.abs(c.y - a.y) < GAP) && !actors.some((o) => o !== a && !o.gone && o.riding && Math.abs(o.y - a.y) < 1 && o.x < LIFT - 0.05);
+    const [lx, lz] = lineSpot(a.floor, n), off = Math.hypot(lx - a.x, lz - a.z);
+    a.hold = off < (a.hold ? 0.4 : 0.12) && "line";
     if (!a.hold) {
       stroll(a, s, lx, lz, a.speed * hurry(a), dt);
       a.want = { walk: 1 };
@@ -465,21 +557,20 @@ function ride(a, s, dt) {
       a.face = Math.PI / 2;
       a.want = {};
     }
-    if (n || off > 0.45 || actors.some((o) => o !== a && !o.gone && o.riding && Math.abs(o.y - a.y) < 1 && o.x < LIFT - 0.05)) return;
-    const up = base[s.ride] > a.y, cup = cups.find((c) => !c.by);
-    if (!cup || cups.some((c) => c.by && c.up === up && Math.abs(c.y - a.y) < GAP)) return void (a.want = {});
+    // Once a cup can come, the first in line hops in from where they are.
+    if (!clear || Math.hypot(a.x - 4.6, a.z + 0.6) > HOP) return;
     s.cup = Object.assign(cup, { by: a, y: a.y, up });
-    Object.assign(s, { t: 0, from: a.y, x: a.x, z: a.z });
+    Object.assign(s, { t: 0, from: a.y, x: a.x, z: a.z, last: 0.45 + 0.17 * Math.hypot(a.x - LIFT, a.z) });
     a.hold = false;
   }
   const c = s.cup, to = base[s.ride];
   s.t += dt;
   const lane = c.up ? -0.55 : DOWN;
-  if (s.t < 0.9) {
-    const k = Math.min(1, s.t / 0.7);
+  if (s.t < s.last + 0.2) {
+    const k = Math.min(1, s.t / s.last);
     a.x = s.x + (LIFT - s.x) * k;
     a.z = s.z + (lane - s.z) * k;
-    a.y = s.from + 0.2 * k + Math.sin(k * Math.PI) * 0.45;
+    a.y = s.from + 0.2 * k + Math.sin(k * Math.PI) * (0.25 + s.last * 0.6);
     a.face = Math.PI / 2;
     c.y = s.from;
     a.want = { walk: k < 1 ? 0.6 : 0 };
@@ -494,16 +585,16 @@ function ride(a, s, dt) {
     a.face = 0.2;
     a.want = {};
     s.off = 0;
-  } else if (!s.off && (s.held = (s.held || 0) + dt) < 4 && actors.some((o) => o !== a && !o.gone && !o.boating && (!o.riding || o.x < LIFT - 0.1) && Math.abs(o.y - to) < 1 && Math.hypot(o.x - 4.6, o.z + 0.6) < 0.95)) {
+  } else if (!s.out && !(s.out = stepOut(a, s.ride, to, (s.held = (s.held || 0) + dt) > 3))) {
     // Stay in the cup until there is room to step out.
     a.want = {};
   } else {
     s.off += dt;
-    const k = Math.min(1, s.off / 0.6);
-    a.x = LIFT + (4.6 - LIFT) * k;
-    a.z = lane + ((c.up ? -0.8 : -0.4) - lane) * k;
-    a.y = to + 0.2 * (1 - k) + Math.sin(k * Math.PI) * 0.4;
-    a.face = -Math.PI / 2;
+    const [ox, oz] = s.out, far = Math.hypot(ox - LIFT, oz - lane), k = Math.min(1, s.off / (0.4 + 0.17 * far));
+    a.x = LIFT + (ox - LIFT) * k;
+    a.z = lane + (oz - lane) * k;
+    a.y = to + 0.2 * (1 - k) + Math.sin(k * Math.PI) * (0.25 + 0.14 * far);
+    a.face = Math.atan2(ox - LIFT, oz - lane);
     a.want = { walk: 0.6 };
     if (k === 1) {
       a.y = to;
@@ -513,6 +604,12 @@ function ride(a, s, dt) {
     }
   }
   a.riding = !!(a.steps[0] === s);
+}
+// The first free place beside the lift. `any` settles for the closest.
+const HOP = 2.9, OUT = [[4.5, -0.6], [4.4, -1.6], [3.5, -0.75], [4.4, -2.6], [3.5, -1.7], [2.6, -0.75]];
+function stepOut(a, floor, y, any) {
+  const map = maps[floor], fits = OUT.filter(([x, z]) => z < -0.05 - wide(a.kind) + 0.2 && (!map || space_at(map, x, z) >= 0.2));
+  return fits.find(([x, z]) => !actors.some((o) => o !== a && !o.gone && !o.boating && Math.abs(o.y - y) < 1 && Math.hypot((o.steps[0]?.out?.[0] ?? o.x) - x, (o.steps[0]?.out?.[1] ?? o.z) - z) < apart(a, o))) || (any && (fits[0] || OUT[0])) || null;
 }
 // Teacup lift.
 const GAP = 2.8, DOWN = 0.95;
@@ -551,11 +648,11 @@ function sail(b, dt) {
   if (t < 0) return;
   if (!b.loaded) {
     b.loaded = 1;
-    const room = Math.max(0, limit() - crowded), n = Math.min(room, 1 + Math.floor(rand() * 2.4 + (data?.flow || 0) * 0.5), 3);
+    const room = Math.max(0, Math.min(limit() - crowded, DOCK + 2 - busyDock())), n = Math.min(room, 1 + Math.floor(rand() * 2.4 + (data?.flow || 0) * 0.5), 3);
     const allowed = data?.kinds?.length ? data.kinds : [1, 2, 4];
     const who = Array.from({ length: n }, () => guests[allowed[Math.floor(rand() * allowed.length)]]), big = who.find((k) => cast[k].big);
     // Big guests need the boat to themselves.
-    b.crew = (big ? [big] : who).map((k) => join(k, 0, 0, 0, { guest: 1, floor: 1, boating: 1, outside: 1 }));
+    b.crew = (big ? [big] : who).map((k) => join(k, 0, 0, 0, { guest: 1, floor: 1, boating: 1, outside: 1, sour: rand() < (data.leaving || 0) }));
   }
   let x, y, z, a;
   if (t < 8) {
@@ -565,7 +662,7 @@ function sail(b, dt) {
   else {
     const k = Math.pow((t - 11.5) / 8, 1.8);
     x = pier[0] - 20 * k; y = pier[1] + 9 * k; z = pier[2] - 16 * k; a = Math.min(2.4, k * 9);
-    if (k > 1) { b.t = -2 - rand() * 5; b.loaded = 0; }
+    if (k > 1) { for (const g of b.crew) if (g.sour) g.gone = true; b.t = -2 - rand() * 5; b.loaded = 0; }
   }
   y += 0.09 * Math.sin(time * 1.3 + b.t * 0.1);
   m.position.set(x, y, z);
@@ -575,7 +672,12 @@ function sail(b, dt) {
     const off = 0.95 - i * 0.9, c = Math.cos(a), s = Math.sin(a);
     g.x = x + off * c; g.z = z - off * s; g.y = y - 0.06; g.face = a + 0.5; g.ry = g.face;
     g.want = { sit: cast[g.kind].big ? 0 : 0.6 };
-    if (t > 8.4 + i * 0.8) {
+    if (t > 8.4 + i * 0.8 && g.sour) {
+      // The line is full, so they stay in the boat and go home.
+      huff(g);
+      g.want.bow = t < 11 ? 0.3 : 0;
+      if (t < 11) g.face = g.ry = a + 0.5 + 0.45 * Math.sin(t * 14) * (data.still ? 0 : 1);
+    } else if (t > 8.4 + i * 0.8) {
       g.boating = 0;
       g.floor = 1;
       g.want = {};
@@ -610,6 +712,11 @@ function crowdIn(dt) {
     due = 80 + rand() * 25;
   }
 }
+// Leaks, tips, lanterns and tea are done up close. From further away they are small
+// and faded, and a tap only leads to them. Those `indoors` also need the open front.
+const upclose = (indoors) => look.zoom >= 0.65 && (!indoors || (!shut && facing() > 0.35));
+const lead_to = (task, room) => send({ type: "goto", task, room });
+const fade = (indoors) => (p) => p.el.classList.toggle("far", !upclose(indoors));
 // The whale's guests carry a coin until you greet them. A button in the app
 // greets them too, so as many are thanked here as tips have been taken.
 let party = [], tag = 0;
@@ -617,7 +724,11 @@ function tips() {
   if (visit) party = visit.crew;
   const left = data.tips || 0, list = party.filter((a) => !a.gone && !a.greeted), taken = party.filter((a) => a.greeted).length;
   if (left) for (const a of list.slice(0, Math.max(0, PARTY - left - taken))) thank(a);
-  if (left && !data.photo) for (const a of list) if (!a.greeted) pin("t" + (a.tag ||= ++tag), "tip", "<i></i>", a.x, a.y + 1.75, a.z, () => { thank(a); send({ type: "greet" }); }).follow = a;
+  if (left && !data.photo) for (const a of list) if (!a.greeted) Object.assign(pin("t" + (a.tag ||= ++tag), "tip", "<i></i>", a.x, a.y + 1.75, a.z, () => {
+    if (!upclose()) return lead_to("whale", 1);
+    thank(a);
+    send({ type: "greet" });
+  }), { follow: a, move: fade() });
   for (const [id, p] of pins) if (p.follow && (p.follow.greeted || p.follow.gone || !left)) {
     p.el.remove();
     pins.delete(id);
@@ -639,6 +750,7 @@ function drift(a, dt) {
   if (f.t < 1) return;
   a.fall = null;
   a.boating = 0;
+  a.sour = rand() < (data.leaving || 0); // no room for them, once they have looked around
   // Everyone waits for the last one down, then the front of the crowd goes in first.
   a.hold = true;
   a.steps = [{ rest: Math.max(0.3, f.last - time) + f.nth * 0.35, pose: { cheer: 0.5 } }];
@@ -705,6 +817,7 @@ function pins_draw() {
       continue;
     }
     if (p.move) p.move(p);
+    if (p.at) [p.x, p.y, p.z] = [p.at.x, p.at.y + 1.5, p.at.z];
     if (p.follow) [p.x, p.y, p.z] = [p.follow.x, p.follow.y + 1.75, p.follow.z];
     vec.set(p.x, p.y, p.z).project(cam);
     const x = ((vec.x + 1) / 2) * innerWidth, y = ((1 - vec.y) / 2) * innerHeight;
@@ -717,7 +830,7 @@ function pins_draw() {
       p.el.style.opacity = behind ? 0 : "";
       p.el.style.pointerEvents = behind ? "none" : "";
     }
-    p.el.style.visibility = y < -60 || y > innerHeight + 80 || (!p.around && facing() < 0.35) ? "hidden" : "";
+    p.el.style.visibility = p.hide || y < -60 || y > innerHeight + 80 || (!p.around && facing() < 0.35) ? "hidden" : "";
   }
 }
 let coins = 0;
@@ -779,28 +892,125 @@ function under(px, py, far) {
   return vec.multiplyScalar(far / vec.dot(ahead)).add(cam.position);
 }
 const ahead = new T.Vector3();
+// --- Leaks ---------------------------------------------------------------------
+// Boards sagging from the ceiling around a ragged hole, water falling through it,
+// and a pail that catches most of it.
+const wet = 0x7fc4dc;
+const part = (draw) => {
+  const k = new Kit(true);
+  draw(k);
+  const m = new T.Mesh(k.geometry(), toon(false, true));
+  for (let i = 0; i < 2; i++) m.material.uniforms.uLamps.value[i].set(0, 0, 0, 0);
+  m.material.uniforms.uFade.value = 1.08;
+  return m;
+};
+const rag = Array.from({ length: 13 }, (_, i) => { const a = (i / 13) * 6.283, d = i % 2 ? 0.6 : 0.95 + 0.18 * Math.sin(i * 5); return [Math.cos(a) * d * 0.62, Math.sin(a) * d * 0.36]; });
+const leaks = Array.from({ length: 4 }, (_, n) => {
+  const group = new T.Group(), splash = [], drops = [];
+  const roof = part((k) => {
+    // The boards tip toward you, so the hole can be seen from the front.
+    for (let i = -2; i <= 2; i++) k.box(i * 0.37, -0.1 - 0.05 * (i % 2), 0, 0.35, 0.95 + 0.16 * ((i + n) % 2 ? 1 : -1), 0.07, i % 2 ? 0x8a6544 : 0xa27a50, { t: "pale", rz: 0.03 * i });
+    k.cut(0, 0.36, 0.075, rag.map(([a, b]) => [a * 1.22, b * 1.25]), 0.02, 0xd8b98c, { smooth: false });
+    k.cut(0, 0.36, 0.1, rag, 0.02, 0x141826, { smooth: false });
+    for (const [x, y, t] of [[-0.62, 0.2, 0.5], [0.6, 0.55, -0.6], [0.35, 0.02, 0.25]]) k.box(x, y, 0.12, 0.07, 0.34, 0.03, 0x6b4a34, { rz: t });
+    // Damp running down from the hole.
+    for (const [x, l] of [[-0.24, 0.42], [0.02, 0.6], [0.26, 0.34]]) k.box(x, 0.2 - l, 0.1, 0.055, l, 0.02, wet, { g: 0.35 });
+  });
+  roof.rotation.x = 0.42;
+  const fixed = part((k) => {
+    for (const [y, t] of [[0.5, 0.18], [0.3, -0.16], [0.12, 0.08]]) {
+      k.box(0, y - 0.09, 0.16, 1.7, 0.19, 0.06, 0xd9a566, { t: "pale", rz: t });
+      for (const a of [-0.7, 0.7]) k.ball(a, y + a * t, 0.23, 0.04, 0.04, 0.02, 0x4b2a26, { seg: 6 });
+    }
+  });
+  fixed.rotation.x = 0.42;
+  const pail = part((k) => {
+    k.lathe(0, 0, 0, [[0.3, 0], [0.36, 0.28], [0.41, 0.56], [0.42, 0.6]], 0xb98552, { t: "pale", two: 1, seg: 18 });
+    for (const [y, r] of [[0.12, 0.335], [0.46, 0.4]]) k.ring(0, y, 0, r, 0.028, 0xe3b04e);
+    k.tube([[-0.42, 0.56, 0], [-0.3, 0.78, 0.2], [0, 0.86, 0.28], [0.3, 0.78, 0.2], [0.42, 0.56, 0]], 0.022, 0x4b2a26);
+    k.disc(0, 0.51, 0, 0.38, wet, { liquid: 1, uv: [0.5, 0.5], g: 0.25 });
+    // Drips that missed.
+    k.disc(0.36, 0.014, 0.16, 0.52, wet, { rz2: 0.2, g: 0.3 });
+    k.disc(-0.52, 0.012, 0.1, 0.24, wet, { rz2: 0.11, g: 0.3 });
+  });
+  const drop = part((k) => k.lathe(0, 0, 0, [[0.001, -0.1], [0.075, -0.04], [0.07, 0.04], [0.02, 0.16], [0.001, 0.24]], 0xb9e6f2, { g: 0.55, seg: 10 }));
+  const bead = part((k) => k.ball(0, 0, 0, 0.045, 0.045, 0.045, 0xc6ecf6, { g: 0.55, seg: 7 }));
+  for (let i = 0; i < 5; i++) drops.push(i ? drop.clone() : drop);
+  for (let i = 0; i < 5; i++) splash.push(i ? bead.clone() : bead);
+  const light = halo(0x7fd0f0, 2.6);
+  light.position.set(0, 0.55, 0);
+  group.add(roof, fixed, pail, light, ...drops, ...splash);
+  group.visible = false;
+  scene.add(group);
+  return { group, roof, fixed, pail, light, drops, splash, id: 0, mended: 0 };
+});
+const mine = (s) => leaks.find((l) => l.id === s.id);
+function drip() {
+  const spots = data?.event?.kind === "storm" ? data.event.spots : [];
+  for (const l of leaks) if (l.id && !spots.some((s) => s.id === l.id)) {
+    // A leak you patched keeps its new boards on show for a moment.
+    if (l.tapped && !l.mended) l.mended = time;
+    if (!l.mended || time - l.mended > 1.8) Object.assign(l, { id: 0, low: 0, mended: 0, tapped: 0 });
+  }
+  for (const s of spots) if (!mine(s) && built[s.room]) {
+    const l = leaks.find((o) => !o.id);
+    if (!l) continue;
+    // The pail stands at the front, clear of the furniture. The hall's ceiling is
+    // too high to see, so its first leak is under the lowest balcony on the left.
+    const low = s.room === 3 && !leaks.some((o) => o.id && o.low) && space_at(maps[3], -3.95, -0.5) > 0.2;
+    const x = low ? -3.95 : nearby(maps[s.room], s.x, -0.62, 0.3)[0];
+    Object.assign(l, { id: s.id, room: s.room, x, z: -0.5, high: low ? 2.55 : HEIGHTS[s.room] - 1.35, low, tapped: 0, mended: 0 });
+    l.roof.scale.setScalar(low ? 0.7 : 1);
+    l.group.position.set(x, base[s.room], l.z);
+    l.roof.position.y = l.fixed.position.y = l.high;
+  }
+  for (const l of leaks) {
+    l.group.visible = !!l.id && !data?.photo && !closed(l.room) && facing() > 0.1;
+    if (!l.group.visible) continue;
+    const s = l.mended ? Math.min(1, (time - l.mended) * 5) : 0, p = data.still ? 0.5 : (0.5 + 0.5 * Math.sin(time * 2.6 + l.id)) ** 1.6, fall = l.high + (l.low ? 0.1 : 0.15);
+    l.fixed.visible = !!l.mended;
+    l.fixed.scale.setScalar((l.low ? 0.7 : 1) * (data.still ? 1 : s + 0.35 * Math.sin(s * Math.PI)));
+    l.light.material.uniforms.uPulse.value = l.mended ? 0 : (0.1 + 0.8 * p) * (upclose(true) ? 1 : 0);
+    l.drops.forEach((d, i) => {
+      // Each one hangs, lets go and falls faster and faster.
+      const k = data.still ? 0.3 + 0.17 * i : (time * 0.85 + i / 5 + l.id * 0.13) % 1, u = Math.max(0, (k - 0.22) / 0.78);
+      d.visible = !l.mended;
+      d.position.set(0.02 * Math.sin(i * 9), fall - (fall - 0.55) * u * u, 0.12);
+      d.scale.set(1, 1 + u * 0.9, 1).multiplyScalar(Math.min(1, k * 5));
+    });
+    const hit = (time * 4.25 + l.id * 0.65) % 1;
+    l.splash.forEach((b, i) => {
+      const a = i * 1.257 + Math.floor(time * 4.25) * 0.7;
+      b.visible = !l.mended && !data.still;
+      b.position.set(Math.cos(a) * hit * 0.42, 0.56 + 1.5 * hit * (1 - hit), 0.1 + Math.sin(a) * hit * 0.3);
+      b.scale.setScalar(1 - hit * 0.7);
+    });
+  }
+}
 // Where each one is, how it glows, and what a tap on it does.
 function glow() {
   treats.length = 0;
   for (const f of floats) f.group.visible = false;
   wish.group.visible = false;
   if (!data || data.photo) return;
-  const shine = (t, x, y, z, n, size, press, unit = 1) => {
+  // How near you are, from 0 (too far to do anything) to 1.
+  const near = Math.min(1, Math.max(0, (look.zoom - 0.5) / 0.15)), indoors = upclose(true) ? near : 0;
+  const shine = (t, x, y, z, n, size, press, unit = 1, lit = 1) => {
     // A slow breath with a quick swell on top, like a flame catching.
     const p = data.still ? 0.6 : (0.5 + 0.5 * Math.sin(time * 3 + n * 1.7)) ** 1.6, lift = data.still ? 0 : 0.1 * unit * Math.sin(time * 1.4 + n);
     t.group.visible = true;
     t.group.position.set(x, y + lift, z);
     t.group.scale.setScalar(size * (1 + 0.13 * p));
     t.body.rotation.set(0.05 * Math.sin(time * 1.1 + n), look.yaw + (data.still ? 0 : 0.35 * Math.sin(time * 0.7 + n)), 0.09 * Math.sin(time * 1.3 + n));
-    t.body.material.uniforms.uFade.value = 0.82 + 0.8 * p;
-    t.light.material.uniforms.uPulse.value = 0.15 + 1.35 * p;
+    t.body.material.uniforms.uFade.value = (0.82 + 0.8 * p) * lit + 0.55 * (1 - lit);
+    t.light.material.uniforms.uPulse.value = (0.15 + 1.35 * p) * lit;
     treats.push({ x, y: y + lift, z, size, press });
   };
   // Far away it grows a little, so it stays easy to tap.
   const grow = Math.min(2.6, Math.max(0.75, 0.85 / look.zoom));
   if (data.event?.kind === "festival") {
-    // Lanterns rise through whatever part of the screen is open, always the same
-    // size, so none can drift behind a menu or shrink out of reach.
+    // Lanterns rise through whatever part of the screen is open, so none can
+    // drift behind a menu.
     cam.updateMatrixWorld();
     cam.getWorldDirection(ahead);
     const far = 20, wide = 36 + 0.03 * Math.min(innerWidth, innerHeight), size = ((wide / 1.16) * far * 2 * Math.tan((cam.fov * Math.PI) / 360)) / innerHeight, [l, r, t, b] = clearing(wide * 0.75);
@@ -808,11 +1018,16 @@ function glow() {
       const start = (s.x * 0.31 + 9) % 1, k = data.still ? 0.05 + 0.9 * start : (time * 0.045 + start) % 1, sway = data.still ? 0 : Math.sin(time * 0.7 + s.id) * 0.06;
       const across = Math.min(1, Math.max(0, (s.x + 4.2) / 8.4 + sway)), p = under(l + (r - l) * across, b + (t - b) * k, far);
       // They grow in at the bottom and shrink away at the top.
-      const swell = data.still ? 1 : Math.min(1, k * 14 + 0.05, (1 - k) * 14 + 0.05);
-      shine(floats[s.id % floats.length].group.visible ? floats[i] : floats[s.id % floats.length], p.x, p.y, p.z, s.id, size * swell, () => send({ type: "event", id: s.id }), size);
+      const swell = (data.still ? 1 : Math.min(1, k * 14 + 0.05, (1 - k) * 14 + 0.05)) * (0.55 + 0.45 * near);
+      shine(floats[s.id % floats.length].group.visible ? floats[i] : floats[s.id % floats.length], p.x, p.y, p.z, s.id, size * swell, () => (upclose() ? send({ type: "event", id: s.id }) : lead_to("festival")), size, near);
     });
   }
-  if (data.vip && star && !star.gone) shine(wish, star.x, star.y + 2.55 * star.size, star.z + 0.3, 0.4, 0.85 * Math.max(1, grow * 0.7), () => send({ type: "vip" }));
+  if (data.vip && star && !star.gone) shine(wish, star.x, star.y + 2.55 * star.size, star.z + 0.3, 0.4, 0.85 * Math.max(1, grow * 0.7), () => (upclose(true) ? send({ type: "vip" }) : lead_to("vip", data.vip.room)), 1, indoors);
+  // A tap anywhere from the hole down to the pail patches a leak.
+  if (upclose(true)) for (const l of leaks) if (l.group.visible && !l.mended) {
+    const press = () => { l.tapped = 1; send({ type: "event", id: l.id }); };
+    for (const y of [0.4, 1.5, l.high * 0.5 + 0.3, l.high - 1, l.high + 0.3]) treats.push({ x: l.x, y: base[l.room] + y, z: l.z, size: 0.95, press });
+  }
 }
 // The glowing thing under a finger, if there is one.
 function treatAt(x, y) {
@@ -841,7 +1056,8 @@ function overlay() {
   }
   const e = data.event;
   if (e?.kind === "storm") for (const s of e.spots) {
-    pin("e" + s.id, "bub", `<i>${drop}</i>`, s.x, base[s.room] + 2.6, -0.4, () => send({ type: "event", id: s.id }));
+    // A small sign stands in for a leak that is too far off to make out.
+    pin("e" + s.id, "bub far", `<i>${drop}</i>`, s.x, base[s.room] + 2.6, -0.4, () => lead_to("storm", s.room)).move = (p) => (p.hide = upclose(true) && !closed(s.room));
   }
   for (const [id, p] of pins) if (!p.live && !p.until && !p.follow) {
     p.el.remove();
@@ -1030,6 +1246,7 @@ function tap(x, y) {
     if (front && d < best && !a.gone && (a.outside || !closed(a.y < base[1] - 0.3 ? 0 : 1))) [best, near] = [d, a];
   }
   if (near) near.joy = time + 1.1;
+  if (near && near === star && upclose(true)) return send({ type: "vip" });
   const i = base.findIndex((b, j) => j < open && hit.y >= b - 0.3 && hit.y < base[j + 1] - 0.3);
   // Front rooms and side rooms sit next to each other, with the lift between.
   const hand = !front || shut || i < 0 ? 0 : hit.x > X + 1.5 ? 1 : hit.x < -X - 0.1 ? -1 : 0, row = hand ? spans(i, hand) : [];
@@ -1136,7 +1353,7 @@ window.pulse = (d) => {
       goal.zoom = d.view.zoom || 1;
       // A side room slides into the middle of the view.
       const s = d.view.side && spans(i, Math.sign(d.view.side)).find((a) => a.place === d.view.side);
-      goal.x = s ? (s.near + s.far) / 2 : 0;
+      goal.x = s ? (s.near + s.far) / 2 : d.view.x || 0;
       if (d.view.fit && i < open) {
         fitted = { room: i, side: d.view.side };
         fit();
@@ -1216,6 +1433,7 @@ function loop(now) {
   if (!data.still || !actors.some((a) => a.guest)) for (const b of boats) if (built[1]) sail(b, dt);
   if (built[1]) crowdIn(dt);
   if (visit || pins.size) tips();
+  lineUp();
   for (let i = actors.length - 1; i >= 0; i--) {
     const a = actors[i];
     if (a.gone) {
@@ -1226,10 +1444,11 @@ function loop(now) {
     }
     a.was = [a.x, a.z];
     a.tight = Math.min(1, (a.tight || 1) + dt * 0.3);
-    if (a.fall) drift(a, dt);
-    else if (!a.boating) act(a, data.still ? dt * 0.6 : dt);
+    if (a.off) vanish(a, dt);
+    else if (a.fall) drift(a, dt);
+    else if (!a.boating || a.steps[0]?.hop) act(a, data.still ? dt * 0.6 : dt);
     if (a.guest && !a.boating && !(a.steps[0]?.ride != null)) a.y = ease(a.y, base[a.floor] + (a.lift || 0), dt, 9);
-    a.outside = a.boating || (a.floor === 1 && a.x < -4.7) ? 1 : 0;
+    a.outside = (a.boating && !a.steps[0]?.hop) || (a.floor === 1 && a.x < -4.7) ? 1 : 0;
     a.light = a.act === "watch" ? 0.86 : 1;
     const joy = a.joy > time;
     for (const p of POSES) a.now[p] = ease(a.now[p] || 0, joy ? +(p === "cheer") : (a.want[p] || 0) * (p === "walk" && !a.riding ? Math.min(1, Math.max(0, (a.pace ?? 0) - 0.15) * 3) : 1), dt, p === "sip" ? 4 : 8);
@@ -1291,6 +1510,7 @@ function loop(now) {
   if (Math.abs(look.y - steamAt) > 6) vapour();
   peek(dt);
   here();
+  drip();
   glow();
   let inside = true;
   for (let i = 0; i < open; i++) {
@@ -1325,6 +1545,6 @@ function loop(now) {
     }
   }
 }
-window.tower = { lights: () => treats.map((t) => [t.sx, t.sy]), inside() { return actors.filter((a) => !a.gone && !a.boating && !a.riding && !a.fall && !a.seat && a.want.walk && maps[a.floor ?? a.crew] && space_at(maps[a.floor ?? a.crew], a.x, a.z) < 0.05).map((a) => [a.kind, a.floor ?? a.crew, +a.x.toFixed(2), +a.z.toFixed(2)]); }, map: (i) => picture(maps[i], actors.filter((a) => (a.floor ?? a.crew) === i && Math.abs(a.y - base[i]) < 1)), crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
+window.tower = { leaks: () => leaks.filter((l) => l.group.visible && !l.mended).map((l) => { vec.set(l.x, base[l.room] + 0.4, l.z).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }), star: () => star && [star.x, star.y + 1, star.z], pins: (cls) => [...pins.values()].filter((p) => p.cls === cls && p.el.style.visibility !== "hidden").map((p) => [p.sx, p.sy - 22]), get zoom() { return look.zoom; }, lights: () => treats.map((t) => [t.sx, t.sy]), inside() { return actors.filter((a) => !a.gone && !a.boating && !a.riding && !a.fall && !a.seat && a.want.walk && maps[a.floor ?? a.crew] && space_at(maps[a.floor ?? a.crew], a.x, a.z) < 0.05).map((a) => [a.kind, a.floor ?? a.crew, +a.x.toFixed(2), +a.z.toFixed(2)]); }, map: (i) => picture(maps[i], actors.filter((a) => (a.floor ?? a.crew) === i && Math.abs(a.y - base[i]) < 1)), crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
 requestAnimationFrame(loop);
 send({ type: "ready" });

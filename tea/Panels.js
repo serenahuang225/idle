@@ -1,10 +1,11 @@
 // The sheets that open above the dock.
 import React, { useState } from "react";
 import { View as V } from "react-native";
-import { B, Bar, Button, Face, Icon, T, fmt, gold, ink, mid, red, row, shade, soft, teal } from "./ui";
-import { Cup, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
+import { B, Bar, Button, Face, Icon, T, fmt, gold, ink, mid, red, row, shade, soft, teal, timeAway } from "./ui";
+import { Cup, Custom, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
 import { Hearts, Shelf } from "./Journal";
 const game = require("./game");
+const { cards } = require("./culture");
 const { places, TIERS, MAX, helpers, guests, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, talents, lessons } = require("./content");
 const line = { borderTopWidth: 1.5, borderColor: "#4a242033", paddingVertical: 10 };
 const card = { borderWidth: 2, borderColor: ink, borderRadius: 8, padding: 10, backgroundColor: "#ffe9bf", boxShadow: "inset 0 0 0 2px #e3b04e66" };
@@ -31,6 +32,41 @@ const Stat = ({ sign, label, value, warn }) => (
   </V>
 );
 const percent = (n) => Math.round(n * 100);
+const Go = ({ g, to, visit, ...rest }) => { const name = game.place(g).rooms[to][0]; return <Button quiet title="Go there" press={() => visit(to)} label={"Go to " + name} {...rest} />; };
+// How full the waiting line is, and what the rating does to prices.
+export function Rating({ g, act, visit }) {
+  const { rooms } = game.place(g), late = game.behind(g), busy = game.crowded(g), gone = game.leaving(g), wait = game.bellWait(g), rung = game.ringing(g), extra = Math.round((g.stars - 3) * 10), name = rooms[late][0];
+  const news = gone ? "The line is full. About " + Math.max(1, Math.round(gone * 10)) + " in 10 new guests are going home, " + (game.falling(g) ? "and your rating is falling." : "so your rating can't climb.")
+    : busy ? "More guests are arriving than the " + name + " can serve, so the line is growing. Your rating is fine until it is full. Then guests go home and it falls."
+    : g.line > 0.02 ? "The line is getting shorter. Your rating climbs while there is room in it."
+    : g.stars < 5 ? "Everyone gets a cup, so your rating is climbing." : "Everyone gets a cup. This is the best rating there is.";
+  return (
+    <V style={{ gap: 12 }}>
+      <V style={{ ...card, ...mid, gap: 4 }}>
+        <V style={{ ...row, gap: 4 }} accessible accessibilityLabel={g.stars.toFixed(1) + " stars out of 5"}>
+          {[0, 1, 2, 3, 4].map((n) => {
+            const part = Math.max(0, Math.min(1, g.stars - n));
+            return <V key={n} style={{ width: 36, height: 36 }}><Sign name="star" size={36} fade />{part > 0 && <V style={{ position: "absolute", left: 0, top: 0, width: 36 * part, height: 36, overflow: "hidden" }}><Sign name="star" size={36} /></V>}</V>;
+          })}
+        </V>
+        <T n={20} bold>{g.stars.toFixed(1)} stars</T>
+        <T n={14} c={extra < 0 ? red : teal}>{extra ? (extra > 0 ? "+" : "−") + Math.abs(extra) + "% on all your prices" : "Your prices are normal"}</T>
+      </V>
+      <V style={{ gap: 5 }}>
+        <V style={{ ...row, justifyContent: "space-between" }}><T bold>Guests waiting in line</T><T n={14} bold={!!gone} c={gone ? red : soft}>{gone ? "Full" : percent(g.line) + "% full"}</T></V>
+        <Bar label="How full the waiting line is" style={{ height: 14 }} value={g.line} color={gone ? red : busy ? gold : teal} />
+        <T n={14} c={gone ? red : ink}>{news}</T>
+      </V>
+      {busy && (
+        <V style={row}>
+          <Button style={{ flex: 1 }} title="Upgrade room" sub={name} press={() => visit(late)} label={"Go to " + name} />
+          <Button style={{ flex: 1 }} quiet on={!wait && !rung} title="Ring the bell" sub={rung ? "Ringing now" : wait ? "Ready in " + timeAway(wait) : "Clears the line fast"} press={act.ring} />
+        </V>
+      )}
+      <T n={13} c={soft}>Three stars means normal prices. Each star above that adds 10%, and each star below takes 10% away. Your rating never falls while you are gone.</T>
+    </V>
+  );
+}
 // What a side room gives at a level, in words.
 export function sideEffect(g, k, level) {
   const { rooms, sides } = game.place(g), [, floor, , kind] = sides[k], bonus = percent(sideKinds[kind][0] * level);
@@ -65,10 +101,13 @@ export function SideRoom({ g, k, act, back }) {
     </V>
   );
 }
-export function Room({ g, i, act, show, visit, enter, inside }) {
+export function Room({ g, i, act, show, visit, enter, inside, learn }) {
+  const page = cards.findIndex((c) => c.house === g.house && c.floor === i), has = game.found(g).includes(page);
   const { rooms, sides, purpose, upgrades } = game.place(g), l = g.levels[i], tier = TIERS.findIndex((n) => l < n), at = TIERS[tier], from = tier > 0 ? TIERS[tier - 1] : 0;
   const late = game.slowest(g), slow = late === i, tea = i < 4, best = game.affordable(g, i), gap = at ? at - l : 0, step = game.bulk(g, i, gap), one = game.cost(g, i), j = game.helperIn(g, i);
   const full = !tea && game.rate(g, i) < game.flow(g);
+  // The dock can bring in more guests than the other rooms can serve.
+  const busy = i === 1 && game.crowded(g), over = i === 1 && !busy && l < MAX ? [1, gap, best.count].find((n) => n > 0 && game.overrun(g, n)) : 0, next = busy || over ? game.behind(g) : 0;
   return (
     <V style={{ gap: 10 }}>
       <V style={row}>
@@ -82,6 +121,12 @@ export function Room({ g, i, act, show, visit, enter, inside }) {
           <T n={13} c={soft}>{at ? "Level " + at + " adds: " + upgrades[i][tier].toLowerCase() + ", and a big boost" : "Fully upgraded"}</T>
         </V>
       </V>
+      {(busy || over > 0) && (
+        <V role="note" style={{ ...card, ...row, borderColor: red, backgroundColor: "#ffd9c4", boxShadow: undefined }}>
+          <T n={14} style={{ flex: 1 }}>{busy ? "More guests land here than the " + rooms[next][0] + " can serve. Upgrade that room first, or they will leave." : (over === 1 ? "One more upgrade" : "Upgrading to level " + Math.min(MAX, l + over)) + " would bring more guests than the " + rooms[next][0] + " can serve. Upgrade that room first."}</T>
+          <Go g={g} to={next} visit={visit} />
+        </V>
+      )}
       {l < MAX && (
         <V style={row}>
           <Button style={{ flex: 1, paddingHorizontal: 5 }} title="Upgrade" price={one} cash={g.cash} press={() => act.upgrade(i, 1)} label={"Upgrade " + rooms[i][0] + " for " + fmt(one)} />
@@ -94,11 +139,11 @@ export function Room({ g, i, act, show, visit, enter, inside }) {
         {rooms[i][3] ? <Stat sign="coin" label="paid by each guest" value={fmt(game.fee(g, i))} /> : <Stat sign="coin" label="added to all prices" value={"+" + (l - (i < 2 ? 1 : 0)) + "%"} />}
         {rooms[i][3] ? <Stat sign="earn" label="earned a second" value={fmt(game.incomeOf(g, i))} /> : null}
       </V>
-      {tea && slow && <T n={14} c={red}>Guests are waiting on this room. Upgrade it first to serve more everywhere.</T>}
-      {tea && !slow && (
+      {tea && slow && !over && <T n={14} c={red}>{i === 1 ? "The other rooms could serve more. Upgrade the dock to bring in more guests." : "Guests are waiting on this room. Upgrade it first to serve more everywhere."}</T>}
+      {tea && !slow && !busy && !over && (
         <V style={row}>
           <T n={14} c={soft} style={{ flex: 1 }}>The {rooms[late][0]} is holding everyone up. Upgrade that one next.</T>
-          <Button quiet title="Go there" press={() => visit(late)} label={"Go to " + rooms[late][0]} />
+          <Go g={g} to={late} visit={visit} />
         </V>
       )}
       {full && <T n={14} c={red}>More guests want in than fit. Upgrade to seat them all.</T>}
@@ -117,6 +162,16 @@ export function Room({ g, i, act, show, visit, enter, inside }) {
             </B>
           ))}
         </V>
+      )}
+      {page >= 0 && (
+        <B disabled={!has} press={() => learn(page)} label={has ? "Culture card: " + cards[page].title : "A culture card waits at level " + game.MENDED} style={{ ...row, ...line, justifyContent: "flex-start", paddingBottom: 0 }}>
+          <Tile size={46} dim={!has}><Custom kind={page} size={36} fade={!has} /></Tile>
+          <V style={{ flex: 1 }}>
+            <T n={14} bold={has} c={has ? ink : soft}>{has ? cards[page].title : "Fully repair this floor, at level " + game.MENDED + ", to find its culture card"}</T>
+            {has && <T n={13} c={soft}>Culture card: {cards[page].word}</T>}
+          </V>
+          {has && (game.unread(g).includes(page) ? <T n={13} bold c={red}>New</T> : <Icon name="next" size={20} c={soft} />)}
+        </B>
       )}
       <V style={{ ...row, ...line, paddingBottom: 0 }}>
         {j >= 0 ? <Face of="helpers" kind={j} size={46} /> : <Tile size={46} dim><Sign name="helpers" size={30} fade /></Tile>}
@@ -379,12 +434,16 @@ export function Helpers({ g, act }) {
     </V>
   );
 }
-export function Guests({ g, book, meet }) {
+export function Guests({ g, book, meet, culture }) {
+  const fresh = game.unread(g).length;
   const here = game.visitors(g), list = guests.map((_, k) => k).sort((a, b) => game.asks(g, b) - game.asks(g, a));
   return (
     <V>
       <Shelf g={g} pick={meet} />
-      <Button quiet title="Open the memory book" press={book} style={{ marginBottom: 12 }} />
+      <V style={{ ...row, alignItems: "stretch", marginBottom: 12 }}>
+        <Button quiet title="Memory book" label="Open the memory book" press={book} style={{ flex: 1 }} />
+        <Button quiet title="Culture cards" sub={fresh ? fresh + " new" : game.found(g).length + " of " + cards.length} label={"Culture cards, " + game.found(g).length + " of " + cards.length + " found" + (fresh ? ", " + fresh + " new" : "")} press={culture} style={{ flex: 1 }} />
+      </V>
       <T n={14} style={{ paddingBottom: 8 }}>Guests fill their hearts as they keep visiting. <T n={14} bold>Every heart raises all your prices by 2%.</T> Tap a guest to hear their story.</T>
       {list.map((k) => {
         const [name, what, at, fave, , home] = guests[k], honored = game.HONORED.includes(k), met = honored ? g.hearts[k] > 0 : here.includes(k), n = game.friend(g, k), found = g.known.includes(fave), asks = game.asks(g, k);

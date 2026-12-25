@@ -56,16 +56,32 @@ export function nearby(map, x, z, need = ROOM) {
   }
   return [x, z];
 }
-// True when a straight walk stays clear.
-function open(map, x0, z0, x1, z1, need) {
+// True when a straight walk stays clear of furniture and of people standing.
+function open(map, x0, z0, x1, z1, need, people, front) {
+  const dx = x1 - x0, dz = z1 - z0, size = dx * dx + dz * dz || 1;
+  for (const p of people) {
+    const k = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / size));
+    if (Math.hypot(x0 + dx * k - p.x, z0 + dz * k - p.z) < p.r) return false;
+  }
   const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.08);
+  if (Math.max(z0, z1) > front && Math.abs(x1 - x0) > 0.5) return false;
   for (let i = 0; i <= n; i++) if (room(map, x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n) < need) return false;
   return true;
 }
 const cost = new Float32Array(W * D), from = new Int32Array(W * D), STEP = 2, sides = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-// The corners to walk through to get there. Tight gaps are a last resort.
-export function route(map, x0, z0, x1, z1) {
-  if (open(map, x0, z0, x1, z1, ROOM * 0.85)) return [[x1, z1]];
+const crush = new Uint8Array(W * D);
+// The corners to walk through to get there. Tight gaps are a last resort, and
+// so is pushing past `people`, who are standing at x and z and fill a circle of r.
+// Nobody walks closer to the open side of the floor than `front`.
+export function route(map, x0, z0, x1, z1, people = [], front = 0) {
+  front = Math.max(front, z0, z1);
+  people = people.filter((p) => Math.hypot(p.x - x0, p.z - z0) > p.r && Math.hypot(p.x - x1, p.z - z1) > p.r);
+  if (open(map, x0, z0, x1, z1, ROOM * 0.85, people, front)) return [[x1, z1]];
+  crush.fill(0);
+  for (const p of people) {
+    const [c0, r0] = at(p.x - p.r, p.z - p.r), [c1, r1] = at(p.x + p.r, p.z + p.r);
+    for (let r = Math.max(0, r0); r <= Math.min(D - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(W - 1, c1); c++) { const [x, z] = spot(c, r); if (Math.hypot(x - p.x, z - p.z) < p.r) crush[r * W + c] = 1; }
+  }
   const snap = (v, max) => Math.max(0, Math.min(max - 1, v - (v % STEP))), [a, b] = at(x0, z0), [c, d] = at(x1, z1);
   const start = snap(b, D) * W + snap(a, W), end = snap(d, D) * W + snap(c, W), ex = end % W, ez = (end - ex) / W;
   cost.fill(Infinity);
@@ -81,9 +97,10 @@ export function route(map, x0, z0, x1, z1) {
     for (const [x, z] of sides) {
       const q = cx + x * STEP, r = cz + z * STEP, j = r * W + q;
       if (q < 0 || q >= W || r < 0 || r >= D) continue;
+      if (Z0 + (r + 0.5) * CELL > front) continue;
       const clearance = map.far[j];
       if (!clearance && j !== end && cost[i] > 6) continue;
-      const next = cost[i] + STEP * (x && z ? 1.414 : 1) * (clearance >= ROOM ? 1 : 1 + 14 * (1 - clearance / ROOM));
+      const next = cost[i] + STEP * (x && z ? 1.414 : 1) * ((clearance >= ROOM ? 1 : 1 + 14 * (1 - clearance / ROOM)) + crush[j] * 9);
       if (next >= cost[j] - 1e-3) continue;
       cost[j] = next;
       from[j] = i;
@@ -100,7 +117,7 @@ export function route(map, x0, z0, x1, z1) {
   let [px, pz] = [x0, z0];
   for (let i = 0; i < list.length; ) {
     let j = i;
-    for (let q = Math.min(list.length - 1, i + 40); q > i; q--) if (open(map, px, pz, ...list[q], ROOM * 0.85)) { j = q; break; }
+    for (let q = Math.min(list.length - 1, i + 40); q > i; q--) if (open(map, px, pz, ...list[q], ROOM * 0.85, people, front)) { j = q; break; }
     out.push(list[j]);
     [px, pz] = list[j];
     i = j + 1;

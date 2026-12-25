@@ -1,6 +1,6 @@
 # The Second Cup
 
-A story outline for Teahouse Tower. Nothing here is in the game yet.
+A story outline for Teahouse Tower. The story is on hold and none of it is in the game. Only the culture notes are, as cards in `culture.js`, where the wording has since been checked and changed.
 
 ## In short
 

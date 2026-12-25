@@ -4,6 +4,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import game from "../../tea/game.js";
 import content from "../../tea/content.js";
+import help from "../../tea/tips.js";
 const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 const mid = { ...game.initial, cash: 5e7, levels: [40, 42, 33, 30, 16, 5, 0, 0, 0, 0], helpers: [0, 3, -1, 2, null, null, null, null, null, null], known: [0, 1, 4, 7], tea: 4, done: [0, 1, 2, 3, 4, 5, 6, 7, 8, 36, 39, 40], hearts: game.initial.hearts.map((_, k) => (k < 10 ? 60 : 0)), nextVip: 9999, nextEvent: 9999, sound: false, music: false };
 const errors = [];
@@ -24,6 +25,7 @@ async function start(save, size = { width: 390, height: 844 }) {
   return { p, c, frame, press, read: () => p.evaluate(() => JSON.parse(localStorage.steep1)) };
 }
 const { stamp, ...now } = mid;
+const { tips } = help;
 const parts = [
   async function beginning() {
     const { p, press, frame, read } = await start(null);
@@ -167,16 +169,32 @@ const parts = [
     await press("See the whole tower");
     await p.waitForTimeout(1500);
     await uncovered("The whole tower");
-    // Tapping one catches it, whatever it floats in front of.
-    const lamp = (await frame.evaluate("tower.lights()"))[1];
-    await p.mouse.click(...lamp);
-    await p.getByRole("button", { name: "Catch a lantern, 2 left" }).waitFor();
-    await press("Meet The Night Stag");
+    // From far away a tap only leads there. Up close it catches one.
+    const lamp = async () => p.mouse.click(...(await frame.evaluate("tower.lights()"))[1]);
+    await lamp();
+    await p.getByRole("button", { name: "Open the Grand Tea Hall" }).waitFor();
+    await p.waitForTimeout(1500);
+    assert.equal((await frame.evaluate("tower.lights()")).length, 4);
+    await lamp();
+    await p.getByRole("button", { name: "Go to the lanterns, 2 left" }).waitFor();
+    // The buttons lead to a task without doing it.
+    await press("Go to the lanterns, 2 left");
+    await press("Go to The Night Stag");
+    await p.waitForTimeout(1500);
+    assert.equal(await p.getByRole("dialog").count(), 0);
+    for (let n = 2; n; n--) {
+      await p.getByRole("button", { name: `Go to the lanterns, ${n} left` }).waitFor();
+      // The scene hears about a caught lantern a moment later. The tea is the extra light.
+      await frame.waitForFunction((k) => tower.lights().length === k, n + 1);
+      await p.mouse.click(...(await frame.evaluate("tower.lights()"))[0]);
+    }
+    await p.getByRole("button", { name: /^Go to the lanterns/ }).waitFor({ state: "detached" });
+    await p.waitForTimeout(1200);
+    await p.mouse.click(...(await frame.evaluate("tower.lights()"))[0]);
     await p.getByRole("dialog", { name: "The Night Stag" }).waitFor();
     await p.waitForTimeout(1200);
     await p.screenshot({ path: "screenshots/tea/honored.png" });
     await press(/^Pour it/);
-    for (let n = 0; n < 2; n++) await press(/^Catch a lantern/);
     await p.waitForTimeout(500);
     const g = await read();
     assert.deepEqual([g.honored, g.events, g.vip, g.event], [1, 1, null, null]);
@@ -410,12 +428,13 @@ const parts = [
     await press("Close Grand Tea Hall");
     // Dragging the tower moves the arrows along.
     await p.waitForTimeout(1200);
-    for (let n = 0; n < 2; n++) {
+    for (let n = 0; n < 8 && (await button("Open the Grand Tea Hall").count()); n++) {
       await p.mouse.move(150, 380);
       await p.mouse.down();
-      await p.mouse.move(150, 600, { steps: 8 });
+      await p.mouse.move(150, 460, { steps: 6 });
       await p.waitForTimeout(200);
       await p.mouse.up();
+      await p.waitForTimeout(300);
     }
     await button("Open the Paper Rooms").waitFor();
     // The top floor is the last stop, and so is the cellar.
@@ -425,6 +444,32 @@ const parts = [
     assert.ok(await button("No room below").isDisabled());
     await press("See the whole tower");
     assert.equal(await p.getByRole("group", { name: "Move between rooms" }).count(), 0);
+  },
+  // Repairing a floor finds its culture card.
+  async function learning() {
+    const { p, press, read } = await start({ ...now, levels: [29, 30, 29, 30, 16, 5, 0, 0, 0, 0] });
+    await press("Floors");
+    await press(/^Leaf Pantry, level/);
+    await p.getByRole("button", { name: "A culture card waits at level 30" }).waitFor();
+    await press(/^Upgrade Leaf Pantry/);
+    await p.getByText(/You found a culture card, too/).waitFor();
+    await press(/^Culture card: /);
+    await p.getByRole("region", { name: "Culture card" }).waitFor();
+    await p.getByRole("link", { name: /^Read more at/ }).waitFor();
+    await p.waitForTimeout(400);
+    assert.equal((await read()).read.length, 1);
+    await press("All cards");
+    await p.screenshot({ path: "screenshots/tea/culture.png" });
+    assert.equal(await p.getByRole("button", { name: /, new$/ }).count(), 2);
+    await press("Close Culture cards");
+    await press("Guests");
+    await press("Culture cards, 3 of 22 found, 2 new");
+    await p.getByRole("button", { name: /, new$/ }).first().click();
+    await press("Next card");
+    await p.waitForTimeout(400);
+    await press("Make this panel taller");
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: "screenshots/tea/card.png" });
   },
   async function befriending() {
     const day = game.dayOf(Date.now()), hearts = now.hearts.map((n, k) => (k === 2 ? content.BEFRIEND[2] : k === 1 ? 1e6 : n));
@@ -447,10 +492,56 @@ const parts = [
     // Guests floating down from the whale leave tips, by tap or by button.
     await press("Close Glim");
     await frame.evaluate("tower.whale()");
-    await press("Greet a guest from the whale, 18 left");
-    await press("Greet a guest from the whale, 17 left");
+    await press("Go to the whale's guests, 18 left");
+    await frame.waitForFunction("tower.pins('tip').filter(([x, y]) => x > 20 && x < 300 && y > 300 && y < 690).length > 1");
+    await p.waitForTimeout(1500);
+    await p.mouse.click(...(await frame.evaluate("tower.pins('tip').find(([x, y]) => x > 20 && x < 300 && y > 300 && y < 690)")));
+    await p.getByRole("button", { name: "Go to the whale's guests, 17 left" }).waitFor();
+    assert.equal((await read()).counts.tipped, 1);
+  },
+  // Every leak is found and tapped by hand.
+  async function patching() {
+    const { p, press, frame, read } = await start({ ...now, event: { kind: "storm", until: 1, spots: [1, 3, 3, 5].map((room, k) => ({ id: k + 1, room, x: [-3, 3, 0, 1][k] })) }, serial: 9 });
+    await press("See the whole tower");
+    await p.waitForTimeout(1500);
+    assert.deepEqual(await frame.evaluate("[tower.leaks().length, tower.pins('bub far').length]"), [4, 4]);
+    // A sign far away leads to its room and patches nothing.
+    await p.mouse.click(...(await frame.evaluate("tower.pins('bub far')"))[0]);
+    await p.getByRole("button", { name: "Open the Lantern Dock" }).waitFor();
+    for (const [n, room] of [[4, "Lantern Dock"], [3, "Grand Tea Hall"], [2, "Grand Tea Hall"], [1, "Steam Kitchen"]]) {
+      if (n < 4 && n !== 2) await press("Go to the next leak, " + n + " left");
+      await p.getByRole("button", { name: "Open the " + room }).waitFor();
+      await p.waitForTimeout(1800);
+      if (n === 3) await p.screenshot({ path: "screenshots/tea/leak.png" });
+      const at = (await frame.evaluate("tower.leaks()")).find(([x, y]) => x > 15 && x < 330 && y > 300 && y < 700);
+      assert.ok(at, "the leak in the " + room + " is in view");
+      await p.mouse.click(...at);
+      await p.getByRole("button", { name: n > 1 ? "Go to the next leak, " + (n - 1) + " left" : /^Go to the next leak/ }).waitFor({ state: n > 1 ? "visible" : "detached" });
+    }
     await p.waitForTimeout(400);
-    assert.equal((await read()).counts.tipped, 2);
+    assert.deepEqual([(await read()).event, (await read()).events], [null, 1]);
+  },
+  async function rating() {
+    // More guests than the hall can serve: the line fills, some turn around, and stars fall.
+    const { p, press, frame } = await start({ ...now, cash: 1e9, levels: [30, 24, 30, 3, 0, 0, 0, 0, 0, 0], stars: 2.9, line: 0.9, tips: tips.map((t) => t.id), nextWhale: Date.now() + 9e7, nextVip: Date.now() + 9e7, nextEvent: Date.now() + 9e7 });
+    await p.getByText("Guests are going home").waitFor({ timeout: 15000 });
+    await p.waitForFunction(() => /guests are leaving/.test(document.querySelector('[aria-label^="Your rating is"]').getAttribute("aria-label")));
+    await press(/^Your rating is/);
+    const panel = p.getByRole("region", { name: "Your rating" });
+    await panel.getByText(/The line is full/).waitFor();
+    await p.screenshot({ path: "screenshots/tea/rating.png" });
+    // The dock warns about it too, and leads to the room that needs work.
+    await press("Close Your rating");
+    await press("Floors");
+    await press(/^Lantern Dock/);
+    await p.getByText(/More guests land here than the Grand Tea Hall can serve/).waitFor();
+    await frame.waitForFunction("document.querySelector('.huff')", null, { timeout: 45000 });
+    await p.waitForFunction(() => +document.querySelector('[aria-label^="Your rating is"]').getAttribute("aria-label").match(/[\d.]+/)[0] < 2.9, null, { timeout: 40000 });
+    await press("Go to Grand Tea Hall");
+    for (const n of [5, 15, 30]) await press(new RegExp("^Upgrade to level " + n));
+    await p.waitForFunction(() => !/guests are leaving/.test(document.querySelector('[aria-label^="Your rating is"]').getAttribute("aria-label")));
+    await press("Ring the bell");
+    await p.waitForFunction(() => /line is 0% full/.test(document.querySelector('[aria-label^="Your rating is"]').getAttribute("aria-label")), null, { timeout: 25000 });
   },
   async function returning() {
     const { p, press } = await start({ ...now, stamp: Date.now() - 3 * 3600e3 });
@@ -460,13 +551,14 @@ const parts = [
     // Controls fit narrow, short and wide screens.
     for (const size of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 744, height: 1133 }, { width: 1024, height: 768 }]) {
       await p.setViewportSize(size);
-      for (const name of ["Floors", "Tea", "Helpers", "Guests", "Settings"]) {
+      for (const name of ["Floors", "Tea", "Helpers", "Guests", "Settings", /^Your rating is/]) {
         const box = await p.getByRole("button", { name, exact: true }).first().boundingBox();
         assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height, name + " at " + size.width);
         assert.ok(box.height >= 44, name + " is easy to press");
       }
       if (Math.min(size.width, size.height) >= 600) {
         // Tablets: a bigger bar in the middle, and panels that stay on screen and off the bar.
+        await p.waitForFunction((w) => { const r = document.querySelector("nav, [role=navigation]").getBoundingClientRect(); return Math.abs(r.x + r.width / 2 - w / 2) < 2; }, size.width);
         const bar = await p.getByRole("navigation").boundingBox();
         assert.ok(Math.abs(bar.x + bar.width / 2 - size.width / 2) < 2 && bar.height >= 76, "the bar suits " + size.width);
         await press("Tea");

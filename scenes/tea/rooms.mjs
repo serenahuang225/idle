@@ -311,7 +311,7 @@ function salon(k, s, o) {
   if (s >= 6) golden(k, h, 3.5);
 }
 function kitchen(k, s, o) {
-  const h = H[5];
+  const h = H[5], BAR = -2.35;
   shell(k, h, { back: "plaster", backColor: 0xf6dcb0, side: "plaster", sideColor: 0xe8c090, floor: "dark", floorColor: 0xf0d0b0 });
   // The long clay stove.
   k.box(0, 0, -5.6, 7.2, 1.0, 1.3, 0xc98a68, { t: "rock" });
@@ -342,14 +342,14 @@ function kitchen(k, s, o) {
       i % 3 ? k.cyl(x, 2.95, -6.33, 0.23, 0.07, [C.copper, 0x5a4a52][i % 2], { rx: Math.PI / 2 }) : k.ball(x, 3.1, -6.3, 0.12, 0.09, 0.12, C.gold);
     });
   }
-  // Counter with the evening's dishes.
-  k.box(0, 0, -1.6, 5.6, 0.82, 0.8, 0x8c3b2d, { t: "waves" });
-  k.box(0, 0.82, -1.6, 5.9, 0.09, 1.0, C.honey, { t: "pale" });
+  // Counter with the evening's dishes. There is room to walk behind the stools.
+  k.box(0, 0, BAR, 5.6, 0.82, 0.8, 0x8c3b2d, { t: "waves" });
+  k.box(0, 0.82, BAR, 5.9, 0.09, 1.0, C.honey, { t: "pale" });
   for (let i = 0; i < 7; i++) {
     const x = -2.5 + i * 0.83;
-    k.lathe(x, 0.91, -1.5, [[0.12, 0], [0.27, 0.06], [0.29, 0.09]], [C.cream, 0x7fb0a4, C.indigo][i % 3]);
-    for (let j = 0; j < 4; j++) i % 3 === 0 ? k.ball(x + 0.1 * Math.sin(j * 1.57), 1.05, -1.5 + 0.1 * Math.cos(j * 1.57), 0.095, 0.08, 0.095, [0xf2a7a0, 0xfff1d2, 0xa9c46c, 0xd9a24a][j]) : i % 3 === 1 ? k.cyl(x, 0.98 + j * 0.05, -1.5, 0.17 - j * 0.02, 0.05, j % 2 ? 0xc98545 : 0xf6dca0) : k.ball(x - 0.12 + j * 0.08, 1.02, -1.5, 0.1, 0.055, 0.05, 0xe8663a, { ry: 0.6 });
-    if (i % 2) o.steam.push({ x, y: 1.1, z: -1.5, size: 0.1, rise: 0.6, n: 2, speed: 0.3 });
+    k.lathe(x, 0.91, BAR + 0.1, [[0.12, 0], [0.27, 0.06], [0.29, 0.09]], [C.cream, 0x7fb0a4, C.indigo][i % 3]);
+    for (let j = 0; j < 4; j++) i % 3 === 0 ? k.ball(x + 0.1 * Math.sin(j * 1.57), 1.05, BAR + 0.1 + 0.1 * Math.cos(j * 1.57), 0.095, 0.08, 0.095, [0xf2a7a0, 0xfff1d2, 0xa9c46c, 0xd9a24a][j]) : i % 3 === 1 ? k.cyl(x, 0.98 + j * 0.05, BAR + 0.1, 0.17 - j * 0.02, 0.05, j % 2 ? 0xc98545 : 0xf6dca0) : k.ball(x - 0.12 + j * 0.08, 1.02, BAR + 0.1, 0.1, 0.055, 0.05, 0xe8663a, { ry: 0.6 });
+    if (i % 2) o.steam.push({ x, y: 1.1, z: BAR + 0.1, size: 0.1, rise: 0.6, n: 2, speed: 0.3 });
   }
   shelf(k, 3.75, 1.7, -6.65, 1.5, 2, 0.6, (y, r) => { for (let i = 0; i < 4; i++) r ? jar(k, 3.2 + i * 0.36, y, -6.6, 0.15, 0.42, [C.teal, C.red, 0xd9a24a, C.indigo][i]) : k.lathe(3.2 + i * 0.36, y, -6.6, [[0.06, 0], [0.15, 0.12], [0.16, 0.2]], C.cream); });
   if (s >= 1) { basket(k, -4.0, 0, -3.2, 0.42, 0.5, 0xe8883c); basket(k, -3.95, 0, -2.2, 0.36, 0.42, 0xc25a4a); }
@@ -359,8 +359,8 @@ function kitchen(k, s, o) {
   if (s >= 5) for (let i = 0; i < 3; i++) k.cut(-1.5 + i * 1.5, 3.1, -3, [[-0.35, 0], [0, 0.15], [0.3, 0.03], [0.5, 0.2], [0.46, -0.18], [0.3, -0.03], [0, -0.15]], 0.08, 0xe8663a, { move: SWING, pivot: [-1.5 + i * 1.5, h - 0.4, -3] });
   lantern(k, o, -1.9, 3.35, -2.6, 0.25, 0xffc877, 1.2, h - 0.4);
   lantern(k, o, 1.9, 3.35, -2.6, 0.25, 0xffb765, 1.2, h - 0.4);
-  o.work.push({ kind: "octopus", x: 0, z: -3.9, ry: 0.25, act: "work" }, { kind: "potling", x: -2.8, z: -3.2, ry: 1.2, act: "carry", to: [2.8, -3.0] });
-  for (let i = 0; i < 4; i++) { const x = -2.1 + i * 1.4; k.cyl(x, 0, -0.62, 0.22, 0.3, C.wood); k.cyl(x, 0.3, -0.62, 0.27, 0.09, [C.teal, C.red][i % 2]); o.seats.push({ x, z: -0.62, y: 0.26, ry: Math.PI - 0.7 + (i % 2) * 1.2 }); }
+  o.work.push({ kind: "octopus", x: 0, z: -4.2, ry: 0.25, act: "work" }, { kind: "potling", x: -2.8, z: -3.4, ry: 1.2, act: "carry", to: [2.8, -3.35] });
+  for (let i = 0; i < 4; i++) { const x = -2.1 + i * 1.4; k.cyl(x, 0, -1.4, 0.22, 0.3, C.wood); k.cyl(x, 0.3, -1.4, 0.27, 0.09, [C.teal, C.red][i % 2]); o.seats.push({ x, z: -1.4, y: 0.26, ry: Math.PI - 0.7 + (i % 2) * 1.2 }); }
   loft(k, o, 4.2, h, { seed: 5 });
 }
 function garden(k, s, o) {
