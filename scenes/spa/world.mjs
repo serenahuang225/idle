@@ -1,4 +1,4 @@
-import { random,shore as bank } from "./spa/trails.mjs";
+import { random,shore as bank } from "../../spa/trails.mjs";
 // Large scale terrain, landmark silhouettes and transport for each resort.
 export function landscape({ put, origin, box, ball, cyl, ring, tree, flower }) {
   const W = 0xfffbec,

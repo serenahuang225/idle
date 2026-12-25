@@ -1,7 +1,7 @@
-import { ground } from "./spa-ground.mjs";
-import { layoutSites,validSpot, trails } from "./spa/trails.mjs";
-import { art } from "./spa-art.mjs";
-import { landscape } from "./spa-world.mjs";
+import { ground } from "./ground.mjs";
+import { layoutSites,validSpot, trails } from "../../spa/trails.mjs";
+import { art } from "./art.mjs";
+import { landscape } from "./world.mjs";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 const scene = new T.Scene(),

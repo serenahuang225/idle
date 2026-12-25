@@ -42,10 +42,10 @@ try {
   await p.reload();
   await tap("Empire");
   await p.waitForTimeout(2100);
-  await p.screenshot({ path: "coral.png" });
+  await p.screenshot({ path: "screenshots/toilet/coral.png" });
   await tap("$25.00M");
   await p.waitForTimeout(2000);
-  await p.screenshot({ path: "orbit.png" });
+  await p.screenshot({ path: "screenshots/toilet/orbit.png" });
   await tap("Prestige");
   await tap("Ascend");
   await p.waitForTimeout(500);

@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { clearings, trails } from "./spa/trails.mjs";
+import { clearings, trails } from "../../spa/trails.mjs";
 for (let p = 0; p < 8; p++) {
   const sites = clearings(p);
   for (let i = 1; i <= 19; i++) {
@@ -16,7 +16,7 @@ for (let p = 0; p < 8; p++) {
     90,
   );
 }
-import game from "./spa/game.js";
+import game from "../../spa/game.js";
 const {
   advance,
   initial,
@@ -89,7 +89,7 @@ try {
   const tap = (t) => p.getByText(t, { exact: true }).first().tap();
   const snap = async (name) => {
     await p.waitForTimeout(1100);
-    await p.screenshot({ path: "spa-" + name + ".png" });
+    await p.screenshot({ path: "screenshots/spa/" + name + ".png" });
   };
   await p.getByText("Stations", { exact: true }).waitFor();
   await snap("preview");

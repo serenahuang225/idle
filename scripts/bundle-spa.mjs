@@ -3,7 +3,7 @@ import { readFileSync,writeFileSync } from "node:fs";
 let [result] = await build({
   build: {
     write: false,
-    lib: { entry: "spa-scene.js", name: "room", formats: ["iife"] },
+    lib: { entry: "scenes/spa/scene.js", name: "room", formats: ["iife"] },
     minify: true,
   },
 });

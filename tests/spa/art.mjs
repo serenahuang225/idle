@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {art} from './spa-art.mjs'
-import milestones from './spa/transformations.js'
+import {art} from '../../scenes/spa/art.mjs'
+import milestones from '../../spa/transformations.js'
 let draws=[]
 const kit=Object.fromEntries(['put','box','ball','ring','cyl','tree','flower'].map(type=>[type,(...args)=>{
  assert.ok(args.every(Number.isFinite),type+' '+args)

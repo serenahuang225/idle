@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
-import rules from './mobile/idle.js'
+import rules from '../../mobile/idle.js'
 const g={time:0,owned:[5,0,0,0,0,0],branch:0,prestige:0}
 assert.deepEqual([1,2,3,4,5,6].map(rules.interval),[0,5,4,3,2,2])
 assert.equal(rules.payout(g,5000,()=>1).amount,20)
@@ -21,7 +21,7 @@ await p.getByText('$120',{exact:true}).tap()
 await p.getByText(/every 5s/).waitFor()
 await p.getByText(/Auto.*\+\$16/).waitFor()
 await p.waitForTimeout(170)
-await p.screenshot({path:'idle-preview.png'})
+await p.screenshot({path:'screenshots/toilet/idle-preview.png'})
 const save=()=>p.evaluate(()=>JSON.parse(localStorage.tycoon1))
 assert.equal((await save()).taps,1)
 await p.evaluate(()=>localStorage.tycoon1=JSON.stringify({...JSON.parse(localStorage.tycoon1),time:Date.now()-25000}))

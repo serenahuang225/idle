@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import rules from "./mobile/goals.js";
+import rules from "../../mobile/goals.js";
 let g = {
   claims: [],
   rooms: {},

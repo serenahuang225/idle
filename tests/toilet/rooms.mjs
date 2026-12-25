@@ -43,7 +43,7 @@ try {
     await p.reload();
     await p.getByText("FLUSH!").waitFor();
     await p.waitForTimeout(1500);
-    await p.screenshot({ path: "room" + i + ".png" });
+    await p.screenshot({ path: "screenshots/toilet/room" + i + ".png" });
   }
   assert.deepEqual(errors, []);
 } finally {
