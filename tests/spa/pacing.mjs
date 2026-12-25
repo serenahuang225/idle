@@ -16,16 +16,17 @@ const {
   startRace,
   assign,
   hireCost,
-  expand,
-  supplyCost,
   visit,
   nextResort,
-  CALM,
+  care,
+  greet,
+  collect,
+  unwrap,
 } = game;
 
 const income = (g) =>
   g.levels.reduce((sum, l, i) => sum + (l ? fee(g, i) / services[i][3] : 0), 0);
-// A sensible player: claim, restock, hire, then buy the upgrade that pays back
+// A sensible player: claim, hire, then buy the upgrade that pays back
 // fastest unless saving for the next resort is quicker.
 function spend(g) {
   const goal = nextResort(g);
@@ -37,17 +38,6 @@ function spend(g) {
     }
     if (d.limit) g = startRace(g);
     const open = g.levels.flatMap((l, i) => (l ? [i] : []));
-    const low = g.stock.findIndex(
-      (s, j) =>
-        s < 4 &&
-        open.length > j &&
-        g.cash >= supplyCost(g, j) &&
-        supplyCost(g, j) < income(g) * 900,
-    );
-    if (low >= 0) {
-      g = expand(g, low);
-      continue;
-    }
     const free = open.findLast((i) => !g.staff.includes(i));
     const hire = crew.findIndex(
       (_, j) => g.staff[j] < 0 && g.cash >= hireCost(g, j),
@@ -79,27 +69,37 @@ function spend(g) {
   return g;
 }
 
-// Hours an always-on player takes to open each of the first three resorts.
+// Someone who plays three times a day for five minutes, and looks after a guest
+// every five seconds. They should open the first resorts on about these days.
+// The rest open on about days 12, 17, 25, 32 and 40.
 const expected = [
-  [0.3, 1.2],
-  [1.5, 5],
-  [4, 14],
+  [3, 5.5],
+  [7, 11],
 ];
-let g = restore({ ...initial, stamp: 0 });
-let time = 0;
+const morning = new Date(2026, 0, 5).getTime();
+let g = restore({ ...initial, stamp: morning });
+let visits = 0;
 for (const [low, high] of expected) {
-  const start = time,
-    { j } = nextResort(g);
+  const { j } = nextResort(g);
+  let day = 0;
   while (g.highest < j) {
-    const played = time - start;
-    assert.ok(played < high * 3600, resorts[j][0] + " opens too slowly");
-    time += played < 600 ? 10 : played < 7200 ? 30 : 120;
-    g = spend(advance(g, time * 1000));
-    g = visit(g, j);
+    day = Math.floor(visits / 3) + [8, 13, 21][visits % 3] / 24;
+    assert.ok(day < high, resorts[j][0] + " opens too slowly");
+    visits++;
+    const from = morning + day * 86400e3;
+    g = spend(advance(g, from));
+    for (let s = 1; s <= 300 && g.highest < j; s++) {
+      g = advance(g, from + s * 1000);
+      if (s % 5) continue;
+      if (g.asks.length) g = care(g, g.asks[0], 1 + ((s / 5) % 3));
+      if (g.visitor && s % 15 === 0)
+        g = greet(g, g.visitor.want < 0 ? g.visitor.at : g.visitor.want);
+      if (g.event && s % 10 === 0) g = collect(g, 0);
+      if (s % 20 === 0) g = visit(spend(unwrap(g, g.stamp)), j);
+    }
   }
-  const hours = (time - start) / 3600;
-  console.log(resorts[j][0] + " opens after " + hours.toFixed(1) + "h");
-  assert.ok(hours > low, resorts[j][0] + " opens too quickly");
+  console.log(resorts[j][0] + " opens on day " + day.toFixed(1));
+  assert.ok(day > low, resorts[j][0] + " opens too quickly");
 }
 
 // Stars and cash are both needed, and stars count at the newest resort only.
@@ -114,33 +114,22 @@ assert.equal(back.stars, goal);
 assert.equal(nextResort(back).stars, 0);
 assert.equal(visit(back, 2), back);
 
-// Tapping helps, but cannot replace waiting. Where the 10x guest lands is noisy
-// over a few minutes, so compare an hour across stations and supply levels.
-function hour(selected, stock, tapping) {
+// Looking after guests is the main way to earn. Stations left alone still help.
+function hour(n, level, caring) {
   let g = restore({
     ...initial,
     stamp: 0,
-    selected,
-    levels: services.map(() => 1),
-    capacity: initial.capacity.map(() => stock),
+    levels: services.map((_, i) => (i < n ? level : 0)),
   });
+  const before = g.cash;
   for (let s = 1; s <= 3600; s++) {
     g = advance(g, s * 1000);
-    if (tapping) for (let n = 0; n < 5; n++) g = advance(g, s * 1000, true);
+    if (caring && s % 5 === 0 && g.asks.length) g = care(g, g.asks[0], 2);
   }
-  return g;
+  return g.cash - before;
 }
-let waited = 0,
-  tapped = 0;
-for (const stock of [1, 6]) {
-  const idle = hour(0, stock, false).cash;
-  for (const selected of [0, 4, 8, 13, 16, 17]) {
-    const g = hour(selected, stock, true);
-    assert.ok(g.calm < CALM);
-    waited += idle;
-    tapped += g.cash;
-  }
+for (const [n, level] of [[2, 3], [6, 8], [18, 10]]) {
+  const gain = hour(n, level, true) / hour(n, level, false);
+  console.log("With " + n + " stations, caring earns " + gain.toFixed(1) + "x");
+  assert.ok(gain > 2 && gain < 120);
 }
-const boost = tapped / waited;
-console.log("Constant tapping earns " + boost.toFixed(2) + "x");
-assert.ok(boost > 1 && boost < 1.4);

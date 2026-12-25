@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from "react";
 import { registerRootComponent } from "expo";
 import {
   View as V,
-  Text,
   ScrollView,
   Pressable,
   PanResponder,
@@ -11,7 +10,6 @@ import {
   AccessibilityInfo,
   AppState,
   Animated,
-  Image,
   Platform,
 } from "react-native";
 import { useAudioPlayer } from "expo-audio";
@@ -24,18 +22,27 @@ import ErrorBoundary from "./ErrorBoundary";
 import Helper from "./Crew";
 import Tour from "./Tour";
 import Travel from "./Travel";
-import useMusic from "./music";
-import { Arrival, Banner, Friend, Guest, StarFlight, photos } from "./Moments";
+import useMusic, { useNature } from "./music";
+import { allow, canRemind, clear, plan } from "./notify";
+import { Arrival, Banner, Clouds, News, StarFlight, thanks } from "./Moments";
+import Story, { Ending, Meet } from "./Telling";
+import Journal, { Games } from "./Journal";
+import Home, { callers } from "./Home";
+import Play from "./Play";
+import Share, { sharePhoto } from "./Share";
 import {
   B,
   Bar,
   Button,
   Dialog,
   Glass,
+  Icon,
   Info,
   Place,
   Row,
+  Strip,
   T,
+  Tile,
   cream,
   fmt,
   gold,
@@ -46,6 +53,7 @@ import {
   row,
   shadow,
   soft,
+  stationIcon,
   timeAway,
   useBack,
 } from "./ui";
@@ -53,19 +61,15 @@ const {
   design,
   ornaments,
   services,
-  challenges,
   initial,
   restore,
   crew,
-  supplies,
   guests,
   resorts,
   assign,
   speed,
   startRace,
   names,
-  supplyCost,
-  expand,
   visit,
   cost,
   fee,
@@ -75,10 +79,11 @@ const {
   bulk,
   buyMany,
   order,
-  guideStep,
   nudge,
   addOrnament,
-  CALM,
+  care,
+  carePay,
+  cares,
   advance,
   deal,
   claim,
@@ -97,12 +102,30 @@ const {
   unlocked,
   unwrap,
   wear,
+  SEASONAL,
+  brew,
+  canReopen,
+  canTell,
+  claimWeek,
+  condition,
+  features,
+  moonLevel,
+  months,
+  monthOf,
+  nextScene,
+  nextStars,
+  reopen,
+  reward: gameReward,
+  spendTicket,
+  tell,
+  treasures,
+  turnPage,
+  weekly,
 } = require("./game");
 const {
   events,
   gifts,
   hats,
-  ornamentIcons,
   pairs,
   rewards,
   secondSkills,
@@ -110,6 +133,10 @@ const {
   training,
 } = require("./delights");
 const { loadSave, writeSave } = require("./save");
+const { ALONE } = require("./care");
+const { aims, chapters, recaps, tales } = require("./story");
+const { games, gameAt } = require("./games");
+const { reminders } = require("./reminders");
 const { levels: tiers, upgrades } = require("./transformations");
 const backgrounds = [
   "#b5e6c5",
@@ -121,13 +148,13 @@ const backgrounds = [
   "#dad6ff",
   "#b3b0ea",
 ];
-const supplyIcons = ["🧺", "♨️", "🪻", "⚡", "🍙", "🍃"];
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 // Everything the player decides. advance() keeps these references unchanged.
 const choices = (g) => [
+  g.cared,
+  g.met,
   g.levels,
   g.staff,
-  g.capacity,
   g.positions,
   g.decor,
   g.place,
@@ -135,17 +162,29 @@ const choices = (g) => [
   g.selected,
   g.sound,
   g.music,
+  g.nature,
   g.haptics,
   g.still,
   g.guide,
+  g.reminders,
   g.hearts,
   g.hats,
   g.hired,
   g.daily,
   g.choice,
+  g.pages,
+  g.tales,
+  g.book,
+  g.teas,
+  g.plays,
+  g.owned,
+  g.tickets,
+  g.weekDone,
+  g.moons,
+  g.home,
 ];
 // A short panel above the dock. Swipe its title down to close it.
-function Tray({ title, extra, close, still, hidden, children }) {
+function Tray({ title, icon, extra, close, still, hidden, grow, children }) {
   const enter = useRef(new Animated.Value(still ? 1 : 0)).current;
   const latest = useRef(close);
   latest.current = close;
@@ -153,7 +192,7 @@ function Tray({ title, extra, close, still, hidden, children }) {
     if (still) return;
     Animated.timing(enter, {
       toValue: 1,
-      duration: 190,
+      duration: grow ? 260 : 190,
       useNativeDriver: Platform.OS !== "web",
     }).start();
   }, []);
@@ -175,9 +214,11 @@ function Tray({ title, extra, close, still, hidden, children }) {
           {
             translateY: enter.interpolate({
               inputRange: [0, 1],
-              outputRange: [26, 0],
+              outputRange: [grow ? -40 : 26, 0],
             }),
           },
+          // A station's card grows out of the station.
+          { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [grow ? 0.55 : 1, 1] }) },
         ],
       }}
     >
@@ -192,6 +233,7 @@ function Tray({ title, extra, close, still, hidden, children }) {
             touchAction: "none",
           }}
         >
+          {icon && <Icon name={icon} size={34} />}
           <T n={18} bold accessibilityRole="header" style={{ flex: 1 }}>
             {title}
           </T>
@@ -209,60 +251,8 @@ function Tray({ title, extra, close, still, hidden, children }) {
     </Animated.View>
   );
 }
-// Tiles slide sideways on phones and wrap on wide screens.
-function Strip({ wide, tall, children }) {
-  return (
-    <ScrollView
-      horizontal={!wide}
-      showsHorizontalScrollIndicator={false}
-      style={{ flexGrow: 0, maxHeight: wide ? tall : undefined }}
-      contentContainerStyle={{
-        flexDirection: "row",
-        flexWrap: wide ? "wrap" : "nowrap",
-        justifyContent: wide ? "center" : undefined,
-        gap: 8,
-        paddingHorizontal: 12,
-        paddingBottom: 2,
-      }}
-    >
-      {children}
-    </ScrollView>
-  );
-}
-function Tile({ icon, name, sub, on, dim, progress, press, end, width = 126 }) {
-  return (
-    <V
-      style={{
-        width,
-        padding: 8,
-        gap: 6,
-        borderRadius: 22,
-        backgroundColor: on ? "#98dfbd80" : "#ffffff80",
-        justifyContent: "space-between",
-      }}
-    >
-      <Pressable
-        accessibilityRole={press ? "button" : undefined}
-        accessibilityLabel={press ? name + ", " + sub : undefined}
-        disabled={!press}
-        onPress={press}
-        style={{ ...mid, gap: 2 }}
-      >
-        <Text style={{ fontSize: 26, opacity: dim ? 0.5 : 1 }}>{icon}</Text>
-        <T n={14} bold>
-          {name}
-        </T>
-        <T n={12} c={soft}>
-          {sub}
-        </T>
-        {progress != null && (
-          <Bar value={progress} style={{ width: "100%", marginTop: 2 }} />
-        )}
-      </Pressable>
-      {end}
-    </V>
-  );
-}
+// Games made of ordinary screens. The scene draws the others.
+const flat = (kind) => kind === "tea" || !!games[kind].puzzle;
 function Game() {
   const { width, height } = useWindowDimensions(),
     safe = useSafeAreaInsets(),
@@ -276,8 +266,27 @@ function Game() {
   // One of: station, build, crew, supplies, decorate, arrange, package, looks, spa
   const [panel, open] = useState(null);
   const [travel, traveling] = useState(false);
+  // Full pages over the map: the journal (with the tab to open), and home.
+  const [journal, openJournal] = useState(null);
+  const [home, goHome] = useState(false);
+  // A mini game being played, and how it went.
+  const [play, startPlay] = useState(null);
+  // What the last guest cared for paid, shown rising from them.
+  const [paid, showPaid] = useState(null);
+  const [result, setResult] = useState(null);
+  // A scene being told: a page of the story, a guest's tale, or one read again.
+  const [story, tellStory] = useState(null);
+  const [ending, showEnding] = useState(false);
+  const [meeting, meet] = useState(false);
+  const [photo, takePhoto] = useState(false);
+  const [sharing, share] = useState(false);
+  const [friendSpa, visitFriend] = useState(null);
+  const [trip, embark] = useState(null);
+  const [sure, askReopen] = useState(false);
   const [tour, touring] = useState(null);
-  const [size, resize] = useState(1);
+  // Stations can be dragged only while this is on, so touching one can't move it.
+  const [arranging, arrangeMap] = useState(false);
+  const [arcade, openArcade] = useState(false);
   const [away, showAway] = useState(null);
   const [settings, showSettings] = useState(false);
   const [confirming, confirm] = useState(false);
@@ -288,16 +297,15 @@ function Game() {
   const [held, hold] = useState(null);
   const [systemStill, setSystemStill] = useState(false);
   // Celebrations: a count that sets off the map, a flying star, a resort's name,
-  // a guest reaching a new stage of friendship, and today's present.
+  // and news that slides past without interrupting.
   const [cheer, celebrate] = useState(0);
   const [flight, fly] = useState(0);
   const [arrival, arrive] = useState(null);
-  const [friend, thank] = useState(null);
-  const [parcel, openParcel] = useState(null);
+  const [news, announce] = useState(null);
   const finger = useRef(new Animated.ValueXY()).current,
     scene = useRef(null),
     lastDrag = useRef(0),
-    empty = useRef({ place: 0, ticks: [] });
+    seenButtons = useRef(null);
   const bump = useRef(new Animated.Value(1)).current;
   const pop = useAudioPlayer(require("./sounds/pop.wav"));
   const coin = useAudioPlayer(require("./sounds/coin.wav"));
@@ -334,15 +342,23 @@ function Game() {
     confirm(false);
   }
   function show(name) {
+    arrangeMap(false);
     pickHelper(null);
+    askReopen(false);
     open(name);
   }
   useBack(() => {
     if (tour !== null) return false;
     if (settings) closeSettings();
+    else if (arcade) openArcade(false);
+    else if (arranging) arrangeMap(false);
     else if (away) showAway(null);
-    else if (friend) thank(null);
-    else if (parcel) openParcel(null);
+    else if (sharing) share(false);
+    else if (photo) takePhoto(false);
+    else if (story) finishStory();
+    else if (play) leaveGame();
+    else if (home) goHome(false);
+    else if (journal) openJournal(null);
     else if (travel) traveling(false);
     else if (editing) {
       cameraTo("cancel");
@@ -370,7 +386,8 @@ function Game() {
     hidden = useRef(false);
   latest.current = g;
   const [paused, pause] = useState(false);
-  const wake = useMusic(g.place, ready && g.music && !paused);
+  const [wake, awake] = useMusic(g.place, ready && g.music && !paused);
+  const hear = useNature(ready && g.nature && !paused, awake);
   function save(state) {
     if (!canSave.current) return;
     const now = Date.now(),
@@ -379,6 +396,20 @@ function Game() {
     lastSave.current = { time: now, parts: choices(state) };
     writeSave(Storage, state, backup).catch(() => notify("Save unavailable"));
   }
+  // Nobody needs reminding while they're playing.
+  useEffect(() => {
+    if (ready && g.reminders && !paused) clear();
+  }, [ready, g.reminders, paused]);
+  const [blocked, block] = useState(false);
+  async function toggle(key) {
+    if (key === "reminders" && !g.reminders) {
+      const ok = await allow();
+      block(!ok);
+      if (!ok) return;
+    }
+    if (key === "reminders" && g.reminders) clear();
+    set((x) => ({ ...x, [key]: !x[key] }));
+  }
   function welcome(old, next) {
     const seconds = Math.floor((Date.now() - old.stamp) / 1000);
     if (seconds >= 60 && next.cash > old.cash)
@@ -386,6 +417,8 @@ function Game() {
         seconds,
         cash: next.cash - old.cash,
         served: next.served - old.served,
+        who: next.tally.slice(0, 9).map((n, k) => [n - old.tally[k], k]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, 2),
+        helper: next.staff.findIndex((i) => i >= 0),
       });
   }
   useEffect(() => {
@@ -395,6 +428,7 @@ function Game() {
         hidden.current = true;
         pause(true);
         save(latest.current);
+        if (latest.current.reminders) plan(reminders(latest.current, Date.now()));
       } else if (state === "active" && hidden.current) {
         hidden.current = false;
         pause(false);
@@ -458,37 +492,136 @@ function Game() {
     )
       save(g);
   }, [g, ready]);
+  // Chapters open and close by themselves. Pages between wait to be tapped.
+  const scenePage = ready ? nextScene(g) : null,
+    busy =
+      !ready || !g.met || story || arrival || flight || trip || away || play || travel || home || journal || settings || photo || editing || arranging || arcade || ending || tour !== null;
+  useEffect(() => {
+    if (busy || !scenePage || ![0, 3].includes(scenePage.part) || (!g.pages && g.cared < 2)) return;
+    const id = setTimeout(() => openPage(), g.pages ? 500 : 900);
+    return () => clearTimeout(id);
+  }, [!!busy, g.pages, !!scenePage, g.cared > 1]);
+  // Say so when a button opens, and where it is.
+  useEffect(() => {
+    if (!ready) return;
+    const now = features(g),
+      was = seenButtons.current;
+    seenButtons.current = now;
+    if (!was) return;
+    const fresh = [
+      ["games", "play", "Games are open", "Puzzles and more, at the bottom of the screen"],
+      ["decorate", "decorate", "You can decorate now", "Look in Build, under Decor"],
+      ["travel", "travel", "Travel is open", "See where Nana went, at the bottom of the screen"],
+    ].find(([key]) => now[key] && !was[key]);
+    if (fresh) announce({ id: Date.now(), icon: fresh[1], title: fresh[2], sub: fresh[3] });
+  }, [ready, g.stars, g.highest, g.levels]);
   if (!ready) return null;
-  if (tour !== null)
+  if (tour !== null || friendSpa)
     return (
       <Tour
-        start={tour}
+        start={tour ?? 0}
+        guest={friendSpa}
         highest={g.highest}
         still={still}
         safe={safe}
         exit={() => {
           cameraTo("all");
           touring(null);
+          visitFriend(null);
         }}
       />
     );
   const i = g.selected,
     d = deal(g);
-  function soothe() {
-    if (!g.calm) {
-      notify("Soothe is recharging");
-      return;
-    }
-    effect(false);
-    tap((x) => x + 1);
-    set((x) => advance(x, Date.now(), true));
+  // Look after a guest who asked. The map plays it out and sends the score.
+  function tend(j, score) {
+    const after = care(g, j, score);
+    if (after === g) return;
+    effect(true, score > 2 ? sparkle : coin);
+    set((x) => care(x, j, score));
+    showPaid({
+      id: Date.now(),
+      i: j,
+      score,
+      text: ["", "Good", "Lovely", "Perfect!"][score] + (after.streak > 1 ? " ×" + after.streak : "") + " :coin: +" + fmt(after.cash - g.cash),
+    });
+    closer(after);
   }
   // A guest who just reached a new stage says thank you.
   function closer(after) {
     const kind = after.hearts.findIndex(
       (_, k) => friendLevel(after, k) > friendLevel(g, k),
     );
-    if (kind >= 0) thank({ kind, level: friendLevel(after, kind) });
+    if (kind < 0) return;
+    const level = friendLevel(after, kind);
+    announce({
+      id: Date.now(),
+      icon: "g" + kind,
+      title: ["You met " + guests[kind][0], guests[kind][0] + " is a friend", guests[kind][0] + " is a good friend", guests[kind][0] + " is a close friend", guests[kind][0] + " is a friend for good"][level - 1],
+      sub: thanks(kind, level),
+    });
+  }
+  function openPage() {
+    const page = nextScene(latest.current);
+    if (!page) return;
+    show(null);
+    tellStory({
+      ...page,
+      chapter: page.part ? null : page.chapter + 1,
+      before: page.chapter ? recaps[page.chapter - 1] : null,
+      aim: aims[page.chapter],
+      kind: "page",
+    });
+  }
+  function hearTale(kind) {
+    openJournal(null);
+    show(null);
+    tellStory({ title: guests[kind][0], lines: tales[kind][g.tales[kind]], kind: "tale", guest: kind });
+  }
+  function finishStory() {
+    const { kind, guest, part, back } = story;
+    tellStory(null);
+    if (kind === "tale") {
+      set((x) => tell(x, guest));
+      effect(true, sparkle);
+    }
+    if (back) openJournal(back);
+    if (kind !== "page") return;
+    set((x) => turnPage(x));
+    if (part !== 3) return;
+    effect(true, fanfare);
+    celebrate((n) => n + 1);
+    cameraTo("all");
+    if (g.pages === chapters.length * 4 - 1) showEnding(true);
+    else announce({ id: Date.now(), icon: "lantern", title: "The lantern is lit", sub: g.pages + 1 + " pages of Nana's story" });
+  }
+  function startGame(kind) {
+    openArcade(false);
+    show(null);
+    setResult(null);
+    effect(false);
+    startPlay({ kind, key: Date.now(), guest: (g.active[games[kind].station] || g.active[g.selected])?.kind ?? 0 });
+  }
+  function leaveGame() {
+    startPlay(null);
+    setResult(null);
+    cameraTo("all");
+  }
+  function finishGame(score, tea, picked) {
+    if (!play || result) return;
+    const brewed = tea == null ? g : brew(g, ...picked),
+      after = gameReward(brewed, play.guest, score, games[play.kind].puzzle && play.kind);
+    effect(true, score > 2 ? fanfare : sparkle);
+    set(after);
+    setResult({
+      score,
+      tea,
+      fresh: tea != null && !g.teas[tea],
+      hearts: after.hearts[play.guest] - g.hearts[play.guest],
+      coins: tea == null ? after.cash - g.cash : 0,
+      found: after.book.findIndex((n, k) => n > g.book[k]),
+    });
+    closer(after);
   }
   function hello(j) {
     const after = greet(g, j);
@@ -497,7 +630,7 @@ function Game() {
     effect(true, kind === 1 ? sparkle : chirp);
     set((x) => greet(x, j));
     notify(
-      guests[kind][1] + " +3 ♥ and " + fmt(after.cash - g.cash) + " coins",
+      guests[kind][0] + " +3 ♥ and " + fmt(after.cash - g.cash) + " coins",
       2200,
     );
     closer(after);
@@ -510,7 +643,15 @@ function Game() {
     set((x) => gather(x, index));
     if (after.event) return;
     celebrate((n) => n + 1);
-    notify(rewards[events[g.place].reward] + "!", 2400);
+    const found = after.book.findIndex((n, k) => n > g.book[k]);
+    if (found >= 0)
+      announce({
+        id: Date.now(),
+        icon: "t" + found,
+        title: "You found: " + treasures[found][0],
+        sub: rewards[events[g.place].reward],
+      });
+    else notify(rewards[events[g.place].reward] + "!", 2400);
   }
   function openPresent() {
     const gift = present(g, Date.now()),
@@ -518,13 +659,16 @@ function Game() {
     if (!gift) return;
     effect(true, sparkle);
     set(after);
-    openParcel(gift);
-    closer(after);
+    announce({
+      id: Date.now(),
+      icon: "g" + gift.kind,
+      title: guests[gift.kind][0] + " brought " + fmt(gift.cash) + " coins",
+      sub: "+3 ♥ • Someone new visits tomorrow",
+    });
   }
   const next = nextResort(g);
   const starText =
     next && g.place === g.highest ? next.stars + "/" + next.goal : g.stars;
-  const rating = g.served ? Math.round(g.ratings / g.served) : 100;
   const active = g.levels.filter(Boolean).length;
   const queue = (j) => g.walkers.filter((w) => w.to === j && !w.left).length;
   function see(j) {
@@ -580,8 +724,36 @@ function Game() {
     notify(name + (hiring ? " joined " : " moved to ") + names(g, j));
   }
   function mapAction(j, msg) {
+    if (msg.action === "ear") {
+      hear(msg.levels);
+      return;
+    }
     if (!Number.isInteger(j) || j < 0 || j >= g.levels.length) return;
-    if (msg.action !== "editing" && msg.action !== "camera") wake();
+    if (!["editing", "camera", "beat", "score", "photo"].includes(msg.action)) wake();
+    if (msg.action === "beat") {
+      effect(false, msg.good ? chirp : pop);
+      return;
+    }
+    if (msg.action === "score") {
+      if (play && msg.key === play.key) finishGame(msg.score);
+      return;
+    }
+    if (msg.action === "photo") {
+      sharePhoto(msg.image, notify);
+      return;
+    }
+    if (msg.action === "lift") {
+      effect(true, pop);
+      return;
+    }
+    if (msg.action === "blocked") {
+      notify("No room there. Try some open ground.");
+      return;
+    }
+    if (msg.action === "care") {
+      tend(j, msg.score);
+      return;
+    }
     if (msg.action === "collect") {
       pickUp(msg.index);
       return;
@@ -610,12 +782,13 @@ function Game() {
       }
       if (building) effect(true);
       set((x) => design(x, j, msg));
-      if (msg.action === "place") show("station");
+      if (msg.dragged) effect(false, chirp);
+      else if (msg.action === "place") show("station");
       return;
     }
     if (msg.action === "editing") {
       setEditing(!!msg.on);
-      if (msg.on) show(null);
+      if (msg.on && !arranging) show(null);
       return;
     }
     if (msg.action === "camera") {
@@ -637,21 +810,9 @@ function Game() {
     }
     if (hello(j)) return;
     pick(j);
-    if (msg.action === "soothe") soothe();
-    else {
-      effect(false, chirp);
-      show("station");
-    }
+    effect(false, chirp);
+    show("station");
   }
-  // Stock flickers around zero, so keep warnings up for a while.
-  if (empty.current.place !== g.place)
-    empty.current = { place: g.place, ticks: [] };
-  g.stock.forEach((n, j) => {
-    if (!n && active > j && active > 1) empty.current.ticks[j] = g.tick;
-  });
-  const isLow = (j) => g.tick - empty.current.ticks[j] < 20;
-  const lowest = supplies.findIndex((_, j) => isLow(j));
-  const lacks = (j) => (isLow(services[j][5]) ? services[j][5] : isLow(0) ? 0 : -1);
   const visits = d.alt
       ? d.progress
       : d.ids.reduce((n, j) => n + Math.min(d.target, g.visits[j]), 0),
@@ -659,13 +820,14 @@ function Game() {
   const unmet = (j) =>
     d.ids.includes(j) && (g.visits[j] < d.target || g.levels[j] < d.tier);
   const frame = { top: safe.top + 108, bottom: safe.bottom + 88 };
-  const inset = editing
+  const inset = editing || arranging
     ? { top: safe.top + 62, bottom: safe.bottom + 70 }
     : panel && held === null
-      ? { top: compact ? safe.top + 60 : frame.top, bottom: Math.max(stack, frame.bottom) }
+      ? { top: safe.top + 60, bottom: Math.max(stack, frame.bottom) }
       : frame;
   const visitor = g.visitor,
     event = g.event && events[g.place],
+    on = features(g),
     friends = arrangement(g).pairs;
   const viewProps = {
     positions: g.positions,
@@ -677,21 +839,35 @@ function Game() {
     moods: g.moods,
     cheer,
     event: g.event,
-    eventInfo: event && { icon: event.icon, task: event.task },
-    visitor: visitor && {
+    eventInfo: event && { icon: ":event" + g.place + ":", task: event.task },
+    visitor: visitor && !photo && !story && {
       ...visitor,
       text:
-        guests[visitor.kind][1] +
-        (visitor.want < 0 ? " 👋" : " → " + services[visitor.want][1]),
+        ":g" +
+        visitor.kind +
+        ": " +
+        (visitor.want < 0 ? "Hello!" : "→ :" + stationIcon(g, visitor.want) + ":"),
       label:
         guests[visitor.kind][0] +
         (visitor.want < 0
           ? " is saying hello"
           : " would like " + names(g, visitor.want)),
     },
+    arranging,
+    asks: photo || story || arranging || picked !== null ? null : g.asks.map((j) => ({ i: j, how: cares[j][0], text: cares[j][1], icon: stationIcon(g, j) })),
+    paid,
     cash: g.cash,
     prices: g.levels.map((_, j) => cost(g, j)),
-    labels: g.levels.map((_, j) => fmt(cost(g, j))),
+    labels: photo || story || arranging ? null : g.levels.map((_, j) => fmt(cost(g, j))),
+    building: panel === "build",
+    lit: g.pages >= g.place * 4 + 4,
+    moons: g.moons[g.place],
+    nana: g.pages >= chapters.length * 4,
+    stage: play && !flat(play.kind)
+      ? { kind: play.kind, key: play.key, guest: play.guest, place: g.place, moons: g.moons[g.place], top: safe.top + 100, bottom: safe.bottom + (result ? 290 : 130) }
+      : home
+        ? { kind: "home", key: 0, home: g.home, friends: callers(g, g.stamp), nana: g.pages >= chapters.length * 4, lanterns: Math.floor(g.pages / 4), place: g.place, moons: g.moons[g.place], top: safe.top + 60, bottom: safe.bottom + 260 }
+        : null,
     titles: g.levels.map((_, j) => names(g, j)),
     ...camera,
     levels: g.levels,
@@ -700,18 +876,10 @@ function Game() {
     place: g.place,
     active: g.active,
     walkers: g.walkers,
-    stock: g.stock,
     tick: g.tick,
     // Rings fill between ticks at the speed each station is working.
     progress: g.levels.map((l, j) => (l ? g.clocks[j] / services[j][3] : 0)),
     rate: g.levels.map((l, j) => (l ? speed(g, j) / services[j][3] : 0)),
-    needs: g.levels.map((l, j) =>
-      l && isLow(services[j][5])
-        ? supplyIcons[services[j][5]]
-        : !j && isLow(0)
-          ? supplyIcons[0]
-          : "",
-    ),
     goals: g.levels.map((l, j) => !!l && unmet(j)),
     card: panel === "station",
     inset,
@@ -719,57 +887,126 @@ function Game() {
     safe: { top: safe.top, bottom: safe.bottom },
     pulse,
     still,
-    paused: paused || travel,
+    paused: paused || travel || arcade || !!journal || (play && flat(play.kind)),
   };
-  const tip = guideStep(g);
+  // Why stars matter: the next page of the story, the lantern, or the next spa.
+  const need = nextStars(g);
+  const quest = !need
+    ? next
+      ? "then " + resorts[next.j][0]
+      : "look after everyone"
+    : need.stars + (need.stars === 1 ? " star to " : " stars to ") + ["", "the next page", "the next page", "light the lantern"][need.part];
   const gift = present(g, Date.now());
-  // The most pressing thing going on, if any.
-  const banner = event
+  // One thing to do next. Whatever can't wait comes first, and the package last.
+  const teller = guests.findIndex((_, k) => canTell(g, k, Date.now()));
+  // The goal, as the one thing that moves it along now.
+  const todo = d.alt
+    ? -1
+    : (d.ids.find((j) => !g.levels[j]) ?? d.ids.find((j) => g.levels[j] < d.tier) ?? d.ids.find((j) => g.visits[j] < d.target) ?? -1);
+  // Where a guest is waiting, at a station the goal needs if there is one.
+  const asker = g.asks.includes(todo) ? todo : (g.asks.find(unmet) ?? g.asks[0]);
+  function goTo(j) {
+    show(null);
+    pick(j);
+    cameraTo("focus");
+  }
+  function goalStep() {
+    const base = { icon: d.alt ? "g" + d.friend : "star", sub: visits + "/" + goal + " • " + quest, value: visits / goal };
+    if (d.limit && !g.deadline && d.ids.every((j) => g.levels[j] >= d.tier))
+      return { ...base, title: d.title, sub: "Each station twice in 90 seconds", action: "Start", label: "Start " + d.title, press: () => set(startRace) };
+    if (todo >= 0 && g.levels[todo] < d.tier) {
+      const built = g.levels[todo],
+        price = cost(g, todo),
+        name = names(g, todo);
+      base.icon = stationIcon(g, todo);
+      base.title = built ? "Upgrade " + name : "Build " + name;
+      if (g.cash >= price)
+        return {
+          ...base,
+          sub: built ? "Level " + d.tier + " • " + quest : "For the next star • " + quest,
+          action: built ? "Upgrade" : "Build",
+          label: "Next step, " + base.title,
+          press: () => (built ? (goTo(todo), upgrade(todo)) : place("place" + todo)),
+        };
+      base.sub = "Care for guests to earn " + fmt(price - g.cash) + " more";
+      base.value = g.cash / price;
+    } else base.title = d.alt ? d.text : "Care for guests at " + names(g, todo);
+    return asker == null
+      ? base
+      : { ...base, action: "Go", label: "Next step, go to " + guests[g.active[asker].kind][0], press: () => goTo(asker) };
+  }
+  const step = event
     ? {
-        icon: event.icon,
+        icon: "event" + g.place,
         title: event.name + (event.slow ? " is slowing care" : ""),
-        sub:
-          event.task +
-          " • " +
-          g.event.spots.length +
-          " left • " +
-          (g.event.until - g.tick) +
-          "s",
+        sub: g.event.spots.length + " left • " + event.task,
         action: "Do one",
         label: event.task + ", " + g.event.spots.length + " left",
         press: () => pickUp(0),
       }
     : visitor
       ? {
-          icon: guests[visitor.kind][1],
+          icon: "g" + visitor.kind,
           title:
             guests[visitor.kind][0] +
             (visitor.want < 0
               ? " dropped by!"
               : " wants " + names(g, visitor.want)),
-          sub:
-            (visitor.want < 0 ? "Say hello for a tip" : "Tap it on the map") +
-            " • " +
-            (visitor.until - g.tick) +
-            "s",
+          sub: visitor.want < 0 ? "Say hello for a tip" : "Tap it on the map",
           action: visitor.want < 0 ? "Hello!" : "Take there",
           press: () => hello(visitor.want < 0 ? visitor.at : visitor.want),
         }
-      : gift
+      : !g.pages && g.cared < 2
         ? {
-            icon: "🎁",
-            title: guests[gift.kind][0] + " brought a present",
-            sub: "One guest visits each day",
-            action: "Open",
-            press: openPresent,
+            icon: "g" + (g.active[0]?.kind ?? 0),
+            title: guests[g.active[0]?.kind ?? 0][0] + " needs you",
+            sub: "Press and hold on the orange tub",
+            action: "Care",
+            label: "Care for your first guest",
+            press: () => tend(g.asks[0], 2),
           }
-        : g.buff
+      : d.ready
+        ? {
+            icon: "star",
+            title: d.title + " is done",
+            sub: "+1 star and " + fmt(d.bonus) + " coins",
+            action: "Claim",
+            label: "Claim reward for " + d.title,
+            tone: gold,
+            press: collect,
+          }
+        : scenePage
           ? {
-              icon: "✨",
-              title: g.buff.kind === "fees" ? "Double fees" : "Faster care",
-              sub: g.buff.until - g.tick + "s left",
+              icon: scenePage.part ? "journal" : "letter",
+              title: "The story goes on",
+              sub: scenePage.title,
+              action: "Listen",
+              press: openPage,
             }
-          : null;
+          : gift
+            ? {
+                icon: "gift",
+                title: guests[gift.kind][0] + " brought a present",
+                sub: "One guest visits each day",
+                action: "Open",
+                press: openPresent,
+              }
+            : next?.earned && g.cash >= next.price && on.travel
+              ? {
+                  icon: "travel",
+                  title: "Follow Nana to " + resorts[next.j][0],
+                  sub: "Chapter " + (next.j + 1) + " is waiting",
+                  action: "Travel",
+                  press: () => traveling(true),
+                }
+                  : {
+                      ...goalStep(),
+                      ...((g.buff || g.deadline) && {
+                        sub: g.buff
+                          ? (g.buff.kind === "fees" ? "Double fees • " : "Faster care • ") + (g.buff.until - g.tick) + "s"
+                          : g.deadline - g.tick + "s left • " + visits + "/" + goal,
+                      }),
+                    };
   const locked = order.filter((j) => !g.levels[j]);
   const shown = order.filter(
     (j) => g.levels[j] || locked.indexOf(j) < 3 || d.ids.includes(j),
@@ -795,37 +1032,17 @@ function Game() {
   });
   const canTake = (j) =>
     g.levels.map((l, k) => !!l && g.staff[j] !== k && assign(g, j, k) !== g);
-  const amounts = (
-    <V style={{ ...row, gap: 4 }}>
-      {[1, 10, Infinity].map((n) => (
-        <B
-          key={n}
-          label={n === Infinity ? "Buy max" : "Buy " + n}
-          aria-pressed={n === size}
-          press={() => resize(n)}
-          style={{
-            minWidth: width < 360 ? 34 : 42,
-            height: 36,
-            borderRadius: 18,
-            paddingHorizontal: width < 360 ? 5 : 8,
-            backgroundColor: n === size ? mint : "#ffffff90",
-          }}
-        >
-          <T n={13}>{n === Infinity ? "Max" : "×" + n}</T>
-        </B>
-      ))}
-    </V>
-  );
-  const batch = bulk(g, i, size),
+  const batch = bulk(g, i, 1),
+    most = bulk(g, i, Infinity),
     worker = g.staff.indexOf(i),
     looks = upgrades(i, g.place),
     pending = tiers.findIndex((l) => l > g.levels[i]),
     from = pending > 0 ? tiers[pending - 1] : 0,
-    lack = lacks(i),
     extra = bonuses(g, i),
     raised = Math.round(
       baseFee(g, i) * (g.levels[i] + Math.max(1, batch.n)) * (1 + extra.total),
     );
+  const other = g.choice ? listed(g) : offer(g);
   const percent = (x) => "+" + Math.round(x * 100) + "%";
   const goalXp = picked === null ? 0 : training[crewLevel(g, picked) - 1];
   const list = { paddingHorizontal: 10, maxHeight: height * 0.34 };
@@ -833,37 +1050,21 @@ function Game() {
     guests[gifts.findIndex((x) => x.ornament === kind)][0];
   const trays = {
     station: () => ({
-      title: services[i][1] + " " + names(g, i),
-      extra: (
-        <Button
-          quiet
-          title={(width < 360 ? "+" : "✨ +") + Math.round(extra.total * 100) + "%"}
-          label={"Bonuses, plus " + Math.round(extra.total * 100) + " percent"}
-          press={() => show("bonus")}
-          style={{ minHeight: 38 }}
-        />
-      ),
+      title: names(g, i),
+      icon: stationIcon(g, i),
       body: (
         <V style={{ paddingHorizontal: 12, gap: 8 }}>
-          <T n={14} c={soft} style={{ paddingHorizontal: 6, marginTop: -8 }}>
+          <T n={14} c={soft} numberOfLines={2} style={{ paddingHorizontal: 6, marginTop: -8 }}>
             {"Lv. " +
               g.levels[i] +
-              " • +" +
-              fmt(fee(g, i)) +
+              " • Care pays +" +
+              fmt(carePay(g, i, 2)) +
+              " • Alone +" +
+              fmt(fee(g, i) * ALONE) +
               " / " +
               services[i][3] +
-              "s • " +
-              guests[g.active[i].kind][0] +
-              (g.moods[i] >= 85 ? " 😊" : g.moods[i] && g.moods[i] < 55 ? " 😠" : "") +
-              (queue(i) ? " • " + queue(i) + " waiting" : "")}
+              "s"}
           </T>
-          {lack >= 0 ? (
-            <Button
-              title={supplyIcons[lack] + " " + supplies[lack] + " ran out • Restock"}
-              press={() => show("supplies")}
-              style={{ backgroundColor: "#ffd9cd" }}
-            />
-          ) : (
             <B
               label={
                 "Looks, " +
@@ -892,7 +1093,6 @@ function Game() {
                 }
               />
             </B>
-          )}
           <V style={row}>
             <Button
               title={
@@ -919,35 +1119,51 @@ function Game() {
               press={() => upgrade(i, batch.n)}
               style={{ flex: 1.3 }}
             />
-            <Button
-              quiet
-              title={width < 360 ? "Soothe " + g.calm : "Soothe " + g.calm + "/" + CALM}
-              label={"Soothe, " + g.calm + " of " + CALM + " left"}
-              on={g.calm > 0}
-              press={soothe}
-              style={{ flex: 1 }}
-            />
+            {most.n > 2 && (
+              <Button
+                quiet
+                title={"↑" + most.n}
+                sub={fmt(most.price)}
+                label={"Upgrade " + most.n + " times for " + fmt(most.price)}
+                press={() => upgrade(i, most.n)}
+                style={{ flex: 0.7 }}
+              />
+            )}
           </V>
-          <V style={{ ...row, justifyContent: "space-between" }}>
-            {amounts}
+          {(on.crew || g.asks.includes(i) || gameAt(i)) && (
             <V style={{ ...row, gap: 6 }}>
-              <Button
-                quiet
-                title={
-                  worker < 0
-                    ? "＋ Crew"
-                    : crew[worker][1] + (width < 360 ? "" : " " + crew[worker][0])
-                }
-                label={worker >= 0 ? "Crew, " + crew[worker][0] + " on duty" : "Add crew"}
-                press={() => show("crew")}
-              />
-              <Button
-                quiet
-                title="Move"
-                press={() => place("place" + i)}
-              />
+              {g.asks.includes(i) && (
+                <Button
+                  quiet
+                  title="Care"
+                  icon="heart"
+                  label={"Care for " + guests[g.active[i].kind][0]}
+                  press={() => tend(i, 2)}
+                  style={{ flex: 1 }}
+                />
+              )}
+              {on.crew && (
+                <Button
+                  quiet
+                  title={worker < 0 ? "Add helper" : crew[worker][0]}
+                  icon={worker < 0 ? null : "c" + worker}
+                  label={worker >= 0 ? "Crew, " + crew[worker][0] + " on duty" : "Add crew"}
+                  press={() => show("crew")}
+                  style={{ flex: 1 }}
+                />
+              )}
+              {gameAt(i) && on.games && (
+                <Button
+                  quiet
+                  title="Play"
+                  icon="play"
+                  label={"Play " + games[gameAt(i)].name}
+                  press={() => startGame(gameAt(i))}
+                  style={{ flex: 1 }}
+                />
+              )}
             </V>
-          </V>
+          )}
         </V>
       ),
     }),
@@ -956,11 +1172,15 @@ function Game() {
       body: (
         <ScrollView style={list}>
           {[
-            ["🌷", "Pretty surroundings", arrangement(g).pretty[i] + "/5 kinds of decoration close by", extra.decor],
-            ["🧩", "Matching sets", arrangement(g).sets.length + " sets of three at this resort", extra.sets],
-            ["🎓", "Crew experience", worker < 0 ? "Nobody on duty here" : crew[worker][0] + " is level " + crewLevel(g, worker), extra.crew],
-            ["💞", "Good friends", extra.pair ? "Working near a friend" : pairs.map((p) => p.map((j) => crew[j][0]).join(" & ")).join(", "), extra.pair],
-            ["🏆", "Grand rating", "From every resort, on the travel map", extra.grand],
+            ["decorate", "Pretty surroundings", arrangement(g).pretty[i] + "/5 kinds of decoration close by", extra.decor],
+            ["o3", "Matching sets", arrangement(g).sets.length + " sets of three at this resort", extra.sets],
+            ["crew", "Crew experience", worker < 0 ? "Nobody on duty here" : crew[worker][0] + " is level " + crewLevel(g, worker), extra.crew],
+            ["heart", "Good friends", extra.pair ? "Working near a friend" : pairs.map((p) => p.map((j) => crew[j][0]).join(" & ")).join(", "), extra.pair],
+            ["trophy", "Grand rating", "From every resort, on the travel map", extra.grand],
+            ["compass", condition(g)[0], condition(g)[1], extra.mood],
+            ["journal", "Treasures and teas", "1% for each kind you've found", extra.book],
+            ["g0", "Friends for good", "2% for each guest with a gold frame", extra.friends],
+            ["moon", "Moonlit resorts", "20% each time you reopen one", extra.moon],
           ].map(([icon, name, sub, value]) => (
             <Row
               key={name}
@@ -979,18 +1199,18 @@ function Game() {
     }),
     build: () => ({
       title: "Build",
-      extra: amounts,
+      tabs: true,
       body: (
         <Strip wide={wide} tall={height * 0.4}>
           {shown.map((j) => {
-            const [, icon, , duration] = services[j],
+            const duration = services[j][3],
               l = g.levels[j],
-              buying = l ? bulk(g, j, size) : null,
+              buying = l ? bulk(g, j, 1) : null,
               price = l ? buying.price : cost(g, j);
             return (
               <Tile
                 key={j}
-                icon={icon}
+                icon={stationIcon(g, j)}
                 name={names(g, j)}
                 dim={!l}
                 on={i === j}
@@ -1005,10 +1225,9 @@ function Game() {
                     title={
                       l >= 50
                         ? "Max"
-                        : (l
-                            ? "↑" + (buying.n > 1 ? buying.n : "") + " "
-                            : "🔑 ") + fmt(price)
+                        : (l ? "↑ " : "") + fmt(price)
                     }
+                    icon={l ? null : "key"}
                     label={
                       l >= 50
                         ? names(g, j) + " is at max level"
@@ -1028,7 +1247,7 @@ function Game() {
           {services.length > shown.length && (
             <V style={{ ...mid, width: 110 }}>
               <T n={13} c={soft}>
-                {"🔒 " + (services.length - shown.length) + " more"}
+                {services.length - shown.length + " more"}
               </T>
             </V>
           )}
@@ -1036,18 +1255,19 @@ function Game() {
       ),
     }),
     crew: () => ({
-      title: "Crew",
+      title: "Build",
+      tabs: true,
       body: (
         <V style={{ paddingHorizontal: 10, gap: 4 }}>
           <V style={{ flexDirection: "row" }}>
-            {crew.map(([name, icon], j) => (
+            {crew.map(([name], j) => (
               <Helper
                 key={j}
                 name={name}
-                icon={icon}
+                icon={"c" + j}
                 price={g.staff[j] < 0 ? hireCost(g, j) : null}
                 level={g.hired[j] ? crewLevel(g, j) : 0}
-                hat={g.hats[j] >= 0 ? hats[g.hats[j]][1] : null}
+                hat={g.hats[j] >= 0 ? "hat" + g.hats[j] : null}
                 on={picked === j}
                 press={() => pickHelper(picked === j ? null : j)}
                 drag={dragHelper(j)}
@@ -1062,16 +1282,16 @@ function Game() {
             <V style={{ gap: 6 }}>
             <V style={{ paddingHorizontal: 4, gap: 3 }}>
               <T n={13}>
-                {(crewLevel(g, picked) >= SKILLED ? "✓ " : "🔒 Lv. " + SKILLED + ": ") +
+                {(crewLevel(g, picked) >= SKILLED ? "✓ " : "At Lv. " + SKILLED + ": ") +
                   secondSkills[picked]}
               </T>
               <T n={13} c={soft}>
-                {"💞 " +
+                {"Friends with " +
                   pairs
                     .filter((p) => p.includes(picked))
                     .map((p) => crew[p.find((j) => j !== picked)][0])
                     .join(" and ") +
-                  " nearby earns +20%"}
+                  ", +20% when close by"}
               </T>
               <T n={13} c={soft}>
                 {"Lv. " +
@@ -1091,8 +1311,9 @@ function Game() {
                     <Button
                       key={k}
                       quiet={g.hats[picked] !== k}
-                      title={k < 0 ? "No hat" : hats[k][1]}
-                      label={(k < 0 ? "No hat" : hats[k][0]) + " for " + crew[picked][0]}
+                      title={k < 0 ? "No hat" : ""}
+                      icon={k < 0 ? null : "hat" + k}
+                      label={(k < 0 ? "No hat" : hats[k]) + " for " + crew[picked][0]}
                       press={() => {
                         effect(false);
                         set((x) => wear(x, picked, k));
@@ -1142,67 +1363,30 @@ function Game() {
         </V>
       ),
     }),
-    supplies: () => ({
-      title: "Supplies",
-      body: (
-        <Strip wide={wide} tall={height * 0.4}>
-          {supplies.map((s, j) => (
-            <Tile
-              key={j}
-              width={118}
-              icon={supplyIcons[j]}
-              name={s}
-              dim={j >= active}
-              on={j === lowest}
-              sub={
-                j >= active
-                  ? "At " + (j + 1) + " stations"
-                  : g.stock[j] + "/" + 12 * g.capacity[j] + " • +" + g.capacity[j] + "/4s"
-              }
-              progress={g.stock[j] / (12 * g.capacity[j])}
-              end={
-                <Button
-                  title={"↑ " + fmt(supplyCost(g, j))}
-                  label={"Expand " + s + " for " + fmt(supplyCost(g, j))}
-                  on={j < active && g.cash >= supplyCost(g, j)}
-                  press={() => {
-                    effect(true);
-                    set((x) => expand(x, j));
-                  }}
-                />
-              }
-            />
-          ))}
-        </Strip>
-      ),
-    }),
     decorate: () => ({
-      title: "Decorate",
-      extra: (
-        <Button
-          quiet
-          title="Use a list"
-          press={() => show("arrange")}
-          style={{ minHeight: 38 }}
-        />
-      ),
+      title: "Build",
+      tabs: true,
       body: (
         <>
           <Strip wide={wide} tall={height * 0.4}>
             {ornaments.map((name, kind) => {
               const open = unlocked(g, kind),
                 placed = g.decor.filter((o) => o.kind === kind).length;
+              // Another month's decorations stay out of sight until they're owned.
+              if (!open && kind >= SEASONAL && kind !== SEASONAL + (monthOf(g.stamp) % 12)) return null;
               return (
                 <Tile
                   key={name}
                   width={104}
-                  icon={open ? ornamentIcons[kind] : "🎁"}
+                  icon={"o" + kind}
                   name={name}
                   dim={!open}
                   on={placed >= 3}
                   sub={
                     !open
-                      ? "From " + giver(kind)
+                      ? kind >= SEASONAL && kind < SEASONAL + 12
+                        ? months[kind - SEASONAL]
+                        : "From " + giver(kind)
                       : placed >= 3
                         ? "Set of " + placed + " ✓"
                         : placed + "/3 for a set"
@@ -1255,7 +1439,7 @@ function Game() {
             return (
               <Row
                 key={name}
-                icon={ornamentIcons[kind]}
+                icon={"o" + kind}
                 name={name}
                 sub={g.decor.filter((o) => o.kind === kind).length + " placed"}
                 end={
@@ -1290,46 +1474,12 @@ function Game() {
       ),
     }),
     package: () => ({
-      title: d.title,
+      title: "Goal: " + d.title,
       body: (
         <ScrollView style={list}>
-          <V style={{ ...row, paddingBottom: 4 }}>
-            {[listed(g), offer(g)].map((x, k) => (
-              <B
-                key={k}
-                label={
-                  (k === g.choice ? "Doing " : "Switch to ") + x.title
-                }
-                aria-pressed={k === g.choice}
-                disabled={k !== g.choice && !!g.deadline}
-                press={() => {
-                  if (k === g.choice) return;
-                  effect(false);
-                  set((y) => choose(y, k));
-                }}
-                style={{
-                  flex: 1,
-                  gap: 2,
-                  minHeight: 54,
-                  borderRadius: 20,
-                  paddingHorizontal: 8,
-                  backgroundColor: k === g.choice ? mint : "#ffffff90",
-                }}
-              >
-                <T n={14} bold>
-                  {x.title}
-                </T>
-                <T n={12} c={soft}>
-                  {k
-                    ? "⭐ + 3 ♥ " + guests[x.friend][1]
-                    : "⭐ + " + fmt(x.bonus) + " 🪙"}
-                </T>
-              </B>
-            ))}
-          </V>
           <Info>
             {d.alt ? d.text + ": " + d.progress + " of " + d.target + "." + (d.ready ? "" : " Switching starts the count over.") : d.target +
-              " visits at each station, at level " +
+              " guests at each station, at level " +
               d.tier +
               " or higher" +
               (d.limit ? ", within 90 seconds." : ".")}
@@ -1337,7 +1487,7 @@ function Game() {
           {d.ids.map((j) => (
             <Row
               key={j}
-              icon={services[j][1]}
+              icon={stationIcon(g, j)}
               name={names(g, j)}
               sub={
                 (g.levels[j] ? "Level " + g.levels[j] : "Not built") +
@@ -1357,8 +1507,26 @@ function Game() {
               }
             />
           ))}
+          {!g.deadline && (
+            <Row
+              icon="gift"
+              name="Not in the mood?"
+              sub={"Try “" + other.title + "” for the same star"}
+              end={
+                <Button
+                  quiet
+                  title="Swap"
+                  label={"Switch to " + other.title}
+                  press={() => {
+                    effect(false);
+                    set((x) => choose(x, g.choice ? 0 : 1));
+                  }}
+                />
+              }
+            />
+          )}
           <Row
-            icon="⭐"
+            icon="star"
             name="Reward"
             sub={
               "1 star, " +
@@ -1384,13 +1552,23 @@ function Game() {
     }),
     looks: () => ({
       title: names(g, i) + " looks",
+      extra: extra.total >= 0.005 && (
+        <Button
+          quiet
+          title={"+" + Math.round(extra.total * 100) + "%"}
+          icon="sparkle"
+          label={"Bonuses, plus " + Math.round(extra.total * 100) + " percent"}
+          press={() => show("bonus")}
+          style={{ minHeight: 38 }}
+        />
+      ),
       body: (
         <Strip wide={wide} tall={height * 0.4}>
           {tiers.map((n, j) => (
             <Tile
               key={n}
               width={112}
-              icon={g.levels[i] >= n ? services[i][1] : "🔒"}
+              icon={g.levels[i] >= n ? stationIcon(g, i) : "lock"}
               name={looks[j]}
               sub={g.levels[i] >= n ? "Built ✓" : "Level " + n}
               on={j === pending}
@@ -1400,30 +1578,77 @@ function Game() {
       ),
     }),
     spa: () => ({
-      title: resorts[g.place][1] + " " + resorts[g.place][0],
-      extra: (
-        <Button
-          quiet
-          title="Settings"
-          press={() => showSettings(true)}
-          style={{ minHeight: 38 }}
-        />
-      ),
+      title: "Menu",
       body: (
         <>
-          <Info style={{ paddingHorizontal: 18 }}>
-            {challenges[g.place] +
-              " " +
-              rating +
-              "% satisfaction over " +
-              fmt(g.served) +
-              (g.served === 1 ? " treatment." : " treatments.")}
-          </Info>
-          <Strip wide={wide} tall={height * 0.4}>
-            {guests.map(([name], j) => (
-              <Guest key={name} g={g} kind={j} />
+          <ScrollView style={{ paddingHorizontal: 10, maxHeight: height * 0.4 }}>
+            {[
+              ["compass", "Settings", "Sound, motion and backup", () => showSettings(true)],
+              ["lantern", "How to play", "Who's who, and what to do", () => meet(true)],
+            ].map(([icon, name, sub, press]) => (
+              <Row
+                key={name}
+                icon={icon}
+                name={name}
+                sub={sub}
+                end={
+                  <Button
+                    quiet
+                    title="Open"
+                    label={name}
+                    press={() => {
+                      show(null);
+                      press();
+                    }}
+                  />
+                }
+              />
             ))}
-          </Strip>
+            <Row
+              icon="camera"
+              name="Photo mode"
+              sub="Take a picture of your spa"
+              end={
+                <Button
+                  quiet
+                  title="Open"
+                  label="Open photo mode"
+                  press={() => {
+                    show(null);
+                    takePhoto(true);
+                  }}
+                />
+              }
+            />
+            {(g.place < g.highest || g.highest === resorts.length - 1) && g.moons[g.place] < 4 && (
+              <Row
+                icon="moon"
+                name="Reopen by moonlight"
+                sub={
+                  canReopen(g)
+                    ? "Stations start again. Every fee gains 20% for good"
+                    : "Every station at level " + moonLevel(g) + ", with all its stars"
+                }
+                end={
+                  <Button
+                    title={sure ? "Tap again" : "Reopen"}
+                    on={canReopen(g)}
+                    press={() => {
+                      if (!sure) {
+                        askReopen(true);
+                        return;
+                      }
+                      effect(true, fanfare);
+                      set(reopen);
+                      show(null);
+                      cameraTo("all");
+                      arrive({ place: g.place, note: "Reopened by moonlight" });
+                    }}
+                  />
+                }
+              />
+            )}
+          </ScrollView>
         </>
       ),
     }),
@@ -1434,24 +1659,38 @@ function Game() {
     celebrate((n) => n + 1);
     if (!still) fly((n) => n + 1);
     closer(claim(g));
-    notify("⭐ +1 star and " + fmt(d.bonus) + " coins", 2400);
     if (panel === "package") show(null);
   }
+  function land(j) {
+    const first = j > g.highest;
+    effect(first, first ? fanfare : undefined);
+    arrive({ place: j, first });
+    if (first) celebrate((n) => n + 1);
+    set((x) => visit(x, j));
+    cameraTo("all");
+  }
   const tray = panel && !editing ? trays[panel]() : null;
+  // The same four buttons from the first minute, so nothing has to be looked for.
   const dock = [
-    ["build", "🔨", "Build", locked.length && g.cash >= cost(g, locked[0])],
     [
-      "crew",
-      "🐾",
-      "Crew",
-      // Someone who came along has nothing to do yet.
-      g.hired.some((h, j) => h && g.staff[j] < 0) &&
-        g.levels.some((l, j) => l && !g.staff.includes(j)),
+      "build",
+      "Build",
+      (locked.length && g.cash >= cost(g, locked[0])) ||
+        // Someone who came along has nothing to do yet.
+        (g.hired.some((h, j) => h && g.staff[j] < 0) && g.levels.some((l, j) => l && !g.staff.includes(j))),
     ],
-    ["supplies", "🧺", "Supplies", lowest >= 0],
-    ["decorate", "🌷", "Decorate", false],
-    ["travel", "🗺️", "Travel", next?.earned && g.cash >= next.price],
+    ["games", "Games", false, !on.games && "Games open with your second station"],
+    ["story", "Story", teller >= 0 || g.tickets > 0 || weekly(g).ready],
+    ["travel", "Travel", next?.earned && g.cash >= next.price, !on.travel && "Travel opens at 4 stars"],
   ];
+  // The four parts of Build. Each stays in its place, open or not.
+  const tabs = [
+    ["build", "Stations"],
+    ["crew", "Helpers", !on.crew && "Helpers come with your second station"],
+    ["decorate", "Decor", !on.decorate && "Decorations open at 2 stars"],
+    ["move", "Move", !on.crew && "Build a second station first"],
+  ];
+  const covered = !g.met || meeting || story || play || home || photo || ending || journal || arcade || travel;
   const across = { width: "100%", maxWidth: wide ? 640 : 460, alignSelf: "center" };
   return (
     <Place.Provider value={g.place}>
@@ -1481,25 +1720,22 @@ function Game() {
             gap: 7,
           }}
         >
-          {!editing && (
+          {!editing && !arranging && !covered && (
             <V
               pointerEvents="box-none"
-              style={{ ...row, justifyContent: "space-between" }}
+              style={{ ...row, gap: 7 }}
             >
-              <Glass style={{ borderRadius: 24, flexShrink: 1 }}>
+              <Glass style={{ borderRadius: 24 }}>
                 <B
-                  label={resorts[g.place][0] + ", " + starText + " stars. Spa details and settings"}
-                  aria-expanded={panel === "spa"}
-                  press={() => show(panel === "spa" ? null : "spa")}
+                  label={resorts[g.place][0] + ", " + starText + " stars. Your goal"}
+                  aria-expanded={panel === "package"}
+                  press={() => show(panel === "package" ? null : "package")}
                   style={{ ...row, height: 45, paddingHorizontal: 14, gap: 7 }}
                 >
-                  <Text style={{ fontSize: 18 }}>{resorts[g.place][1]}</Text>
-                  {width >= 360 && (
-                    <T bold style={{ flexShrink: 1 }}>
-                      {resorts[g.place][0]}
-                    </T>
-                  )}
-                  <T n={15}>★ {starText}</T>
+                  <Icon name={g.pages >= g.place * 4 + 4 ? "lantern" : "unlit"} size={30} />
+                  <T n={17} bold>
+                    {"★ " + starText}
+                  </T>
                 </B>
               </Glass>
               <Glass
@@ -1513,76 +1749,43 @@ function Game() {
                   paddingHorizontal: 14,
                 }}
               >
-                <Text style={{ fontSize: 17 }}>🪙</Text>
+                <Icon name="coin" size={26} />
                 <Animated.View style={{ transform: [{ scale: bump }] }}>
                   <T n={19} bold>
                     {fmt(g.cash)}
                   </T>
                 </Animated.View>
               </Glass>
+              <V style={{ flex: 1 }} />
+              <Glass style={{ borderRadius: 24 }}>
+                <B
+                  label="Menu"
+                  aria-expanded={panel === "spa"}
+                  press={() => show(panel === "spa" ? null : "spa")}
+                  style={{ ...mid, width: 48, height: 45, gap: 4 }}
+                >
+                  {[0, 1, 2].map((k) => (
+                    <V key={k} style={{ width: 20, height: 3, borderRadius: 2, backgroundColor: pine }} />
+                  ))}
+                </B>
+              </Glass>
             </V>
           )}
-          {!editing && !(compact && panel) && (
-            <Glass
-              style={{
-                alignSelf: "flex-start",
-                borderRadius: 22,
-                maxWidth: "100%",
-                ...(d.ready && { backgroundColor: gold }),
-              }}
-            >
-              <B
-                label={
-                  d.ready
-                    ? "Claim reward for " + d.title
-                    : "Package, " + d.title + ", " + visits + " of " + goal
-                }
-                aria-expanded={panel === "package"}
-                press={() =>
-                  d.ready ? collect() : show(panel === "package" ? null : "package")
-                }
-                style={{ height: 43, paddingHorizontal: 14, gap: 4, minWidth: 176 }}
-              >
-                <T n={14} bold={d.ready}>
-                  {d.ready
-                    ? "⭐ Claim " + d.title
-                    : "🎁 " +
-                      d.title +
-                      "  " +
-                      (g.deadline ? g.deadline - g.tick + "s" : visits + "/" + goal)}
-                </T>
-                {!d.ready && (
-                  <Bar
-                    value={visits / goal}
-                    style={{ height: 5, alignSelf: "stretch" }}
-                  />
-                )}
-              </B>
-            </Glass>
-          )}
-          {banner && !editing && !panel && <Banner {...banner} />}
-          {tip && !banner && !editing && !panel && (
-            <Glass
-              style={{
-                ...row,
-                alignSelf: "flex-start",
-                maxWidth: 330,
-                borderRadius: 22,
-                paddingLeft: 14,
-                backgroundColor: "#ffeec9f0",
-              }}
-            >
-              <Info style={{ flexShrink: 1, paddingHorizontal: 0, color: pine }}>
-                {tip}
-              </Info>
-              <B
-                label="Hide tips"
-                press={() => set((x) => ({ ...x, guide: false }))}
-                style={{ width: 44, height: 44 }}
-              >
-                <T n={14}>✕</T>
-              </B>
-            </Glass>
+          {/* News waits until the map is back in view. */}
+          {news && !covered ? (
+            <News key={news.id} {...news} still={still} done={() => announce(null)} />
+          ) : (
+            !editing &&
+            !arranging &&
+            !panel &&
+            !covered && (
+              <Banner
+                {...step}
+                action={step.action}
+                label={step.label}
+                press={step.press}
+              />
+            )
           )}
           {/* Always mounted so screen readers announce changes. */}
           <V
@@ -1611,7 +1814,21 @@ function Game() {
             ) : null}
           </V>
         </V>
-        {!editing && (
+        {arranging && !covered && (
+          <Glass
+            style={{ ...across, ...row, position: "absolute", left: 12, right: 12, marginHorizontal: "auto", width: "auto", bottom: safe.bottom + 14, padding: 10, paddingLeft: 18, borderRadius: 30 }}
+          >
+            <V style={{ flex: 1, gap: 1 }}>
+              <T bold>Move stations</T>
+              <T n={13} c={soft}>
+                Drag one to a new spot
+              </T>
+            </V>
+            <Button quiet title="Use buttons" press={() => show("arrange")} />
+            <Button title="Done" label="Done moving" press={() => arrangeMap(false)} />
+          </Glass>
+        )}
+        {!editing && !arranging && !covered && (
           <V
             pointerEvents="box-none"
             onLayout={(e) => setStack(Math.round(e.nativeEvent.layout.height))}
@@ -1631,7 +1848,7 @@ function Game() {
                   press={() => cameraTo("all")}
                   style={{ width: 45, height: 45 }}
                 >
-                  <Text style={{ fontSize: 20 }}>🧭</Text>
+                  <Icon name="compass" size={30} />
                 </B>
               </Glass>
             )}
@@ -1640,11 +1857,36 @@ function Game() {
                 <Tray
                   key={panel}
                   title={tray.title}
+                  icon={tray.icon}
+                  grow={panel === "station"}
                   extra={tray.extra}
                   close={() => show(null)}
                   still={still}
                   hidden={held !== null}
                 >
+                  {tray.tabs && (
+                    <V role="tablist" style={{ ...row, gap: 4, paddingHorizontal: 12, paddingBottom: 8 }}>
+                      {tabs.map(([key, name, why]) => (
+                        <B
+                          key={key}
+                          role="tab"
+                          aria-selected={panel === key}
+                          label={name + (why ? ". " + why : "")}
+                          press={() => {
+                            if (why) return notify(why, 2200);
+                            if (key === "crew" || key === "move") cameraTo("all");
+                            show(key === "move" ? null : key);
+                            if (key === "move") arrangeMap(true);
+                          }}
+                          style={{ flex: 1, height: 40, borderRadius: 20, backgroundColor: panel === key ? pine : "#ffffffa0", opacity: why ? 0.45 : 1 }}
+                        >
+                          <T n={14} c={panel === key ? cream : pine}>
+                            {name}
+                          </T>
+                        </B>
+                      ))}
+                    </V>
+                  )}
                   {tray.body}
                 </Tray>
               </V>
@@ -1662,30 +1904,29 @@ function Game() {
                 paddingHorizontal: 6,
               }}
             >
-              {dock.map(([key, icon, name, alert]) => {
-                const on = key === panel;
+              {dock.map(([key, name, alert, why]) => {
+                const on = key === "build" && tray?.tabs;
                 return (
                   <B
                     key={key}
-                    label={name + (alert ? ", needs attention" : "")}
-                    aria-expanded={key === "travel" ? undefined : on}
+                    label={name + (why ? ". " + why : alert ? ", needs attention" : "")}
+                    aria-expanded={key === "build" ? !!on : undefined}
                     press={() => {
-                      if (key === "travel") {
-                        show(null);
-                        traveling(true);
-                        return;
-                      }
-                      if (key === "crew" && !on) cameraTo("all");
-                      show(on ? null : key);
+                      if (why) return notify(why, 2200);
+                      show(key === "build" && !on ? "build" : null);
+                      if (key === "travel") traveling(true);
+                      if (key === "story") openJournal("story");
+                      if (key === "games") openArcade(true);
                     }}
                     style={{
                       flex: 1,
                       height: 52,
                       borderRadius: 26,
                       backgroundColor: on ? "#98dfbdb0" : "transparent",
+                      opacity: why ? 0.42 : 1,
                     }}
                   >
-                    <Text style={{ fontSize: 21 }}>{icon}</Text>
+                    <Icon name={{ games: "play", story: "journal" }[key] || key} size={31} />
                     <T n={12}>{name}</T>
                     {alert ? (
                       <V
@@ -1725,7 +1966,7 @@ function Game() {
               transform: finger.getTranslateTransform(),
             }}
           >
-            <Text style={{ fontSize: 34 }}>{crew[held][1]}</Text>
+            <Icon name={"c" + held} size={56} />
           </Animated.View>
         )}
         {travel && (
@@ -1739,14 +1980,18 @@ function Game() {
               traveling(false);
               touring(j);
             }}
+            home={
+              on.home
+                ? () => {
+                    traveling(false);
+                    goHome(true);
+                  }
+                : null
+            }
             go={(j) => {
-              const first = j > g.highest;
-              effect(first, first ? fanfare : undefined);
-              arrive({ place: j, first });
-              if (first) celebrate((n) => n + 1);
-              set((x) => visit(x, j));
-              cameraTo("all");
               traveling(false);
+              if (still) land(j);
+              else embark(j);
             }}
           />
         )}
@@ -1766,36 +2011,126 @@ function Game() {
             done={() => fly(0)}
           />
         )}
-        {friend && !parcel && !flight && (
-          <Friend {...friend} close={() => thank(null)} />
+        {trip !== null && (
+          <Clouds change={() => land(trip)} done={() => embark(null)} />
         )}
-        {parcel && (
-          <Dialog title={"From " + guests[parcel.kind][0]}>
-            <Image
-              source={photos[parcel.kind]}
-              accessibilityLabel={"Photo of " + guests[parcel.kind][0]}
-              style={{ ...pill, width: 150, height: 150, borderRadius: 28, alignSelf: "center" }}
-            />
-            <T n={26} bold style={{ textAlign: "center" }}>
-              {"🪙 " + fmt(parcel.cash)}
-            </T>
-            <T n={14} c={soft} style={{ textAlign: "center" }}>
-              +3 ♥ • Someone new visits tomorrow
-            </T>
-            <Button title="Thank you!" press={() => openParcel(null)} />
-          </Dialog>
+        {arcade && (
+          <Games g={g} safe={safe} close={() => openArcade(false)} play={startGame} />
         )}
+        {journal && (
+          <Journal
+            g={g}
+            safe={safe}
+            wide={wide}
+            start={journal}
+            close={() => openJournal(null)}
+            read={(x) => {
+              openJournal(null);
+              tellStory({ ...x, kind: "again", back: x.title === chapters.find(([t]) => t === x.title)?.[0] ? "story" : "guests" });
+            }}
+            listen={hearTale}
+            quest={quest}
+            who={() => {
+              openJournal(null);
+              meet(true);
+            }}
+            claim={() => {
+              effect(true, fanfare);
+              set(claimWeek);
+            }}
+            spend={(kind) => {
+              effect(true, sparkle);
+              set((x) => spendTicket(x, kind));
+            }}
+            travel={() => {
+              openJournal(null);
+              traveling(true);
+            }}
+            home={
+              on.home
+                ? () => {
+                    openJournal(null);
+                    goHome(true);
+                  }
+                : null
+            }
+          />
+        )}
+        {home && (
+          <Home
+            g={g}
+            safe={safe}
+            wide={wide}
+            say={notify}
+            set={(change) => {
+              effect(false);
+              set(change);
+            }}
+            close={() => {
+              goHome(false);
+              cameraTo("all");
+            }}
+          />
+        )}
+        {play && (
+          <Play
+            g={g}
+            play={play}
+            result={result}
+            safe={safe}
+            send={(...args) => scene.current?.send(...args)}
+            finish={finishGame}
+            width={width}
+            say={(good) => effect(false, good ? pop : chirp)}
+            again={() => startGame(play.kind)}
+            close={leaveGame}
+          />
+        )}
+        {photo && (
+          <V pointerEvents="box-none" style={{ ...fill, borderWidth: 12, borderColor: "#fffdf5", justifyContent: "flex-end" }}>
+            <V style={{ ...row, alignSelf: "center", paddingBottom: safe.bottom + 14 }}>
+              <Button title="Share photo" icon="camera" press={() => scene.current?.send("photo")} />
+              <Button quiet title="Close" label="Close photo mode" press={() => takePhoto(false)} />
+            </V>
+          </V>
+        )}
+        {story && (
+          <Story key={story.title + story.lines[0]} {...story} still={still} safe={safe} done={finishStory} />
+        )}
+        {(!g.met || meeting) && (
+          <Meet
+            safe={safe}
+            still={still}
+            again={g.met}
+            done={() => {
+              meet(false);
+              set((x) => ({ ...x, met: true }));
+            }}
+          />
+        )}
+        {ending && <Ending close={() => showEnding(false)} />}
         {away && (
           <Dialog title="Welcome back!">
-            <T style={{ textAlign: "center" }}>
-              {"You were away for " + timeAway(away.seconds)}
-            </T>
-            <T n={30} bold style={{ textAlign: "center" }}>
-              {"🪙 +" + fmt(away.cash)}
-            </T>
-            <T n={14} c={soft} style={{ textAlign: "center" }}>
-              {fmt(away.served) + " treatments finished"}
-            </T>
+            <V style={{ ...row, justifyContent: "center", gap: 0 }}>
+              {away.who.map(([, k]) => (
+                <Icon key={k} name={"g" + k} size={76} />
+              ))}
+              {away.helper >= 0 && <Icon name={"c" + away.helper} size={76} />}
+            </V>
+            <Info style={{ textAlign: "center", fontSize: 16, lineHeight: 23, color: pine }}>
+              {(away.helper >= 0 ? crew[away.helper][0] + " looked after things for " : "You were away for ") +
+                timeAway(away.seconds) +
+                "." +
+                (away.who.length
+                  ? " " + away.who.map(([, k]) => guests[k][0]).join(" and ") + " came by most, and " + fmt(away.served) + " guests went home happy."
+                  : "")}
+            </Info>
+            <V style={{ ...row, justifyContent: "center" }}>
+              <Icon name="coin" size={36} />
+              <T n={30} bold>
+                {"+" + fmt(away.cash)}
+              </T>
+            </V>
             {away.seconds > 28800 && (
               <T n={14} c={soft} style={{ textAlign: "center" }}>
                 Your spa earns for up to 8 hours
@@ -1809,16 +2144,17 @@ function Game() {
             {[
               ["sound", "Sound effects"],
               ["music", "Music"],
+              ["nature", "Nature sounds"],
               ["haptics", "Vibration"],
               ["still", "Reduce motion"],
-              ["guide", "Beginner tips"],
+              ...(canRemind ? [["reminders", "Reminders"]] : []),
             ].map(([key, name]) => (
               <Pressable
                 key={key}
                 accessibilityRole="switch"
                 aria-checked={g[key]}
                 aria-label={name}
-                onPress={() => set((x) => ({ ...x, [key]: !x[key] }))}
+                onPress={() => toggle(key)}
                 style={{ ...row, height: 44, justifyContent: "space-between" }}
               >
                 <T>{name}</T>
@@ -1835,6 +2171,22 @@ function Game() {
                 </V>
               </Pressable>
             ))}
+            {canRemind && (blocked || g.reminders) && (
+              <Info style={{ textAlign: "center" }}>
+                {blocked
+                  ? "Allow notifications for this app in your phone's settings first."
+                  : "Two quiet notes after you leave, never at night."}
+              </Info>
+            )}
+            <Button
+              quiet
+              title="Share and back up"
+              icon="letter"
+              press={() => {
+                closeSettings();
+                share(true);
+              }}
+            />
             <Button
               quiet
               title={confirming ? "Tap again to erase everything" : "Start over"}
@@ -1848,8 +2200,10 @@ function Game() {
                   ...restore({ ...initial, stamp: Date.now() }),
                   sound: x.sound,
                   music: x.music,
+                  nature: x.nature,
                   haptics: x.haptics,
                   still: x.still,
+                  reminders: x.reminders,
                 }));
                 closeSettings();
                 show(null);
@@ -1858,6 +2212,23 @@ function Game() {
             />
             <Button title="Done" press={closeSettings} />
           </Dialog>
+        )}
+        {sharing && (
+          <Share
+            g={g}
+            say={notify}
+            close={() => share(false)}
+            visit={(x) => {
+              share(false);
+              visitFriend(x);
+            }}
+            load={(x) => {
+              share(false);
+              show(null);
+              set(advance(x, Date.now()));
+              cameraTo("all");
+            }}
+          />
         )}
       </V>
     </Place.Provider>

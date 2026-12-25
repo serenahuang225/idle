@@ -9,7 +9,17 @@ Three idle games for iOS, Android and the web, built with Expo and React Native,
 
 **Toilet Tycoon**: flush for cash, buy upgrades and hire ducks. Auto-flush unlocks at level 2. Open seven locations, from Starter Stall to Orbital Outhouse, then prestige for a permanent 2× multiplier.
 
-**Bubble Bungalow**: build and arrange up to 19 spa stations on a map, where animal guests walk between them. The map is the whole screen: tap a station to upgrade it, tap a price sign to build, and drag crew where you need them. Manage supplies and complete treatment packages to earn the stars that unlock eight resorts. Look after special guests to befriend them, train a crew that travels with you, decorate for bonuses, and handle a different event at every resort. Stations change appearance at levels 2, 5, 10, 20, 30, 40 and 50.
+**Bubble Bungalow**: Nana Plum has left you her spa and a cold lantern. Follow her across eight resorts, light the lantern at each one, and find out where she went.
+
+- **Always know what's next.** One card at the top names the next step, and the same four buttons stay at the bottom: Build, Games, Story and Travel.
+- **Look after guests by hand.** Hold to pour water, rub sore shoulders, or tap in time. Good care earns coins and stars, and stars move the story on. A spa left to itself earns very little.
+- **Build on the map.** Tap stations to upgrade them, tap a price sign to build, and drag helpers where you need them. To rearrange the spa, open Build, then Move, and drag any station. Stations start as a simple platform, and grow and change appearance at levels 2, 5, 10, 20, 30, 40 and 50.
+- **Get to know ten guests.** Each has five stories to tell, one new story a day.
+- **Play nine small games**: fill a bath, stack sauna stones, massage in rhythm, blend tea, turn a garden until its path joins, and wait for koi. Three are puzzles that get harder: a towel tower (Tower of Hanoi), matching tea tins (like Set), and thawing frozen pipes. All of them are optional.
+- **Collect** 36 treasures, 15 teas, monthly decorations, and furniture for your own bungalow.
+- **Reopen finished resorts** by moonlight for a new look and a permanent bonus.
+
+The story takes about six weeks at 15 minutes a day. Nothing is lost by missing a day. Players can turn on up to two quiet reminders in Settings; on Android these need a development build, not Expo Go.
 
 **Teahouse Tower**: run a ten-floor tea house for spirits on a sea cliff. Leaves, water and guests move at the pace of the slowest step, so choose what to upgrade. Discover 28 blends, hire ten helpers, befriend 18 guests, and handle lantern festivals, storms and honored visitors. Now and then a sky whale drops off a whole crowd. Zoom into any room, spin the tower all the way around, or close its front to see it from outside. Take photos, or add your own, and keep them in a memory book on your device. Floors start run-down and get repaired as you upgrade them: rooms change at levels 5, 15, 30, 50, 75 and 100. Fix up 17 side rooms for bonuses, and train helpers to learn talents.
 
@@ -63,7 +73,8 @@ mobile/        Toilet Tycoon Expo app
 spa/           Bubble Bungalow Expo app
 tea/           Teahouse Tower Expo app
 scenes/        Three.js source for each game's 3D scene
-scripts/       Bundle each scene into its app
+scripts/       Bundle each scene, and draw the icons and photos, and make the sounds
+docs/          Play-testing guide
 tests/         Rule checks and browser tests
 screenshots/   Images captured by the tests
 ```

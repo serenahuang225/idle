@@ -12,8 +12,9 @@ npm run spa                       # Bubble Bungalow, port 8082
 npm run tea                       # Teahouse Tower, port 8083
 node scripts/bundle-toilet.mjs    # scenes/toilet -> mobile/room.js
 node scripts/bundle-spa.mjs       # scenes/spa -> spa/room.js
+node scripts/render-icons.mjs     # every spa icon, spa/icons.js and scenes/spa/pictures.js
 node scripts/render-resorts.mjs   # spa/room.js -> spa/resorts/ and spa/guests/ photos
-node scripts/make-sounds.mjs      # music and chimes in spa/sounds/ (macOS only)
+node scripts/make-sounds.mjs      # music, nature and chimes in spa/sounds/ (macOS only)
 node scripts/bundle-tea.mjs       # scenes/tea -> tea/room.js
 node scripts/render-tea.mjs       # character portraits in tea/portraits/
 node scripts/make-tea-sounds.mjs  # music and sounds in tea/sounds/ (macOS only)
@@ -22,6 +23,8 @@ npm run spa-test                  # needs the 8082 server
 node tests/spa/art.mjs            # no server or browser needed
 node tests/spa/saves.mjs          # no server or browser needed
 node tests/spa/delights.mjs       # no server or browser needed
+node tests/spa/story.mjs          # no server or browser needed
+node tests/spa/game.mjs games     # run only the named parts of the browser test
 node tests/spa/pacing.mjs         # no server or browser needed
 npm run tea-test                  # needs the 8083 server, for app.mjs only (also reads tracked spa and toilet screenshots)
 ```
@@ -37,7 +40,15 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only (als
 - The app sends state to the scene by calling `window.pulse(design)`. `design` must be JSON-serializable.
 - Only the spa scene sends messages back: `{ station, action, ... }` goes to `onPick`, then `mapAction` in `spa/index.js`.
 - The spa map fills the screen and the controls float over it. `inset` is the space the controls cover now, so the scene centers in what's left. `frame` is the space they cover with no tray open, and sets the zoomed-out scale.
+- `spa/trails.mjs` works in small units and exports everything `WIDE` times larger, including `shore()`. Saves record it as `land`, and `restore()` spreads out older layouts to match. After changing `WIDE`, also check `SPAN` in `ground.mjs`, the sun's shadow size in `scene.js` and the distances in `spa/game.js` and `delights.js`.
+- Stations move only in Move mode (Build, then Move), because holding and sliding on a station is how guests are cared for. `arranging` in `design` turns it on: touching a station lifts it (`pickUp`, `carry` and `putDown` in `scene.js`), and caring is off. A good drop sends `place`. A bad one eases back and sends `blocked`. Never add a long press to the map for anything but care.
+- Guests walk by `walk` in `scene.js`: the rules give the seconds left, and the scene keeps each guest's own steady progress between ticks. Move anything on the map with `ease(rate, dt)` or `follow`, never by a fixed amount per frame.
 - Dragging crew calls `window.drag(x, y, ok)` and `window.drop(worker)` through the `handle` prop, because state updates are too slow for it. Coordinates are screen pixels, so the scene must start at the top left of the screen.
+- The spa scene is split up: `kit.mjs` (shapes and materials), `animals.mjs`, `furniture.mjs`, `world.mjs` (the map), `land.mjs` (scenery on open ground: six landmarks per resort), `palette.mjs` (colors by resort, moonlight and hour), `ground.mjs`, `halls.mjs` (station buildings), and `stage.mjs` (mini games and the bungalow). When `design.stage` is set, `scene.js` draws the stage instead of the map.
+- Mini games run in the scene. The app sends button presses with `window.play(name)`, and the scene answers with `score`, `beat` and `photo` messages. Tea blending and the puzzles in `spa/Puzzles.js` are React Native only.
+- Text for map labels can hold icons by name, such as `":g2: → :s3:"`. Only icons in `scenes/spa/pictures.js` work there.
+- Paths aren't objects. `ground.mjs` turns `plan.edges` into a texture of distances (`terrain.roads`), and the ground shader draws them as one shape, so bends and joins stay round. Their colors are `path` in `palette.mjs`. Only bridges are built from shapes.
+- The map is lit by the device clock. Pass `hour` in `design` to fix it.
 - Price signs, status bubbles and the placing controls are HTML inside `scenes/spa/scene.js`. Everything else is React Native.
 - `scenes/spa/` imports `spa/trails.mjs`, so changes there affect both the game and the bundle. Rebuild after editing it.
 - `scripts/bundle-spa.mjs` embeds a font from `spa/node_modules`, so install the spa dependencies first.
@@ -45,13 +56,22 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only (als
 ## Game logic
 
 - Toilet Tycoon: income and offline payouts are in `mobile/idle.js`, goals in `mobile/goals.js`. The rest, including rooms, prestige and UI, is in `mobile/index.js`.
-- Bubble Bungalow: all rules are in `spa/game.js`, map layout and pathfinding in `spa/trails.mjs`, milestone names in `spa/transformations.js`. The main screen and its trays are in `spa/index.js`, shared glass components in `spa/ui.js`, and `Crew.js`, `Travel.js` and `Tour.js` hold the rest.
+- Bubble Bungalow: all rules are in `spa/game.js`, map layout and pathfinding in `spa/trails.mjs`, milestone names in `spa/transformations.js`. The main screen and its trays are in `spa/index.js`, shared glass components in `spa/ui.js`, and `Crew.js`, `Travel.js`, `Tour.js`, `Journal.js` (the Story and Games pages), `Home.js` (bungalow), `Play.js` (mini games), `Telling.js` (story scenes) and `Share.js` hold the rest.
+- `spa/story.js` holds all story text: 8 chapters of 4 scenes, 5 tales per guest, and one line per chapter in `aims` (what it's for) and `recaps` (what we learned), which the Story page and chapter titles show. A line is `"Name: words"`. `spa/keepsakes.js` holds the rules for pages, tales, treasures, teas, weekly wishes, months, furniture and game rewards. `game.js` exports them all, so import from there.
+- The dock always shows the same four buttons: Build, Games, Story and Travel. `features(g)` decides which are open; the rest are dim and say when they open. Build has four tabs (Stations, Helpers, Decor, Move). Put anything new inside one of these or the Menu, not in another button.
+- The single card at the top of the map is `step` in `spa/index.js`, in order of urgency. When nothing is urgent, `goalStep()` names the one action that moves the goal along. Add new prompts there instead of adding another box or dialog.
+- `spa/codes.js` packs a save or a postcard of one spa into text. Both are read through `restore()`.
+- `spa/reminders.js` decides what reminders say and when, and `spa/notify.js` schedules them on the phone (`notify.web.js` does nothing). They're off by default, two at most, and set each time the app is hidden. Load `expo-notifications` only inside functions: on Android it throws inside Expo Go.
+- Never punish missing a day. Monthly decorations return each year and can be bought with tickets.
 - `spa/delights.js` holds the tables for friendship, gifts, hats, crew training, resort events and grand rating marks. The rules that use them are in `spa/game.js`, the map drawings in `scenes/spa/delights.mjs`, and the banner, album and celebrations in `spa/Moments.js`.
-- Visitors and resort events start only in live play (`watching` in `advance`), so time away stays predictable. They change through `greet` and `collect`.
+- The main action is looking after guests. `g.asks` lists up to three stations whose guests want something, `spa/care.js` says what and how (hold, rub or tap), the scene plays the gesture in `tend` and sends `care` with a score of 1 to 3, and `care(g, i, score)` pays. A waiting guest's station runs at `WAITING` speed.
+- Requests, visitors and resort events start only in live play (`watching` in `advance`), so time away stays predictable. Visitors and events also wait for the first few stars. They change through `greet` and `collect`.
+- New players see `Meet` (in `Telling.js`) first, then the first story scene after two cares. `g.met` records it. "How to play" in the Menu opens it again.
+- `g.skills` holds each puzzle's level, which rises after a score of 2 or more.
 - Layout bonuses come from `arrangement(g)`, which keeps its last result. Don't call `fee` on altered copies of `g` in a loop: each one works the layout out again.
-- `spa/music.js` loops one track per resort. Browsers allow sound only after a touch, so map taps call the function it returns.
-- Spa pacing: `PRICE_STEP` and `FEE_STEP` scale every price and fee by resort, `starGoals` and the `resorts` prices gate the next one, and `CALM` limits tapping. They are tuned together, so rerun `tests/spa/pacing.mjs` after changing any of them.
-- Anything done by dragging or tapping the spa map also needs a button route for screen readers, such as the Build and Arrange trays.
+- `spa/music.js` loops one track per resort. Browsers allow sound only after a touch, so map taps call the function it returns. `useNature` loops water, wind, steam, birds and crickets, with volumes the scene sends as `ear` when the view moves (`listen` in `scene.js`).
+- Spa pacing: `PRICE_STEP` and `FEE_STEP` scale every price and fee by resort, `starGoals` and the `resorts` prices gate the next one, and `spa/care.js` sets what caring pays against what stations earn alone (`ALONE`, `AWAY`). They are tuned together, so rerun `tests/spa/pacing.mjs` after changing any of them.
+- Anything done by dragging or tapping the spa map also needs a button route for screen readers, such as the Build tray and the arrange tray ("Use buttons" in Move mode).
 - State updates return new objects. Actions that aren't allowed return the same `g`, and tests rely on that.
 - Time is driven by timestamps. The same `advance` handles live ticks and offline catch-up, capped at 28,800 seconds.
 
@@ -76,7 +96,10 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only (als
 
 ## Things that must stay in sync
 
+- `scenes/spa/sizes.mjs` sets how big and how high a station is at each look, up to `GRAND` (`spa/trails.mjs`), and `built` in `scene.js` sets how much of its building it has. A new one has none. `scenes/spa/bases.mjs` gives each station its own ground shape. After changing sizes or shapes, check that all 19 still fit at every resort. `settle` moves saved stations and decorations that no longer fit, and `restore()` calls it.
 - `shore()` in `spa/trails.mjs` and the fragment shader in `scenes/spa/ground.mjs` both define the shoreline.
+- Icons are drawn from the 3D models: `Icon` takes a name such as `s0` (station), `g2` (guest), `o14` (ornament) or `t5` (treasure). After changing a model, ornament, treasure or furniture list, rerun `scripts/render-icons.mjs`.
+- macOS ignores letter case in file names, so `spa/story.js` and a `Story.js` would overwrite each other. The scene component is `Telling.js`.
 - Station 18 is the house special and changes with the resort. Its milestone track and art index is `18 + place`.
 - Milestone levels (2, 5, 10, 20, 30, 40, 50) are in `spa/transformations.js` and hardcoded again in `scenes/spa/scene.js`.
 - `gifts`, `spa/guests/*.jpg` and the hearts in saves all use the order of `guests`. Ornament kinds match the drawings in `scenes/spa/world.mjs`, and event order matches `things` in `scenes/spa/delights.mjs`.
@@ -88,5 +111,5 @@ npm run tea-test                  # needs the 8083 server, for app.mjs only (als
 - Old saves must keep loading. Give new fields a default in `initial`, and in `fresh()` for per-resort spa state. Spa migrations and validation go in `restore()`, which must accept any saved object.
 - The spa loads and saves only through `spa/save.js`. It keeps `snooze1-backup`, refreshed about once a minute, and moves unreadable saves to `snooze1-damaged`. If storage can't be read, autosave stays off so nothing is overwritten.
 - The spa saves every 10 seconds, when the app is hidden, and at once when anything in `choices()` (`spa/index.js`) changes. Add new player decisions there. Tests that write a save must do it before the page loads, because leaving a page saves too.
-- Settings (`sound`, `haptics`, `still`, `guide`) are saved with the spa game state. `still` also reaches the scene, which must honor it in new animations.
-- Saves refer to stations, upgrades, resorts and collectibles by array index, and to goals by numeric ID. Append new ones; don't reorder. Spa code also hardcodes 18 as the house special, so adding a station needs extra care.
+- Settings (`sound`, `music`, `nature`, `haptics`, `still`, `guide`, `reminders`) are saved with the spa game state. `still` also reaches the scene, which must honor it in new animations.
+- Saves refer to stations, upgrades, resorts, collectibles, story pages, tales, treasures, teas and furniture by array index, and to goals by numeric ID. Append new ones; don't reorder. Spa code also hardcodes 18 as the house special, so adding a station needs extra care.

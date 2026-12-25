@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Image, Platform, ScrollView, View as V } from "react-native";
-import { B, Button, Glass, Info, T, fmt, mid, pill, row, shadow, soft } from "./ui";
+import { B, Button, Glass, Icon, Info, T, fmt, mid, pill, row, shadow, soft } from "./ui";
 const { challenges, grandRating, meritsAt, nextResort, resorts } = require("./game");
 const { events, merits } = require("./delights");
 const pictures = [
@@ -16,7 +16,7 @@ const pictures = [
 const STEP = 158,
   SIZE = 128;
 // All eight resorts as islands along one sea route.
-export default function Travel({ g, safe, width, still, close, go, tour }) {
+export default function Travel({ g, safe, width, still, close, go, tour, home }) {
   const [at, pick] = useState(g.place);
   const enter = useRef(new Animated.Value(still ? 1 : 0)).current;
   const next = nextResort(g);
@@ -88,7 +88,7 @@ export default function Travel({ g, safe, width, still, close, go, tour }) {
               />
             )),
           )}
-          {resorts.map(([name, icon], j) => (
+          {resorts.map(([name], j) => (
             <B
               key={j}
               label={
@@ -132,8 +132,12 @@ export default function Travel({ g, safe, width, still, close, go, tour }) {
                   paddingHorizontal: 11,
                 }}
               >
+                <Icon
+                  name={j > g.highest ? "lock" : g.pages >= j * 4 + 4 ? "lantern" : "unlit"}
+                  size={20}
+                />
                 <T n={14} bold>
-                  {(j > g.highest ? "🔒" : icon) + " " + name}
+                  {name + (g.moons[j] ? " ☾".repeat(g.moons[j]) : "")}
                 </T>
               </Glass>
             </B>
@@ -152,12 +156,24 @@ export default function Travel({ g, safe, width, still, close, go, tour }) {
         }}
       >
         <Glass
-          style={{ ...mid, height: 44, borderRadius: 22, paddingHorizontal: 16 }}
+          style={{ ...row, gap: 5, height: 44, borderRadius: 22, paddingHorizontal: 14 }}
         >
           <T bold accessibilityRole="header">
-            {"🗺️ Travel  🏆 " + grandRating(g) + "/40"}
+            Travel
+          </T>
+          <Icon name="trophy" size={24} />
+          <T n={14} aria-label={"Grand rating " + grandRating(g) + " of 40"}>
+            {grandRating(g) + "/40"}
           </T>
         </Glass>
+        {home && (
+          <Glass style={{ borderRadius: 22 }}>
+            <B label="Go to your bungalow" press={home} style={{ ...row, gap: 5, height: 41, paddingHorizontal: 13 }}>
+              <Icon name="home" size={26} />
+              <T>Home</T>
+            </B>
+          </Glass>
+        )}
         <Glass style={{ borderRadius: 22 }}>
           <B
             label="Close travel"
@@ -191,8 +207,7 @@ export default function Travel({ g, safe, width, still, close, go, tour }) {
         </Info>
         {opened && (
           <T n={13} style={{ marginBottom: 6 }}>
-            {"🏆 " +
-              marks.filter(Boolean).length +
+            {marks.filter(Boolean).length +
               "/5 " +
               (todo < 0 ? "Perfect resort!" : "Next: " + merits[todo])}
           </T>
