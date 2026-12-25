@@ -9,7 +9,7 @@ Two idle games for iOS, Android and the web, built with Expo and React Native, w
 
 **Toilet Tycoon**: flush for cash, buy upgrades and hire ducks. Auto-flush unlocks at level 2. Open seven locations, from Starter Stall to Orbital Outhouse, then prestige for a permanent 2× multiplier.
 
-**Bubble Bungalow**: build and arrange up to 19 spa stations on a map, where animal guests walk between them. Assign staff, manage supplies and complete treatment packages across eight resorts. Stations change appearance at levels 2, 5, 10, 20, 30, 40 and 50.
+**Bubble Bungalow**: build and arrange up to 19 spa stations on a map, where animal guests walk between them. The map is the whole screen: tap a station to upgrade it, tap a price sign to build, and drag crew where you need them. Manage supplies and complete treatment packages to earn the stars that unlock eight resorts. Look after special guests to befriend them, train a crew that travels with you, decorate for bonuses, and handle a different event at every resort. Stations change appearance at levels 2, 5, 10, 20, 30, 40 and 50.
 
 Both games save on the device and pay up to eight hours of offline earnings.
 

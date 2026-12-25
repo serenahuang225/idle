@@ -2,6 +2,7 @@ import { ground } from "./ground.mjs";
 import { layoutSites,validSpot, trails } from "../../spa/trails.mjs";
 import { art } from "./art.mjs";
 import { landscape } from "./world.mjs";
+import { delights } from "./delights.mjs";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 const scene = new T.Scene(),
@@ -11,6 +12,8 @@ document.body.style =
   "margin:0;overflow:hidden;touch-action:none;user-select:none";
 const canvas = r.domElement;
 canvas.style.touchAction = "none";
+canvas.setAttribute("role", "img");
+canvas.setAttribute("aria-label", "Spa map");
 document.body.append(canvas);
 const sun = new T.DirectionalLight(0xffedcf, 2.1);
 sun.position.set(5, 11, 6);
@@ -18,11 +21,16 @@ scene.add(sun, new T.HemisphereLight(0xfffbeb, 0xd9cdff, 1.98));
 const geos = [
   new T.SphereGeometry(1, 16, 12),
   new RoundedBoxGeometry(1, 1, 1, 1, 0.1),
-  new T.CylinderGeometry(1, 1, 1, 24),
-  new T.TorusGeometry(1, 0.039, 8, 32),
+  new T.CylinderGeometry(1, 1, 1, 16),
+  new T.TorusGeometry(1, 0.039, 6, 28),
   new T.ConeGeometry(1, 1, 12),
   new T.OctahedronGeometry(1),
   new T.DodecahedronGeometry(1),
+  // Simpler spheres for small details, chosen by size in put().
+  new T.SphereGeometry(1, 12, 8),
+  new T.SphereGeometry(1, 8, 6),
+  // Smoother cylinder for large round platforms.
+  new T.CylinderGeometry(1, 1, 1, 32),
 ];
 const obj = new T.Object3D(),
   paint = new T.Color();
@@ -64,14 +72,25 @@ function begin(b) {
   for (const m of b) m.count = 0;
 }
 function commit() {
-  for (const m of batch) {
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }
+  // Send only the slots in use. An empty range would upload the whole buffer.
+  for (const m of batch)
+    if (m.count)
+      for (const a of [m.instanceMatrix, m.instanceColor]) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, m.count * a.itemSize);
+        a.needsUpdate = true;
+      }
 }
 function put(k, x, y, z, w, h, d, c, a = 0, b = 0, f = 0) {
-  let m = batch[k],
-    n = m.count++;
+  if (k === 0) {
+    const size = Math.max(w, h, d) * scale;
+    if (size < 0.24) k = 8;
+    else if (size < 0.65) k = 7;
+  }
+  if (k === 2 && Math.max(w, d) * scale > 1.4) k = 9;
+  const m = batch[k];
+  if (m.count >= m.instanceMatrix.count) return;
+  const n = m.count++;
   obj.position.set(
     ox + scale * (x * cos + z * sin),
     oy + y * scale,
@@ -117,6 +136,7 @@ const colors = [
   0x81a6e4,
   0xff6138,
 ];
+const extras = delights({ put, origin, ball, cyl, ring });
 const themes = [
   0x86c57b, 0xffda85, 0xdeefff, 0xffb4c8, 0xffc276, 0x4abebf, 0xe4d7ff,
   0x5d5b97,
@@ -129,7 +149,8 @@ let data,
   turn = 0.23,
   center = { x: 0, z: 0 },
   sites = [],
-  next = -1,
+  plots = [],
+  lift = 0,
   crossings = [],
   bounds = 10,
   focus = { x: 0, z: 0, zoom: 1 },
@@ -143,11 +164,12 @@ let data,
 function frame() {
   const aspect = innerWidth / innerHeight,
     h = bounds / focus.zoom;
+  // `lift` centres the view in the space the floating controls leave free.
   Object.assign(cam, {
     left: (-h * aspect) / 2,
     right: (h * aspect) / 2,
-    top: h / 2,
-    bottom: -h / 2,
+    top: h / 2 - lift * h,
+    bottom: -h / 2 - lift * h,
   });
   const overview = Math.min(1, Math.max(0, (bounds / focus.zoom - 11) / 10));
   cam.position.set(
@@ -166,11 +188,16 @@ function resize() {
   if (data) fit();
   frame();
 }
+// Height left between controls covering the top and bottom of the screen.
+const free = (inset) =>
+  Math.max(innerHeight * 0.3, innerHeight - (inset?.top || 0) - (inset?.bottom || 0));
+const TIERS = [2, 5, 10, 20, 30, 40, 50];
+const stage = (level) => TIERS.filter((n) => level >= n).length;
 function fit() {
   const all = points
     .filter(Boolean)
     .concat(crossings.flatMap((e) => [e.a, e.b].map(([x, z]) => ({ x, z }))));
-  if(data.labels&&sites[next])all.push(sites[next]); if(data.decor)all.push(...data.decor);
+  for (const i of plots) if (sites[i]) all.push(sites[i]); if(data.decor)all.push(...data.decor);
   const c = Math.cos(turn),
     s = Math.sin(turn);
   const u = all.map((a) => a.x * c - a.z * s),
@@ -180,7 +207,7 @@ function fit() {
   center = { x: mid(u) * c + mid(v) * s, z: mid(v) * c - mid(u) * s };
   bounds = Math.max(
     ((span(u) + 10) * innerHeight) / innerWidth,
-    span(v) * 0.78 + 11,
+    ((span(v) * 0.78 + 11) * innerHeight) / free(data.frame),
   );
   if (target.zoom === 1) target = { ...center, zoom: 1 };
 }
@@ -217,11 +244,9 @@ const world = landscape(kit),
   decor = art(kit);
 const track = (i) => (i === 18 ? 18 + data.place : i);
 let walkRoutes = new Map();
-function terrace(i) {
-  const { x, z } = points[i],
-    l = data.levels[i],
-    c = colors[i] || themes[data.place],
-    t = [2, 5, 10, 20, 30, 40, 50].filter((n) => l >= n).length;
+function terrace(i, { x, z } = points[i], l = data.levels[i]) {
+  const c = colors[i] || themes[data.place],
+    t = stage(l);
   world.island(x, z, i);
   if (i === 1) {
     for (let j = -6; j <= 6; j++) {
@@ -328,7 +353,13 @@ function layout() {
     geography = key;
     sites=layoutSites(data);
     points = [];
-    next = data.levels.findIndex((l) => !l);
+    // Offer the three cheapest closed stations. Tours have no prices.
+    plots = data.prices
+      ? data.levels
+          .flatMap((l, i) => (l ? [] : [i]))
+          .sort((a, b) => data.prices[a] - data.prices[b])
+          .slice(0, 3)
+      : [];
     data.levels.forEach((l, i) => {
       if (l) points[i] = sites[i];
     });
@@ -345,7 +376,8 @@ function layout() {
     extentZ,
     points,
     plan,
-data.labels && sites[next],data.decor,
+    plots.map((i) => sites[i]).filter(Boolean),
+    data.decor,
   );
 data.decor?.forEach(world.ornament);points.forEach((_, i) => terrace(i));
   commit();
@@ -490,6 +522,7 @@ function animal(
     !staff && [2, 3].includes(kind) ? 0xff8700 : dark,
   );
   if (staff) {
+    if (station === -1 && size > 0.9) extras.hat(data.hats?.[job]);
     box(0, 0.74, 0.492, 0.54, 0.33, 0.055, cream);
     box(0, 0.75, 0.526, 0.19, 0.066, 0.03, leaf);
     box(0, 0.75, 0.53, 0.07, 0.19, 0.03, leaf);
@@ -538,12 +571,15 @@ function path(w, t) {
     left -= lengths[j];
   }
 }
-function animate(t) {
+function animate(real) {
+  // Reduced motion freezes idle movement but guests still travel.
+  const t = data.still ? 0 : real;
   begin(live);
 world.motion(t)
  if(edit?.spot){
  const {x,z}=edit.spot
  if(edit.kind>=0)world.ornament({...edit.spot,kind:edit.kind})
+ else terrace(edit.i,edit.spot,Math.max(1,data.levels[edit.i]))
  origin(x,0,z)
  const color=allowed()?0x11ffc0:0xff3441,r=edit.kind<0?4.7:1.7
  ring(0,.34,0,r,color)
@@ -551,6 +587,44 @@ world.motion(t)
  function orbMarker(j){const a=j*tau/12+t*.0003;ball(r*Math.cos(a),.6,r*Math.sin(a),.16,.16,.16,color)}
  origin()
  }
+  const cheering = party && real - party < 3200 && !data.still;
+  if (party) {
+    const p = (real - party) / 3200;
+    if (p > 1) party = 0;
+    else extras.party(points.filter(Boolean), Math.max(0, p), data.still, T.MathUtils.clamp(bounds / focus.zoom / 15, 0.6, 1.8));
+  }
+  if (data.event && !edit) {
+    extras.event(data.place, data.event.spots, t);
+    if (!data.still)
+      extras.sky(
+        data.place,
+        focus,
+        (bounds / focus.zoom) * 0.62 * Math.max(1, innerWidth / innerHeight),
+        t,
+      );
+  }
+  const guest = data.visitor;
+  if (guest && points[guest.at]) {
+    const { x, z } = points[guest.at],
+      hop = data.still ? 0 : 0.35 * Math.abs(Math.sin(t * 0.005));
+    const px = x - 2.1,
+      pz = z + 2.7;
+    origin(px, 0, pz);
+    ring(0, 0.4, 0, 1.15 + 0.1 * Math.sin(t * 0.006), gold);
+    for (let j = 0; j < 7; j++) {
+      const a = (j * tau) / 7 + t * 0.0012,
+        up = (t * 0.0005 + j * 0.31) % 1;
+      put(5, 1.1 * Math.cos(a), 0.4 + 2.6 * up, 1.1 * Math.sin(a), 0.13 * (1 - up), 0.2 * (1 - up), 0.13 * (1 - up), gold);
+    }
+    animal(guest.kind, px, 0.42 + hop, pz, 0.2, t, 1.1, true);
+    const goal = points[guest.want];
+    if (goal) {
+      origin(goal.x, 0, goal.z);
+      ring(0, 0.55, 0, 3.7 + 0.2 * Math.sin(real * 0.006), gold);
+      put(4, 0, 6.1 + 0.35 * Math.sin(real * 0.006), 0, 0.6, 1.1, 0.6, gold, Math.PI);
+    }
+    origin();
+  }
   const close = focus.zoom > 1.4;
   points.forEach(({ x, z }, i) => {
     if (
@@ -563,7 +637,8 @@ world.motion(t)
     const chosen = i === data.selected,
       age = (t - burst) / 1000;
     const jump =
-      chosen && age < 0.6 ? 0.32 * Math.sin(Math.max(0, age) * 5.236) : 0;
+      (chosen && age < 0.6 ? 0.32 * Math.sin(Math.max(0, age) * 5.236) : 0) +
+      (cheering ? 0.75 * Math.abs(Math.sin(real * 0.008 + i)) : 0);
     origin(x, 0, z);
     if (chosen) ring(0, 0.31, 0, 2.9 + 0.046 * Math.sin(t * 0.004), 0xffd337);
     const y =
@@ -572,6 +647,39 @@ world.motion(t)
         : [2, 5, 8, 9, 11, 12, 13, 15, 16].includes(i)
           ? 1.19
           : 0.77;
+    if (data.progress) {
+      const part =
+        data.progress[i] + data.rate[i] * Math.min(1, (real - arrived) / 1000);
+      for (let j = 0; j < Math.min(1, part) * 28; j++) {
+        const a = (j / 28) * tau;
+        ball(3.2 * Math.sin(a), 0.4, 3.2 * Math.cos(a), 0.15, 0.1, 0.15, 0x2fdca6);
+      }
+    }
+    if (drag?.ok[i]) {
+      const on = drag.over === i;
+      ring(0, 0.5, 0, (on ? 3.9 : 3.5) + 0.12 * Math.sin(real * 0.007), on ? gold : white);
+    }
+    if (moment?.i === i) {
+      const p = (real - moment.at) / 1900;
+      if (p > 1) moment = null;
+      else
+        for (let j = 0; j < 40; j++) {
+          const a = j * 2.4,
+            out = (1.2 + (j % 5) * 0.75) * Math.min(1, p * 2.4),
+            size = 0.2 * (1 - p * 0.7);
+          put(
+            5,
+            out * Math.sin(a),
+            1.6 + 7.5 * p * (1.15 - p) * (1.3 + (j % 4) * 0.3),
+            out * Math.cos(a),
+            size,
+            size * 1.6,
+            size,
+            [gold, pink, sea, white][j % 4],
+            p * 9 + j,
+          );
+        }
+    }
     const job = data.staff.indexOf(i);
     if (job >= 0) {
       let busy = !(job === 1 && data.tick % 6 === 0);
@@ -586,6 +694,8 @@ world.motion(t)
         false,
         job,
       );
+      if (data.paired?.includes(job))
+        extras.heart(x + 2.19, 3.2 + 0.12 * Math.sin(t * 0.004), z + 0.18, 1.1);
       origin(x, 0, z);
       if (busy && [0, 3, 4, 6, 7, 10, 14, 17, 18].includes(i)) {
         box(
@@ -744,12 +854,12 @@ world.motion(t)
         );
     decor.animate(
       track(i),
-      [2, 5, 10, 20, 30, 40, 50].filter((n) => data.levels[i] >= n).length,
+      stage(data.levels[i]),
       t,
     );
     if (paid.has(i)) {
-      const p = (t - paid.get(i)) / 1140;
-      if (p > 1) paid.delete(i);
+      const p = (real - paid.get(i)) / 1140;
+      if (p > 1 || data.still) paid.delete(i);
       else
         for (let j = 0; j < 3; j++) {
           const size = 0.15 * (1 - p * 0.6);
@@ -767,7 +877,7 @@ world.motion(t)
           );
         }
     }
-    if (chosen && age < 0.74)
+    if (chosen && age >= 0 && age < 0.74)
       for (let j = 0; j < 12; j++)
         put(
           5,
@@ -795,7 +905,7 @@ world.motion(t)
   });
   // A linen runner returns from the laundry with the four-second towel delivery.
   const u =
-    ((data.tick % 4) + Math.max(0, Math.min(1, (t - arrived) / 1000))) / 4;
+    ((data.tick % 4) + Math.max(0, Math.min(1, (real - arrived) / 1000))) / 4;
   const home = points[0],
     travel = 1 - Math.abs(2 * u - 1);
   const exit = plan.edges.find(
@@ -811,7 +921,7 @@ world.motion(t)
   }
   const waiting = {};
   for (const w of data.walkers) {
-    let [x, z, a] = path(w, t);
+    let [x, z, a] = path(w, real);
     if (!w.left) {
       waiting[w.to] = (waiting[w.to] || 0) + 1;
       x += (waiting[w.to] - 1) * 0.92 - 0.4;
@@ -824,23 +934,25 @@ for(const {a,b} of crossings){
  }
     origin(x, height, z);
     ball(0, 0, 0, 0.39, 0.015, 0.32, 0x966543);
+    // Guests are delighted by decorations they pass.
+    const charmed =
+      cheering || data.decor?.some((o) => Math.hypot(o.x - x, o.z - z) < 4.2);
+    if (charmed) {
+      origin();
+      extras.heart(x, 2.35 + 0.15 * Math.sin(t * 0.006 + w.id), z, 1.1);
+      height += 0.3 * Math.abs(Math.sin(t * 0.009 + w.id));
+    }
     animal(w.kind, x, height + 0.03, z, a, t + w.id * 17, 0.82, w.left > 0);
   }
   commit();
 }
-function focusOn(i) {
+function focusOn(i, near = 1) {
   if (!points[i]) return;
-  target = {
-    ...points[i],
-    zoom: Math.max(
-      1,
-      bounds /
-        Math.max(
-          data.levels[i] >= 20 ? 9.6 : 8.3,
-          (9 * innerHeight) / innerWidth,
-        ),
-    ),
-  };
+  const view = Math.max(
+    ((data.levels[i] >= 20 ? 11 : 9.6) * innerHeight) / free(data.inset),
+    (12.5 * innerHeight) / innerWidth,
+  );
+  target = { ...points[i], zoom: Math.max(1, (bounds / view) * near) };
 }
 function zoom(f) {
   target.zoom = Math.min(
@@ -862,12 +974,21 @@ window.pulse = (d) => {
   const changed = data && d.place !== data.place;
   if (!data || changed) {
 edit=null;paid.clear();
-    menu = -1;
-    worker = -1;
+    moment = null;
   } else
     d.active.forEach((a, i) => {
-      if (a && data.active[i] && data.active[i].id !== a.id) paid.set(i, now);
+      if (a && data.active[i] && data.active[i].id !== a.id) {
+        paid.set(i, now);
+        if (d.moods && points[i] && !d.paused) showFace(i, d.moods[i], now);
+      }
     });
+  if (data && d.cheer !== data.cheer) party = now;
+  const grown =
+    data && !changed
+      ? d.levels.findIndex(
+          (l, i) => data.levels[i] && stage(l) > stage(data.levels[i]),
+        )
+      : -1;
   data = d;
 
   let k = JSON.stringify([d.place,d.levels,d.positions,d.decor]);
@@ -877,6 +998,20 @@ edit=null;paid.clear();
     burst = now;
     if (changed || target.zoom < 1.03) zoom(0);
     else focusOn(d.selected);
+    // Go in close to show off a new addition, then ease back out.
+    if (grown >= 0 && !d.still) {
+      moment = { i: grown, at: now };
+      focusOn(grown, 1.3);
+      const command = d.command;
+      setTimeout(() => {
+        if (data.command === command && data.selected === grown && !edit && !fingers.size) focusOn(grown);
+      }, 1900);
+    }
+  }
+  // Arrive close to the first station, then rise to take in the whole resort.
+  if (changed && !d.still && points[0]) {
+    Object.assign(focus, points[0], { zoom: Math.max(2.4, bounds / 11) });
+    arriving = now;
   }
   if (d.pulse !== lastTap) {
     burst = now;
@@ -884,41 +1019,45 @@ edit=null;paid.clear();
   }
   if (lastCommand !== d.command) {
     lastCommand = d.command;
-    if(d.view?.startsWith("place"))startEdit(Number(d.view.slice(5)));if(d.view==="focus")edit=null;if (d.view === "rotate") {
+    if (d.view?.startsWith("place")) startEdit(Number(d.view.slice(5)));
+    if (d.view?.startsWith("decor")) startEdit(0, Number(d.view.slice(5)));
+    if(d.view==="focus")edit=null;if (d.view === "rotate") {
       turn += Math.PI / 4;
       if (target.zoom === 1) fit();
     }
     if (d.view === "all") {
-      menu = -1;
-      worker = -1;
       turn = 0.23 + Math.round((turn - 0.23) / tau) * tau;
       fit();
       zoom(0);
     }
+    if (d.view === "cancel") edit = null;
     if (d.view === "in") zoom(1.5);
     if (d.view === "out") zoom(0.667);
     if (d.view === "focus") focusOn(d.selected);
   }
 };
 const fingers = new Map();
-let dismissed = false,
-  dragged = false,
-  menu = -1,
-  worker = -1;
+let dragged = false,
+  drag = null,
+  moment = null,
+  party = 0,
+  arriving = -1e9;
 const project = (x, y, z) => {
   const v = new T.Vector3(x, y, z).project(cam);
   return [((1 + v.x) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2];
 };
 function send(station, action = "select",extra={}) {
-  const msg = { station, action, worker,...extra };
+  const msg = { station, action, ...extra };
   if (window.ReactNativeWebView)
     window.ReactNativeWebView.postMessage(JSON.stringify(msg));
   else window.parent.postMessage(msg, "*");
 }
+const paper = "#fffdf2e0",
+  bright = "#ffcb6be8";
 function chip(bg, fn) {
   const b = document.createElement("button");
   b.style.cssText =
-    "position:absolute;top:0;left:0;border:2px solid #fff9de;border-radius:22px;padding:9px 13px;color:#183c32;font:500 14px Quicksand,system-ui;box-shadow:0 3px 8px #17342344;white-space:nowrap;touch-action:manipulation;background:" +
+    "position:absolute;top:0;left:0;min-height:40px;border:1.5px solid #ffffffd0;border-radius:22px;padding:8px 15px;color:#15483d;font:500 15px Quicksand,system-ui;box-shadow:0 5px 16px #17342333;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);white-space:nowrap;touch-action:manipulation;background:" +
     bg;
   b.onclick = fn;
   document.body.append(b);
@@ -926,7 +1065,6 @@ function chip(bg, fn) {
 }
 let edit=null
 function startEdit(i,kind=-1,index=-1){
- menu=-1;worker=-1;dismissed=true
  edit={i,kind,index,spot:kind<0?sites[i]:data.decor[index]||null}
  if(kind<0){
  zoom(0)
@@ -938,12 +1076,18 @@ function allowed(){
  const {i,kind,index,spot}=edit
  return validSpot(data.place,spot,points.filter((_,j)=>kind>=0||i!==j),data.decor.filter((_,j)=>j!==index),kind>=0)
 }
-const build=chip("#fff6df",()=>startEdit(next))
-const moveChip=chip("#fff6df",()=>startEdit(menu))
-const decorate=chip("#fff6df",()=>startEdit(0,0))
-const cancel=chip("#ffefdf",()=>edit=null)
-const remove=chip("#ffc7b5",()=>{send(0,"remove",edit);edit=null})
-const confirm=chip("#ffdc76",()=>{
+// A price sign on each open plot, and a bubble over stations that need a look.
+const signs = [0, 1, 2].map((k) => chip(paper, () => startEdit(plots[k])));
+const bubbles = Array.from({ length: 19 }, () => {
+  const b = document.createElement("div");
+  b.style.cssText =
+    "position:absolute;top:0;left:0;width:32px;height:32px;border-radius:16px;border:1.5px solid #fff;background:#fffdf2e8;box-shadow:0 3px 9px #17342340;display:flex;align-items:center;justify-content:center;font-size:17px;pointer-events:none";
+  document.body.append(b);
+  return b;
+});
+const cancel=chip(paper,()=>edit=null)
+const remove=chip("#ffc7b5e8",()=>{send(0,"remove",edit);edit=null})
+const confirm=chip(bright,()=>{
  if(!allowed())return
  const {i,kind}=edit
  send(i,kind<0?"place":"decorate",edit)
@@ -951,39 +1095,61 @@ const confirm=chip("#ffdc76",()=>{
  edit=null
 })
 const palette=document.createElement("div")
-palette.style.cssText="position:absolute;left:0;right:0;top:4px;display:flex;gap:5px;padding:0 7px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x"
+palette.style.cssText="position:absolute;left:0;right:0;top:0;display:flex;gap:6px;padding:10px 12px 14px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x"
 document.body.append(palette)
 function editorLabels(){
  const small=edit&&edit.kind>=0
  palette.hidden=!small
  palette.style.display=small?"flex":"none"
- if(small&&!palette.children.length)data.ornaments.forEach((name,k)=>{
- const btn=chip("#fff6df",()=>edit.kind=k)
- btn.style.position="relative";btn.style.flexShrink=0;btn.textContent=name;palette.append(btn)
- })
- if(small)Array.from(palette.children).forEach((b,i)=>b.style.background=i===edit.kind?"#ffdb79":"#fff6df")
- const bottom=innerHeight-26
- label(cancel,edit&&"Cancel",48,bottom)
- label(remove,small&&edit.index>=0&&"Remove",innerWidth-53,72)
+ if(small&&palette.dataset.names!==String(data.ornaments)){
+ palette.replaceChildren()
+ palette.dataset.names=String(data.ornaments)
+ data.ornaments.forEach((name,k)=>{
+ const btn=chip(paper,()=>edit.kind=k)
+ btn.style.position="relative";btn.style.flexShrink=0;btn.textContent=name||"";btn.style.display=name?"":"none";palette.append(btn)
+ })}
+ if(small)Array.from(palette.children).forEach((b,i)=>b.style.background=i===edit.kind?bright:paper)
+ const bottom=innerHeight-(data.safe?.bottom||0)-38,top=data.safe?.top||0
+ palette.style.top=top+"px"
+ label(cancel,edit&&"Cancel",58,bottom)
+ label(remove,small&&edit.index>=0&&"Remove",innerWidth-60,top+82)
  let str=""
  if(edit){
  const {i,kind,index}=edit
- str=!edit.spot?"Tap land to place":!allowed()?"Needs clear land":small?(index<0?"Place ":"Save ")+data.ornaments[kind]:data.levels[i]?"Move here":"Build "+data.titles[i]+" · "+data.labels[i]
+ str=!edit.spot?"Tap land to place":!allowed()?"Needs clear land":small?index<0?"Place "+data.ornaments[kind]+" · "+data.ornamentCost:"Save "+data.ornaments[kind]:data.levels[i]?"Move here":"Build "+data.titles[i]+" · "+data.labels[i]
  confirm.disabled=!allowed()
- confirm.style.background=confirm.disabled?"#ffeee6":"#ffdb79"
- confirm.style.maxWidth=innerWidth-106+"px";confirm.style.overflow="hidden";confirm.style.textOverflow="ellipsis"
+ confirm.style.background=confirm.disabled?"#ffeee6d8":bright
+ confirm.style.maxWidth=innerWidth-128+"px";confirm.style.overflow="hidden";confirm.style.textOverflow="ellipsis"
  }
- label(confirm,str,innerWidth/2+45,bottom)
- if(edit)for(const b of [build,upgrade,soothe,moveChip,hint,decorate])b.hidden=true
- return edit
+ label(confirm,str,innerWidth/2+48,bottom)
 }
-const upgrade = chip("#ffdb79", () => send(menu, "buy"));
-const soothe = chip("#fff9e9", () => send(menu, "soothe"));
-const hint = chip("#fff9e9", () => {
-  worker = -1;
-  menu = -1;
-  dismissed = true;
+// The special guest's wish. Tapping it helps the player find the station.
+const wish = chip("#fff3c9f4", () => send(data.visitor.at, "visitor"));
+wish.style.fontSize = "19px";
+// One button for each thing an event leaves on the map.
+const finds = [0, 1, 2, 3, 4].map((index) => {
+  const b = chip("#fff3c9f4", () => send(0, "collect", { index }));
+  b.style.minWidth = "44px";
+  b.style.minHeight = "44px";
+  b.style.padding = "0";
+  b.style.fontSize = "22px";
+  return b;
 });
+const faces = [];
+const faceViews = Array.from({ length: 5 }, () => {
+  const b = document.createElement("div");
+  b.style.cssText =
+    "position:absolute;top:0;left:0;font-size:25px;pointer-events:none;filter:drop-shadow(0 2px 3px #17342355)";
+  document.body.append(b);
+  return b;
+});
+// Unhappy guests always show. Happy ones show while the player is close.
+function showFace(i, mood, now) {
+  const icon = mood < 55 ? "😠" : mood < 72 ? "😕" : mood >= 90 ? "😊" : "";
+  if (!icon || (mood >= 72 && focus.zoom < 1.4)) return;
+  faces.unshift({ i, icon, at: now });
+  faces.length = Math.min(faces.length, faceViews.length);
+}
 function label(b, str, x, y) {
   if (!str) {
     b.hidden = true;
@@ -993,62 +1159,122 @@ function label(b, str, x, y) {
   if (b.textContent !== str) b.textContent = str;
   b.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%)";
 }
-function labels() {if(editorLabels())return;
-  const open = data.labels && menu >= 0 && points[menu] && worker < 0;
-  const [x, y] = open ? project(points[menu].x, 1, points[menu].z) : [0, 0];
-  const cx = Math.min(innerWidth - 118, Math.max(118, x)),
-    cy = Math.max(26, y - Math.min(100, innerHeight * 0.31));
-  label(
-    upgrade,
-    open && data.levels[menu] < 50 && "↑ " + data.labels[menu],
-    cx - 54,
-    cy,
-  );
-  label(soothe, open && "Soothe +2s", cx + 59, cy);
-label(moveChip,open&&"Move",innerWidth/2,innerHeight-26);label(decorate,data.labels&&!open&&worker<0&&"Decorate",56,25);const [bx, by] = sites[next]
-    ? project(sites[next].x, 0.6, sites[next].z)
-    : [0, 0];
-  label(
-    build,
-    data.labels &&
-      next >= 0 && sites[next] &&
-      worker < 0 &&
-      !open &&
-      (menu === next
-        ? "Build " + data.titles[next] + " · " + data.labels[next]
-        : "＋"),
-    menu === next ? innerWidth / 2 : bx,
-    by,
-  );
-  label(
-    hint,
-    data.labels &&
-      (worker >= 0
-        ? "Tap a station to move staff · Cancel"
-        : menu < 0 &&
-            target.zoom === 1 &&
-            !dragged &&
-            !dismissed &&
-            innerHeight > 245
-          ? next < 0
-            ? "Tap a spa · Drag to explore"
-            : "Tap a spa or ＋ · Drag to explore"
-          : false),
-    innerWidth / 2,
-    innerHeight - 26,
-  );
+function labels() {
+  editorLabels();
+  const quiet = edit || !data.labels;
+  signs.forEach((sign, k) => {
+    const i = plots[k],
+      site = sites[i];
+    const [x, y] = site ? project(site.x, 0.6, site.z) : [0, 0];
+    label(sign, !quiet && !data.card && !drag && site && "🔑 " + data.labels[i],
+      // Keep the whole sign on screen while its plot is.
+      x > 0 && x < innerWidth ? T.MathUtils.clamp(x, 56, innerWidth - 56) : x,
+      y,
+    );
+    if (site) {
+      sign.style.background = data.cash >= data.prices[i] ? bright : paper;
+      sign.setAttribute("aria-label", "Build " + data.titles[i] + ", " + data.labels[i]);
+    }
+  });
+  const place = data.eventInfo;
+  finds.forEach((b, j) => {
+    const o = !edit && !drag && data.event?.spots[j];
+    const [x, y] = o ? project(o.x, 0.8, o.z) : [0, 0];
+    // Anything out of view waits at the edge of the screen.
+    const inset = data.inset || { top: 0, bottom: 0 };
+    label(b, o && place?.icon, T.MathUtils.clamp(x, 30, innerWidth - 30), T.MathUtils.clamp(y, inset.top + 34, innerHeight - inset.bottom - 34) - (data.still ? 0 : 5 * Math.abs(Math.sin(performance.now() * 0.004 + j))));
+    if (o) b.setAttribute("aria-label", place?.task || "Collect");
+  });
+  const v = !edit && !drag && data.visitor,
+    host = v && points[v.at];
+  const [vx, vy] = host ? project(host.x - 2.1, 3.9, host.z + 2.7) : [0, 0];
+  label(wish, host && v.text, T.MathUtils.clamp(vx, 58, innerWidth - 58), vy - 14);
+  if (host) wish.setAttribute("aria-label", v.label);
+  const real = performance.now();
+  faceViews.forEach((b, j) => {
+    const face = !edit && faces[j],
+      p = face ? (real - face.at) / 1500 : 1;
+    const on = p < 1 && points[face.i];
+    b.hidden = !on;
+    if (!on) return;
+    if (b.textContent !== face.icon) b.textContent = face.icon;
+    const [x, y] = project(points[face.i].x, 3.4, points[face.i].z);
+    b.style.opacity = Math.min(1, (1 - p) * 3);
+    b.style.transform =
+      "translate(" + x + "px," + (y - (data.still ? 10 : 34 * p)) + "px) translate(-50%,-50%)";
+  });
+  bubbles.forEach((b, i) => {
+    const icon =
+      !quiet &&
+      v?.at !== i && points[i] && !drag && !(data.card && data.selected === i)
+        ? data.needs?.[i] || (data.goals?.[i] ? "🎁" : "")
+        : "";
+    b.style.display = icon ? "flex" : "none";
+    if (!icon) return;
+    if (b.textContent !== icon) b.textContent = icon;
+    const [x, y] = project(points[i].x, 4.3, points[i].z);
+    b.style.transform =
+      "translate(" + x + "px," + (y - 12) + "px) translate(-50%,-50%)";
+  });
 }
+// The closest station under a screen position, or -1.
+function stationAt(px, py) {
+  let best = Math.max(22, (3.65 * innerHeight * focus.zoom) / bounds),
+    i = -1;
+  points.forEach(({ x, z }, j) => {
+    const [u, v] = project(x, 1.25, z),
+      d = Math.hypot(u - px, v - py);
+    if (d < best) {
+      i = j;
+      best = d;
+    }
+  });
+  return i;
+}
+// A helper dragged from the crew tray. `ok` marks stations that can take them.
+window.drag = (x, y, ok) => {
+  if (!data) return;
+  if (!drag && target.zoom > 1) zoom(0);
+  const over = stationAt(x, y);
+  drag = { ok, over: ok[over] ? over : -1 };
+};
+window.drop = (worker) => {
+  if (drag?.over >= 0) send(drag.over, "assign", { worker });
+  drag = null;
+};
 const angle = () => {
   const [a, b] = [...fingers.values()];
   return [Math.atan2(b.y - a.y, b.x - a.x), Math.hypot(b.x - a.x, b.y - a.y)];
 };
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
-  dismissed = true;
   canvas.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   dragged = fingers.size > 1;
 };
+// Slide the map by a distance on screen.
+function pan(dx, dy, scale = focus.zoom) {
+  const unit = bounds / scale / innerHeight,
+    down = dy / Math.max(0.5, cam.matrixWorld.elements[9]);
+  target.x = T.MathUtils.clamp(
+    target.x - unit * (dx * Math.cos(yaw) + down * Math.sin(yaw)),
+    -extentX - 8,
+    extentX + 8,
+  );
+  target.z = T.MathUtils.clamp(
+    target.z - unit * (down * Math.cos(yaw) - dx * Math.sin(yaw)),
+    -extentZ - 8,
+    extentZ + 8,
+  );
+}
+// Zoom and keep the ground under this point where it is.
+function zoomAt(f, x, y) {
+  const old = target.zoom;
+  zoom(f);
+  if (target.zoom <= 1.01) return;
+  const k = 1 - old / target.zoom;
+  pan(-(x - innerWidth / 2) * k, -(y - innerHeight * (0.5 - lift)) * k, old);
+}
 canvas.onpointermove = (e) => {
   const a = fingers.get(e.pointerId);
   if (!a) return;
@@ -1056,7 +1282,6 @@ canvas.onpointermove = (e) => {
     dy = e.clientY - a.y;
   if (!dragged && Math.hypot(dx, dy) < 5) return;
   dragged = true;
-  menu = -1;
   const before = fingers.size === 2 && angle();
   a.x = e.clientX;
   a.y = e.clientY;
@@ -1064,22 +1289,12 @@ canvas.onpointermove = (e) => {
     const [rot, len] = angle(),
       diff = rot - before[0];
     turn -= Math.atan2(Math.sin(diff), Math.cos(diff));
-    zoom(len / Math.max(1, before[1]));
+    const [m, n] = [...fingers.values()];
+    zoomAt(len / Math.max(1, before[1]), (m.x + n.x) / 2, (m.y + n.y) / 2);
+    // Each finger's move shifts the midpoint by half as much.
+    pan(dx / 2, dy / 2);
   } else if (e.shiftKey || e.buttons === 2) turn -= dx * 0.012;
-  else {
-    const unit = bounds / focus.zoom / innerHeight,
-      down = dy / Math.max(0.5, cam.matrixWorld.elements[9]);
-    target.x = T.MathUtils.clamp(
-      target.x - unit * (dx * Math.cos(yaw) + down * Math.sin(yaw)),
-      -extentX - 8,
-      extentX + 8,
-    );
-    target.z = T.MathUtils.clamp(
-      target.z - unit * (down * Math.cos(yaw) - dx * Math.sin(yaw)),
-      -extentZ - 8,
-      extentZ + 8,
-    );
-  }
+  else pan(dx, dy);
 };
 canvas.onpointerup = (e) => {
   fingers.delete(e.pointerId);
@@ -1095,63 +1310,75 @@ if(edit){
  const pt=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3())
  edit.spot={x:Math.round(pt.x*2)/2,z:Math.round(pt.z*2)/2};return
  }
- if(data.decor&&worker<0){
+ if(data.decor){
  const j=data.decor.findIndex(o=>dist(o.x,1,o.z)<Math.max(10,scale*1.5))
  if(j>=0){startEdit(0,data.decor[j].kind,j);return}
  }
- let best = Math.max(17, 3.65 * scale),
-    i = -1;
-  points.forEach(({ x, z }, j) => {
-    const d = dist(x, 1.25, z);
-    if (d < best) {
-      i = j;
-      best = d;
-    }
-  });
-  if (i < 0) {
-    menu = -1;
-    worker = -1;
+  const found = data.event?.spots.findIndex(
+    (o) => dist(o.x, 0.7, o.z) < Math.max(24, scale * 1.7),
+  );
+  if (found >= 0) {
+    send(0, "collect", { index: found });
     return;
   }
-  const { x, z } = points[i],
-    job = data.staff.indexOf(i);
-  if (data.labels && worker >= 0) {
-    send(i, "assign");
-    worker = -1;
-  } else if (
-    data.labels &&
-    scale > 10 &&
-    job >= 0 &&
-    dist(x + 2.19, 1.8, z + 0.18) < Math.max(13, scale * 0.95)
-  ) {
-    worker = job;
-    menu = -1;
-    zoom(0);
+  const i = stationAt(e.clientX, e.clientY);
+  if (i < 0) {
+    send(0, "close");
     return;
-  } else
-    send(
-      i,
-      data.labels && dist(x, 1.65, z) < scale * 1.13 ? "soothe" : "select",
-    );
-  menu = i;
-  focusOn(i);
+  }
+  // The first tap opens a station. Tapping its guest again soothes them.
+  const again = data.card && data.selected === i;
+  if (again && dist(points[i].x, 1.65, points[i].z) < scale * 1.6)
+    send(i, "soothe");
+  else {
+    send(i);
+    focusOn(i);
+  }
 };
 canvas.onpointercancel = (e) => fingers.delete(e.pointerId);
 canvas.onwheel = (e) => {
   e.preventDefault();
-  zoom(Math.exp(-e.deltaY * 0.002));
+  zoomAt(Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY);
 };
-let last = 0;
+let last = 0,
+  editing = false,
+  away = false;
 function draw(t) {
   requestAnimationFrame(draw);
-  if (!data || t - last < 14) return;
-  const k = 1 - Math.exp(-(t - last) / 135);
+  if (!data || data.paused) return;
+  const rise =
+    ((data.inset?.bottom || 0) - (data.inset?.top || 0)) / 2 / innerHeight;
+  // Full speed while the player or camera is moving, about 30 fps otherwise.
+  const moving =
+    fingers.size > 0 ||
+    drag ||
+    moment ||
+    party ||
+    Math.abs(rise - lift) > 0.002 ||
+    Math.abs(turn - yaw) > 0.002 ||
+    Math.abs(target.zoom - focus.zoom) > 0.004 ||
+    Math.hypot(target.x - focus.x, target.z - focus.z) > 0.02;
+  if (t - last < (moving ? 14 : 30)) return;
+  const k = data.still ? 1 : 1 - Math.exp(-(t - last) / (t - arriving < 2600 ? 620 : 135));
   last = t;
   for (const key of ["x", "z", "zoom"])
     focus[key] += (target[key] - focus[key]) * k;
   yaw += (turn - yaw) * k;
+  lift += (rise - lift) * k;
   frame();
-  terrain(data.place, t);
+  terrain(data.place, data.still ? 0 : t);
+  if (!!edit !== editing) {
+    editing = !!edit;
+    send(0, "editing", { on: editing });
+  }
+  const moved =
+    target.zoom > 1.02 ||
+    Math.hypot(target.x - center.x, target.z - center.z) > 3 ||
+    Math.abs(Math.sin((turn - 0.23) / 2)) > 0.05;
+  if (moved !== away) {
+    away = moved;
+    send(0, "camera", { away });
+  }
   labels();
   animate(t);
   r.render(scene, cam);

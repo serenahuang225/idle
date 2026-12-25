@@ -1,8 +1,13 @@
 import React, { useRef, useEffect } from "react";
 import html from "./room";
-export default function Scene({ pulse, design, onPick }) {
+export default function Scene({ pulse, design, onPick, handle }) {
   const ref = useRef();
   const data = JSON.stringify(design);
+  // Direct calls for things too frequent for state, such as dragging.
+  if (handle)
+    handle.current = {
+      send: (name, ...args) => ref.current?.contentWindow?.[name]?.(...args),
+    };
   function animate() {
     ref.current?.contentWindow?.pulse?.(design);
   }

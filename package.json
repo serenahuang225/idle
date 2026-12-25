@@ -9,7 +9,7 @@
     "build": "node scripts/bundle-toilet.mjs && npm --prefix mobile run build",
     "spa": "npm --prefix spa start",
     "spa-build": "node scripts/bundle-spa.mjs && npm --prefix spa run build",
-    "spa-test": "node tests/spa/art.mjs && node tests/spa/game.mjs"
+    "spa-test": "node tests/spa/art.mjs && node tests/spa/saves.mjs && node tests/spa/delights.mjs && node tests/spa/pacing.mjs && node tests/spa/game.mjs"
   },
   "keywords": [],
   "author": "",

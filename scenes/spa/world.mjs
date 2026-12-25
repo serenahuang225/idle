@@ -99,7 +99,7 @@ export function landscape({ put, origin, box, ball, cyl, ring, tree, flower }) {
     p = 0,
     w = 1,
     d = 1;
-  function bed(place, span, depth, points, plan, plot,decor=[]) {
+  function bed(place, span, depth, points, plan, plots = [], decor = []) {
     bridges = plan.crossings;
     p = place;
     w = span;
@@ -147,7 +147,7 @@ origin();continue;
         ball(x, 0.045, z, 0.18 + rand() * 0.17, 0.03, 0.17, 0xffefc5);
     }
     const sites = points.filter(Boolean);
-    if (plot) {
+    for (const plot of plots) {
       sites.push(plot);
       cyl(plot.x, -0.04, plot.z, 2.5, 0.1, road[p]);
       ring(plot.x, 0.05, plot.z, 2.44, trim[p]);
@@ -277,6 +277,13 @@ origin();continue;
  else if(kind===2){cyl(0,1,0,.19,2,B);cyl(0,1.76,0,.62,.98,O);cone(0,2.52,0,1,.66,R);orb(0,2.91,0,.19,G)}
  else if(kind===3){cyl(0,.17,0,1.13,.21,L);many(9,(j,a)=>flower(.8*Math.cos(a),.48,.8*Math.sin(a),[P,W,G][j%3]));flower(0,.67,0,V)}
  else if(kind===4){cyl(0,1.13,0,.08,2.27,B);cone(0,2.42,0,1.48,.72,P);many(8,(_,a)=>orb(1.27*Math.cos(a),2.07,1.27*Math.sin(a),.22,W))}
+ else if(kind===6){tree(0,0,2.8,L);many(7,(j,a)=>orb(.95*Math.cos(a),2.1+.35*(j%2),.95*Math.sin(a),.2,O))}
+ else if(kind===7){for(const s of [-1,1])cyl(s*.85,1.15,0,.1,2.3,B);box(0,2.32,0,2.1,.17,.28,B);cone(0,1.6,0,.62,1,G);cyl(0,1.1,0,.68,.14,G);orb(0,.95,0,.15,B)}
+ else if(kind===8){orb(0,.65,0,.75,W);orb(0,1.6,0,.55,W);orb(0,2.3,0,.4,W);cone(0,2.3,.42,.09,.35,O);cyl(0,1.98,0,.44,.16,R);cyl(0,2.68,0,.4,.08,D);cyl(0,2.88,0,.27,.4,D)
+ for(const s of [-1,1])orb(s*.15,2.4,.35,.06,D)}
+ else if(kind===9){for(const s of [-1,1]){cyl(s*1.05,.9,0,.09,1.8,B)};many(7,j=>box((j-3)*.27,.72+.07*(j-3)**2,0,.3,.09,.8,j%2?P:W));box(-.62,1.24,0,.32,.2,.6,A)}
+ else if(kind===10){cyl(0,.14,0,1.22,.18,A);many(9,(j,a)=>orb(1.2*Math.cos(a),.22,1.2*Math.sin(a),.25,0x9aa7a5));ball(.3,.27,.2,.13,.08,.38,O,0,.7);ball(-.35,.27,-.25,.13,.08,.38,W,0,-.8);cyl(-.4,.26,.5,.26,.05,L);orb(-.4,.34,.5,.1,P)}
+ else if(kind===11){for(let j=0;j<3;j++)put(2,.35*Math.cos(j*2.1),.65,.35*Math.sin(j*2.1),.06,1.4,.06,B,.3*Math.sin(j*2.1),0,-.3*Math.cos(j*2.1));put(2,0,1.65,.1,.24,1.7,.24,D,1);put(2,0,2.02,.68,.3,.3,.3,G,1)}
  else {gem(0,1.52,0,.67,3,V);gem(.64,.91,0,.46,1.82,A,-.41);gem(-.65,.76,0,.43,1.51,P,.46)}
  origin()
  }
