@@ -2,22 +2,25 @@
 import * as T from "three";
 import { Kit } from "./kit.mjs";
 import { paintAll } from "./paint.mjs";
-import { LAMPS, painter, shared, steam, toon } from "./ink.mjs";
+import { LAMPS, flurry, halo, painter, shared, steam, toon } from "./ink.mjs";
 import { STAFF, cast, kinds, troupe } from "./cast.mjs";
-import { BUILD, HEIGHTS, boat, cliff, gondola, roof, rooms, scaffold } from "./rooms.mjs";
+import { BUILD, HEIGHTS, arm, boat, cliff, gondola, roof, rooms, scaffold } from "./rooms.mjs";
 import { X, Z, basket, teapot } from "./parts.mjs";
 import { whale } from "./wings.mjs";
+import { ROOF } from "./houses.mjs";
+import { DEEP, LIGHT, REACH, SPREAD, house, spans } from "./style.mjs";
 import { clear, space, steer, taken, settled, touching } from "./crowd.mjs";
 import { hinge, leaf } from "./front.mjs";
 import { age, patch, wear } from "./worn.mjs";
 import { foot, parts, seen } from "./outside.mjs";
+import { ROOM, bump, ground as chart, nearby, picture, room as space_at, route } from "./path.mjs";
 T.ColorManagement.enabled = false;
 document.head.insertAdjacentHTML("beforeend", `<style>
 html,body{margin:0;height:100%;overflow:hidden;background:#2b2440;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 canvas{display:block;touch-action:none}
 #over{position:fixed;inset:0;pointer-events:none;overflow:hidden;font-family:Averia,Georgia,serif;color:#4a2420}
 #over>*{position:absolute;left:0;top:0;will-change:transform}
-.sign{pointer-events:auto;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.sign,.coin{transition:opacity .2s}.sign{pointer-events:auto;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .sign b{display:block;min-width:128px;margin:-34px 0 0 -84px;width:168px;box-sizing:border-box;padding:8px 12px 9px;text-align:center;background:#fff3d6;border:2.5px solid #4a2420;border-radius:5px;box-shadow:0 4px 0 #8f2a2a,0 8px 16px #0005;font-size:14px;line-height:1.25;font-weight:400}
 .sign strong{display:block;font-size:19px;color:#a5302b}
 .sign.far b{width:auto;min-width:0;margin:-46px 0 0 0;transform:translateX(-50%);padding:3px 9px 4px;font-size:12px;display:inline-block;white-space:nowrap}.sign.far strong{font-size:14px}
@@ -25,6 +28,8 @@ canvas{display:block;touch-action:none}
 .bub{pointer-events:auto;border:0;background:none;padding:0;cursor:pointer}
 .bub i{display:grid;place-items:center;margin:-56px 0 0 -26px;width:52px;height:52px;border-radius:50%;background:#fff3d6;border:2.5px solid #4a2420;box-shadow:0 4px 0 #0003;animation:nod 1.1s ease-in-out infinite}
 .bub svg{width:30px;height:30px}
+.tip{pointer-events:auto;border:0;background:none;padding:0;cursor:pointer}
+.tip i{display:block;box-sizing:border-box;margin:-46px 0 0 -23px;width:46px;height:46px;border:11px solid transparent;border-radius:50%;background:radial-gradient(circle at 38% 34%,#ffe9a8 0 18%,#f3c24f 45%,#c98a2c) padding-box;animation:nod 1s ease-in-out infinite;filter:drop-shadow(0 0 0 #4a2420) drop-shadow(0 0 5px #ffd672)}
 .coin{font-size:16px;font-weight:700;color:#ffe08a;text-shadow:0 1.5px 0 #4a2420,0 -1.5px 0 #4a2420,1.5px 0 0 #4a2420,-1.5px 0 0 #4a2420}
 .coin span{display:block;transform:translate(-50%,0);animation:up 1.5s ease-out forwards}
 @keyframes up{0%{opacity:0;transform:translate(-50%,8px) scale(.7)}15%{opacity:1;transform:translate(-50%,-4px) scale(1.1)}100%{opacity:0;transform:translate(-50%,-46px)}}
@@ -41,8 +46,10 @@ over.id = "over";
 document.body.append(over);
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 1, 420);
 shared.uTex.value = paintAll();
-const paint = painter(r), crowd = troupe(scene), puffs = steam(520);
+const paint = painter(r), crowd = troupe(scene), puffs = steam(house ? 900 : 520), falling = house ? flurry(house, 700) : null;
 scene.add(puffs);
+if (falling) scene.add(falling);
+shared.uSnow.value = house === 1 ? 1 : 0;
 r.info.autoReset = false;
 const send = (msg) => {
   const s = JSON.stringify(msg);
@@ -61,7 +68,7 @@ function make(fn, room) {
   fn(k, o);
   const m = new T.Mesh(k.geometry(), toon());
   o.lamps.sort((a, b) => b[3] - a[3]);
-  m.userData = { o, h: room == null ? 4 : HEIGHTS[room], room, grow: 1, y: 0 };
+  m.userData = { o, kit: k, h: room == null ? 4 : HEIGHTS[room], room, grow: 1, y: 0 };
   if (room != null) {
     // Room edges are used to darken corners.
     m.userData.box = 1;
@@ -74,8 +81,9 @@ function place(m, y) {
   m.position.y = m.userData.y = y;
   o.lamps.slice(0, LAMPS).forEach(([a, b, c, w], i) => u.uLamps.value[i].set(a, b + y, c, w));
   if (box) {
-    u.uRoom0.value.set(-X, y, Z);
-    u.uRoom1.value.set(X, y + h, 0);
+    const [a, b, c] = m.userData.span || [-X, X, Z];
+    u.uRoom0.value.set(a, y, c);
+    u.uRoom1.value.set(b, y + h, 0);
   }
 }
 function toss(m) {
@@ -86,6 +94,7 @@ function toss(m) {
 }
 const ground = make((k, o) => cliff(k, o));
 place(ground, 0);
+const land = ground.userData.kit, maps = [], waits = [];
 let crown = make((k, o) => roof(k, o, 0)), crowned = 0;
 let works = make((k, o) => scaffold(k, o));
 const beast = make((k) => whale(k));
@@ -93,16 +102,42 @@ beast.userData.whale = 1;
 works.userData.h = BUILD;
 let topY = null;
 const topAt = () => base[open] + (open < 10 ? BUILD : 0);
-const queue = [], skins = [];
-// What a floor looks like depends on its stage and its two side rooms.
+const queue = [], skins = [], arms = [];
+// What a floor looks like depends on its stage and its side rooms.
 const sidesOf = (i) => data.sides?.[i] || [];
-const lookOf = (i) => data.stages[i] + ":" + sidesOf(i).map((s) => s?.level).join();
+const armLook = (i, s) => sidesOf(i).filter((a) => a.place * s > 0).map((a) => a.place + "=" + a.level).join();
+const lookOf = (i) => data.stages[i] + ":" + armLook(i, -1) + ":" + armLook(i, 1);
+// The bigger houses keep each wing apart, so only the one that changed is redrawn.
+function wing(i, s) {
+  const look = armLook(i, s), old = (arms[i] ||= {})[s];
+  if (old?.userData.look === look || !spans(i, s).length) return;
+  const m = make((k, o) => arm(k, o, i, s, sidesOf(i)), i), row = spans(i, s), ends = [row[0].near, row[row.length - 1].far];
+  Object.assign(m.userData, { look, kit: null, span: [Math.min(...ends), Math.max(...ends), -5.2], flash: old ? 1 : 0 });
+  place(m, base[i]);
+  toss(old);
+  arms[i][s] = m;
+}
+const whole = () => [...built, ...arms.flatMap((a) => (a ? Object.values(a) : []))];
 function furnish(i) {
   const stage = data.stages[i];
   // The outside walls keep their shape, so they are only made once.
   if (i && !skins[i]) for (const m of (skins[i] = parts.map((part) => make((k, o) => part(k, o, i, HEIGHTS[i]))))) place(m, base[i]);
-  const old = built[i], m = make((k, o) => rooms[i](k, stage, o, sidesOf(i)), i);
+  if (house) {
+    wing(i, -1);
+    wing(i, 1);
+    if (built[i]?.userData.stage === stage) {
+      built[i].userData.look = lookOf(i);
+      staffRoom(i);
+      return vapour();
+    }
+  }
+  const old = built[i], m = make((k, o) => rooms[i](k, stage, o, sidesOf(i), house), i);
   m.userData.look = lookOf(i);
+  m.userData.stage = stage;
+  // Where the furniture is, and on the dock, the landing outside as well.
+  maps[i] = chart(i === 1 ? [[m.userData.kit, 0], [land, 6.78]] : [[m.userData.kit, 0]], i === 1 ? -10.9 : -4.45, i === 1);
+  waits[i] = null;
+  m.userData.kit = null;
   for (const s of skins[i] || []) s.material.uniforms.uFade.value = 1 - 0.09 * wear(stage);
   place(m, base[i]);
   if (old) {
@@ -121,7 +156,7 @@ function furnish(i) {
 }
 function vapour() {
   const list = [];
-  for (const m of [...built, ...fronts.flat().filter((m) => m?.visible), crown, ground, open < 10 ? works : null])
+  for (const m of [...whole(), ...fronts.flat().filter((m) => m?.visible), crown, ground, open < 10 ? works : null])
     if (m && Math.abs(m.userData.y + m.userData.h / 2 - look.y) < 26 / Math.min(1, look.zoom)) for (const s of m.userData.o.steam) list.push({ ...s, y: s.y + m.userData.y });
   puffs.fill(list);
   steamAt = look.y;
@@ -198,7 +233,7 @@ function staffRoom(i) {
     if (w.act === "serve") a.want = { tray: 1 };
     else if (w.act !== "carry") a.want = { [w.act]: 1 };
   }
-  o.stand.forEach((p, n) => {
+  [...o.stand, ...Object.values(arms[i] || {}).flatMap((m) => m.userData.o.stand)].forEach((p, n) => {
     if (n % 4 === 3 && i === 3) return;
     const met = data?.kinds?.length ? data.kinds : [1, 2, 4], kind = guests[met[(n * 7 + i * 5 + 2) % met.length]];
     if (cast[kind].big) return;
@@ -213,19 +248,39 @@ function staffRoom(i) {
 function hands() {
   for (const a of actors) if (a.helper) a.gone = true;
   for (const { kind, room, rank } of data?.staff || [])
-    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank, act: "helper", ry: 0.2 }), built[room].userData.o.seats);
+    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank, act: "helper", ry: 0.2 }), built[room].userData.o.seats, (x, z) => space_at(maps[room], x, z) >= ROOM);
 }
 const LIFT = 5.5;
 function walkTo(floor, x, z, y) {
   return { go: [x, z], floor, y };
 }
 function toSeat(floor, s) {
-  const side = Math.sign(s.x) || 1;
-  // People coming in keep to the back of the path and people leaving to the front.
-  const list = [walkTo(floor, 4.2, -1), walkTo(floor, s.z < -3 ? side * 1.3 : s.x, -1)];
-  if (s.z < -3) list.push(walkTo(floor, side * 1.3, s.z));
-  list.push(walkTo(floor, s.x, s.z));
-  return list;
+  return [walkTo(floor, s.x, s.z)];
+}
+// Standing places on a floor, a body apart and clear of the furniture. Whoever
+// has nowhere to go yet takes one and stays there.
+function waitAt(a, floor) {
+  const map = maps[floor], o = built[floor].userData.o;
+  if (!waits[floor]) {
+    waits[floor] = [];
+    for (let z = -5.8; z < -1.4; z += 1) for (let x = -3.7; x < 3; x += 1) {
+      const [px, pz] = nearby(map, x, z);
+      if (Math.hypot(px - x, pz - z) < 0.35 && ![...waits[floor], ...o.seats, ...o.queue].some((s) => Math.hypot(s.x - px, s.z - pz) < 0.95)) waits[floor].push({ x: px, z: pz });
+    }
+  }
+  const list = waits[floor].filter((s) => (!s.by || s.by.gone || s.by.wait !== s) && !actors.some((b) => b !== a && !b.gone && settled(b) && Math.abs(b.y - base[floor]) < 1 && Math.hypot(b.x - s.x, b.z - s.z) < 0.85));
+  const s = list.sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
+  if (s) { s.by = a; a.wait = s; }
+  return s;
+}
+// The line for the lift: a neat row along the front, first come first served.
+function lineSpot(floor, n) {
+  const list = (maps[floor].line ||= (() => {
+    const out = [];
+    for (const z of [-0.72, -1.65]) for (let x = 3.45; x > -4; x -= 0.95) if (space_at(maps[floor], x, z) >= 0.24 && !built[floor].userData.o.seats.some((s) => Math.hypot(s.x - x, s.z - z) < 0.8)) out.push([x, z]);
+    return out.length ? out : [[3.45, -0.72]];
+  })());
+  return list[Math.min(n, list.length - 1)];
 }
 // Big guests need the places beside them empty.
 const free = (i, big) => {
@@ -237,12 +292,17 @@ function plan(a) {
   const steps = [], options = [], big = cast[a.kind].big;
   for (let i = 3; i < open; i++) if (free(i, big).length) options.push(i);
   a.visits = (a.visits || 0) + 1;
+  a.wait = null;
   let to = options[Math.floor(rand() * options.length)];
   if (a.visits === 1 && options.includes(3) && rand() < 0.7) to = 3;
   if (to == null || a.visits > 2 + rand() * 2) {
     if (a.floor !== 1) steps.push(...exitSeat(a), { ride: 1 });
-    else if (a.visits < 2) steps.push(walkTo(1, -3 + rand() * 2.4, -1.3 - rand() * 2), { rest: 4 + rand() * 5, pose: { sip: 0 }, tea: 1 });
-    steps.push(walkTo(1, -1.7, -2.6), walkTo(1, -1.5, -5.4), walkTo(1, 0, -6.5), { end: 1 });
+    else if (a.visits < 3) {
+      // Every seat is taken, so they have a cup down here and try again.
+      const s = waitAt(a, 1);
+      if (s) return void (a.steps = [walkTo(1, s.x, s.z), { rest: 6 + rand() * 6, tea: 1, stand: 1 }]);
+    }
+    steps.push(walkTo(1, 0, -6.4), { end: 1 });
   } else {
     const seats = free(to, big), s = seats[Math.floor(rand() * seats.length)];
     s.by = a;
@@ -253,11 +313,18 @@ function plan(a) {
   a.steps = steps;
 }
 function exitSeat(a) {
-  return [...(a.floor > 1 && a.z < -3 ? [walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, a.z), walkTo(a.floor, (Math.sign(a.x) || 1) * 1.3, -0.5)] : []), walkTo(a.floor, 3.3, -0.5)];
+  return [];
 }
 // One stride towards a spot. Returns how long it has been since they got closer.
 function stroll(a, s, x, z, v, dt) {
+  // Plan a way around the furniture, and again if the crowd pushed them off it.
+  const map = maps[a.floor ?? a.crew], key = x + "," + z, lost = s.way?.length && Math.hypot(s.way[0][0] - a.x, s.way[0][1] - a.z) > (s.leg || 0) + 0.7;
+  if (map && (s.key !== key || lost)) Object.assign(s, { key, way: route(map, a.x, a.z, x, z), best: 99, leg: null });
+  while (s.way?.length > 1 && Math.hypot(s.way[0][0] - a.x, s.way[0][1] - a.z) < 0.3) { s.way.shift(); s.best = 99; s.leg = null; }
+  const last = !s.way || s.way.length < 2;
+  if (!last) [x, z] = s.way[0];
   const d = Math.hypot(x - a.x, z - a.z);
+  s.leg ??= d;
   if (!(d > (s.best ?? 99) - 0.05)) Object.assign(s, { best: d, since: time });
   const late = time - s.since;
   // Held up: try the other side, and squeeze past if that doesn't help.
@@ -267,7 +334,8 @@ function stroll(a, s, x, z, v, dt) {
     a.turnaway = -(a.turnaway || 1);
   }
   a.tight = Math.min(a.tight || 1, 1 - 0.16 * Math.min(1, Math.max(0, (late - 1.5) / 2)));
-  const way = steer(actors, a, x, z, dt), m = Math.min(d, v * dt);
+  // Behind somebody going the same way, match their pace instead of weaving.
+  const way = steer(actors, a, x, z, dt), m = Math.min(d, v * dt * (a.behind ? 0.55 : 1));
   a.x += Math.sin(way) * m;
   a.z += Math.cos(way) * m;
   if (a.pace > 0.3 || late < 0.3) a.face = way;
@@ -298,6 +366,7 @@ function act(a, dt) {
           tx = s.x * 0.62;
           tz = Math.max(-3.2, s.z * 0.8 - 0.2);
         }
+        if (maps[a.crew]) [tx, tz] = nearby(maps[a.crew], tx, tz);
       }
       a.steps = [walkTo(null, tx, tz), { rest: 1.2 + rand() * 2.2, pose: a.act === "serve" && a.out ? { bow: 0.8, tray: 1 } : { tray: a.act === "serve" ? 1 : 0 } }];
     }
@@ -306,12 +375,12 @@ function act(a, dt) {
   w.walk = 0;
   if (!s) return a.guest && plan(a);
   if (s.go) {
-    const d = Math.hypot(s.go[0] - a.x, s.go[1] - a.z), v = a.speed * (a.act === "serve" ? 0.8 : 1);
+    const d = Math.hypot(s.go[0] - a.x, s.go[1] - a.z), v = a.speed * hurry(a) * (a.act === "serve" ? 0.8 : 1);
     if (s.floor != null) a.floor = s.floor;
     // Corners can be cut, and close enough counts when somebody else is there.
     const corner = a.steps[1]?.go || a.steps[1]?.ride != null;
     if (d < (corner ? (a.bumped ? 0.8 : 0.25) : a.bumped ? 0.55 : 0.06) || taken(actors, a, ...s.go)) return void a.steps.shift();
-    if (stroll(a, s, ...s.go, v, dt) > 6) return void a.steps.shift();
+    if (stroll(a, s, ...s.go, v, dt) > 6 && s.way.length < 2) return void a.steps.shift();
     a.want = { ...(a.act === "serve" ? { tray: 1 } : {}), walk: 1 };
   } else if (s.ride != null) ride(a, s, dt);
   else if (s.end) leave(a);
@@ -334,6 +403,7 @@ function act(a, dt) {
       a.want = { sit: 1, sip: !s.sit.soak && c < 0.3 ? 1 : 0, cheer: fan ? 0.7 : 0 };
     } else a.want = s.pose || (s.tea ? { sip: (p * 0.2 + a.seed) % 1 < 0.4 ? 1 : 0 } : {});
     if (s.tea) a.want.sip = (p * 0.22 + a.seed) % 1 < 0.4 ? 1 : 0;
+    if (s.stand) a.hold = true;
     if (p > s.rest) {
       a.hold = false;
       if (a.seat) {
@@ -359,7 +429,7 @@ function act(a, dt) {
     a.hold = d <= 0.07;
     if (!a.hold) {
       if (s.to !== s.line) Object.assign(s, { to: s.line, best: 99 });
-      stroll(a, s, s.line.x, s.line.z, a.speed, dt);
+      stroll(a, s, s.line.x, s.line.z, a.speed * hurry(a), dt);
       a.want = { walk: 1 };
       s.at = time;
     } else {
@@ -376,13 +446,26 @@ function act(a, dt) {
     }
   }
 }
+let ticket = 0;
+// Nobody dawdles in the entry hall or on the landing.
+const hurry = (a) => (a.guest && a.floor === 1 ? 1.6 : 1);
 function ride(a, s, dt) {
   // Step into a teacup, float up the outside of the tower, step out.
   if (!s.cup) {
     // Cups going up and coming down hang on separate ropes, with room between.
     // The person nearest the lift goes first, once the landing is clear.
-    const same = (o) => o !== a && !o.gone && !o.boating && Math.abs(o.y - a.y) < 1;
-    if (actors.some((o) => same(o) && ((o.steps[0]?.ride != null && !o.riding && o.x > a.x) || (o.riding && o.x < LIFT - 0.05)))) return void (a.want = {});
+    s.no ??= ++ticket;
+    const line = actors.filter((o) => !o.gone && !o.riding && !o.boating && o.steps[0]?.no && Math.abs(o.y - a.y) < 1);
+    const n = line.filter((o) => o.steps[0].no < s.no).length, [lx, lz] = lineSpot(a.floor, n), off = Math.hypot(lx - a.x, lz - a.z);
+    a.hold = off < 0.12;
+    if (!a.hold) {
+      stroll(a, s, lx, lz, a.speed * hurry(a), dt);
+      a.want = { walk: 1 };
+    } else {
+      a.face = Math.PI / 2;
+      a.want = {};
+    }
+    if (n || off > 0.45 || actors.some((o) => o !== a && !o.gone && o.riding && Math.abs(o.y - a.y) < 1 && o.x < LIFT - 0.05)) return;
     const up = base[s.ride] > a.y, cup = cups.find((c) => !c.by);
     if (!cup || cups.some((c) => c.by && c.up === up && Math.abs(c.y - a.y) < GAP)) return void (a.want = {});
     s.cup = Object.assign(cup, { by: a, y: a.y, up });
@@ -497,14 +580,14 @@ function sail(b, dt) {
       g.floor = 1;
       g.want = {};
       const spot = built[1]?.userData.o.queue.find((q) => !q.by);
-      g.steps = [walkTo(1, -7.4, -1.7), walkTo(1, -4.3, -1.7), walkTo(1, -1.2, -0.8)];
+      g.steps = [];
       if (spot) { spot.by = g; g.line = spot; g.steps.push({ line: spot, at: time }); }
     }
   });
 }
 const limit = () => Math.min(56, 6 + open * 5);
 // Now and then the whale comes down to the landing with a crowd on board.
-const COME = 9, STAY = 12, PARTY = 18, HOVER = [-20.5, 5.6, 3.5];
+const COME = 9, STAY = 12, PARTY = 18, HOVER = [[-20.5, 5.6, 3.5], [-21, 5.2, 7], [-22, 5.2, 8]][house];
 let visit = null, due = 22;
 function crowdIn(dt) {
   if (!visit) {
@@ -520,12 +603,29 @@ function crowdIn(dt) {
     const i = v.crew.length, from = [beast.position.x + 5 - (i % 6) * 1.9, beast.position.y - 3.4, beast.position.z + (i % 2 ? 0.6 : -0.6)];
     // Each one floats down to a spot of their own on the landing.
     const to = [-5.6 - (i % 6) * 0.96, -0.95 - (2 - (Math.floor(i / 6) % 3)) * 0.95];
-    v.crew.push(join(guests[party[Math.floor(rand() * party.length)]], ...from, { guest: 1, floor: 1, boating: 1, outside: 1, fall: { t: 0, from, to, nth: (i % 6) * 3 + 2 - Math.floor(i / 6), last: time + (v.n - i) * 0.45 + 3.4 }, visits: 0 }));
+    v.crew.push(join(guests[party[Math.floor(rand() * party.length)]], ...from, { guest: 1, floor: 1, boating: 1, outside: 1, fall: { t: 0, from, to, nth: (i % 6) * 3 + 2 - Math.floor(i / 6), last: time + (v.n - i) * 0.95 + 3.4 }, visits: 0 }));
   }
   if (v.t > COME * 2 + STAY) {
     visit = null;
     due = 80 + rand() * 25;
   }
+}
+// The whale's guests carry a coin until you greet them. A button in the app
+// greets them too, so as many are thanked here as tips have been taken.
+let party = [], tag = 0;
+function tips() {
+  if (visit) party = visit.crew;
+  const left = data.tips || 0, list = party.filter((a) => !a.gone && !a.greeted), taken = party.filter((a) => a.greeted).length;
+  if (left) for (const a of list.slice(0, Math.max(0, PARTY - left - taken))) thank(a);
+  if (left && !data.photo) for (const a of list) if (!a.greeted) pin("t" + (a.tag ||= ++tag), "tip", "<i></i>", a.x, a.y + 1.75, a.z, () => { thank(a); send({ type: "greet" }); }).follow = a;
+  for (const [id, p] of pins) if (p.follow && (p.follow.greeted || p.follow.gone || !left)) {
+    p.el.remove();
+    pins.delete(id);
+  }
+}
+function thank(a) {
+  a.greeted = true;
+  a.joy = time + 1.2;
 }
 function drift(a, dt) {
   const f = a.fall;
@@ -541,7 +641,7 @@ function drift(a, dt) {
   a.boating = 0;
   // Everyone waits for the last one down, then the front of the crowd goes in first.
   a.hold = true;
-  a.steps = [{ rest: Math.max(0.3, f.last - time) + f.nth * 0.35, pose: { cheer: 0.5 } }, walkTo(1, -4.4, -1 - rand() * 1.8), walkTo(1, -2.6 + rand() * 5, -1 - rand() * 0.8)];
+  a.steps = [{ rest: Math.max(0.3, f.last - time) + f.nth * 0.35, pose: { cheer: 0.5 } }];
 }
 // Kettles and leaf baskets heap up when the next step can't keep pace.
 const heaps = { kettle: [], leaf: [] };
@@ -593,6 +693,11 @@ function pin(id, cls, html, x, y, z, press) {
   return p;
 }
 function pins_draw() {
+  for (const t of treats) {
+    vec.set(t.x, t.y, t.z).project(cam);
+    t.sx = ((vec.x + 1) / 2) * innerWidth;
+    t.sy = ((1 - vec.y) / 2) * innerHeight;
+  }
   for (const [id, p] of pins) {
     if (p.until && time > p.until) {
       p.el.remove();
@@ -600,11 +705,18 @@ function pins_draw() {
       continue;
     }
     if (p.move) p.move(p);
+    if (p.follow) [p.x, p.y, p.z] = [p.follow.x, p.follow.y + 1.75, p.follow.z];
     vec.set(p.x, p.y, p.z).project(cam);
     const x = ((vec.x + 1) / 2) * innerWidth, y = ((1 - vec.y) / 2) * innerHeight;
     p.sx = x;
     p.sy = y;
     p.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    // Signs are drawn over the scene, so they fade while a lantern passes.
+    if (p.cls === "coin" || p.cls?.startsWith("sign")) {
+      const behind = treats.some((t) => Math.abs(t.sx - x) < 110 && t.sy > y - 80 && t.sy < y + 50);
+      p.el.style.opacity = behind ? 0 : "";
+      p.el.style.pointerEvents = behind ? "none" : "";
+    }
     p.el.style.visibility = y < -60 || y > innerHeight + 80 || (!p.around && facing() < 0.35) ? "hidden" : "";
   }
 }
@@ -614,9 +726,106 @@ function coin(x, y, z, floor) {
   if (!text || shut || facing() < 0.35 || Math.abs(y - look.y) > 13 || pins.size > 26) return;
   pin("c" + ++coins, "coin", "<span>+" + text + "</span>", x, y, z).until = time + 1.5;
 }
-const drop = '<svg viewBox="0 0 24 24"><path d="M12 2c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" fill="#5aa6c8" stroke="#4a2420" stroke-width="1.8"/></svg>',
-  lamp = '<svg viewBox="0 0 24 24"><path d="M8 3h8v2H8zM6 7c-3 4-3 8 0 12h12c3-4 3-8 0-12z" fill="#ffb648" stroke="#4a2420" stroke-width="1.7"/><path d="M5 11h14M5 15h14" stroke="#a5302b" stroke-width="1.4"/></svg>',
-  tea = '<svg viewBox="0 0 24 24"><path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z" fill="#7fb0a4" stroke="#4a2420" stroke-width="1.8"/><path d="M17 11h2a2 2 0 0 1 0 5h-2M8 7c-1-2 1-2 0-4M12 7c-1-2 1-2 0-4" fill="none" stroke="#4a2420" stroke-width="1.8"/></svg>';
+// --- Glowing things to tap ---------------------------------------------------
+// Festival lanterns, and the tea an honored guest is asking for.
+const treat = (draw, color, size) => {
+  const k = new Kit(true), group = new T.Group();
+  draw(k);
+  const body = new T.Mesh(k.geometry(), toon(false, false, true)), light = halo(color, size);
+  body.material.uniforms.uLamps.value[0].set(0, 0, 0, 0);
+  group.add(body, light);
+  group.visible = false;
+  scene.add(group);
+  return { group, body, light };
+};
+const paper = (k, red) => {
+  const c = red ? 0xff8f5e : 0xffcf7a;
+  k.with({ out: 1 }, () => {
+    k.lathe(0, 0, 0, [[0.3, -0.52], [0.5, -0.3], [0.58, 0], [0.5, 0.3], [0.3, 0.52]], c, { t: "paper", uv: [1, 1], g: 0.95, seg: 24 });
+    for (let i = -2; i <= 2; i++) k.ring(0, i * 0.19, 0, 0.585 * Math.cos(i * 0.36), 0.014, 0xa5302b);
+    for (const y of [0.5, -0.6]) k.cyl(0, y, 0, 0.32, 0.1, 0x4b2a26);
+    k.ring(0, 0.61, 0, 0.32, 0.03, 0xe3b04e);
+    k.ring(0, -0.6, 0, 0.32, 0.03, 0xe3b04e);
+    k.tube([[-0.24, 0.6, 0], [0, 0.98, 0], [0.24, 0.6, 0]], 0.022, 0x4b2a26);
+    k.ball(0, -0.72, 0, 0.08, 0.08, 0.08, 0xe3b04e);
+    k.cyl(0, -1.22, 0, 0.09, 0.46, 0xc2412f, { r2: 0.04 });
+  });
+};
+const floats = Array.from({ length: 10 }, (_, i) => treat((k) => paper(k, i % 2), i % 2 ? 0xff8a50 : 0xffc060, 5));
+const wish = treat((k) => k.with({ out: 1 }, () => {
+  // A porcelain cup on its saucer, full of glowing tea.
+  k.lathe(0, 0, 0, [[0.2, 0], [0.24, 0.05], [0.42, 0.2], [0.5, 0.46], [0.52, 0.56]], 0xfff1d2, { two: 1, g: 0.25, seg: 26 });
+  k.disc(0, 0.46, 0, 0.47, 0xffb84a, { g: 1 });
+  k.ring(0, 0.56, 0, 0.52, 0.025, 0xe3b04e, { g: 0.4 });
+  k.ring(0, 0.22, 0, 0.445, 0.02, 0x2f7d80);
+  k.lathe(0, -0.07, 0, [[0.3, 0], [0.7, 0.05], [0.78, 0.12]], 0xfff1d2, { two: 1, g: 0.15 });
+  k.ring(0, 0.05, 0, 0.77, 0.022, 0xe3b04e, { g: 0.4 });
+  k.tube([[0.48, 0.44, 0], [0.76, 0.42, 0], [0.72, 0.16, 0], [0.42, 0.18, 0]], 0.045, 0xfff1d2, { g: 0.2 });
+  for (const [x, r] of [[-0.16, 0], [0.12, 1.2]]) k.tube([[x, 0.62, r * 0.05], [x + 0.09, 0.78, 0], [x - 0.07, 0.94, 0], [x + 0.05, 1.12, 0]], 0.026, 0xfff6e0, { g: 0.9 });
+}), 0xffd070, 4.6);
+const treats = [];
+// The part of the screen no menu covers, in pixels from the top left.
+function clearing(edge) {
+  const c = data.clear || data.inset || {}, l = (c.left || 0) + edge, r = innerWidth - (c.right || 0) - edge, t = (c.top || 0) + edge, b = innerHeight - (c.bottom || 0) - edge;
+  const to = [l, Math.max(l, r), Math.min(t, Math.max(edge, b)), Math.max(edge, b)], ease = data.still || !yard ? 1 : 1 - Math.exp((yard.at - time) * 5);
+  // Lanterns glide over when a menu opens, rather than jumping.
+  yard = { at: time, to: yard ? yard.to.map((v, i) => v + (to[i] - v) * ease) : to };
+  return yard.to;
+}
+let yard = null;
+// The point under a pixel, `far` in front of the camera.
+function under(px, py, far) {
+  vec.set((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, 0.5).unproject(cam).sub(cam.position);
+  return vec.multiplyScalar(far / vec.dot(ahead)).add(cam.position);
+}
+const ahead = new T.Vector3();
+// Where each one is, how it glows, and what a tap on it does.
+function glow() {
+  treats.length = 0;
+  for (const f of floats) f.group.visible = false;
+  wish.group.visible = false;
+  if (!data || data.photo) return;
+  const shine = (t, x, y, z, n, size, press, unit = 1) => {
+    // A slow breath with a quick swell on top, like a flame catching.
+    const p = data.still ? 0.6 : (0.5 + 0.5 * Math.sin(time * 3 + n * 1.7)) ** 1.6, lift = data.still ? 0 : 0.1 * unit * Math.sin(time * 1.4 + n);
+    t.group.visible = true;
+    t.group.position.set(x, y + lift, z);
+    t.group.scale.setScalar(size * (1 + 0.13 * p));
+    t.body.rotation.set(0.05 * Math.sin(time * 1.1 + n), look.yaw + (data.still ? 0 : 0.35 * Math.sin(time * 0.7 + n)), 0.09 * Math.sin(time * 1.3 + n));
+    t.body.material.uniforms.uFade.value = 0.82 + 0.8 * p;
+    t.light.material.uniforms.uPulse.value = 0.15 + 1.35 * p;
+    treats.push({ x, y: y + lift, z, size, press });
+  };
+  // Far away it grows a little, so it stays easy to tap.
+  const grow = Math.min(2.6, Math.max(0.75, 0.85 / look.zoom));
+  if (data.event?.kind === "festival") {
+    // Lanterns rise through whatever part of the screen is open, always the same
+    // size, so none can drift behind a menu or shrink out of reach.
+    cam.updateMatrixWorld();
+    cam.getWorldDirection(ahead);
+    const far = 20, wide = 36 + 0.03 * Math.min(innerWidth, innerHeight), size = ((wide / 1.16) * far * 2 * Math.tan((cam.fov * Math.PI) / 360)) / innerHeight, [l, r, t, b] = clearing(wide * 0.75);
+    data.event.spots.slice(0, floats.length).forEach((s, i) => {
+      const start = (s.x * 0.31 + 9) % 1, k = data.still ? 0.05 + 0.9 * start : (time * 0.045 + start) % 1, sway = data.still ? 0 : Math.sin(time * 0.7 + s.id) * 0.06;
+      const across = Math.min(1, Math.max(0, (s.x + 4.2) / 8.4 + sway)), p = under(l + (r - l) * across, b + (t - b) * k, far);
+      // They grow in at the bottom and shrink away at the top.
+      const swell = data.still ? 1 : Math.min(1, k * 14 + 0.05, (1 - k) * 14 + 0.05);
+      shine(floats[s.id % floats.length].group.visible ? floats[i] : floats[s.id % floats.length], p.x, p.y, p.z, s.id, size * swell, () => send({ type: "event", id: s.id }), size);
+    });
+  }
+  if (data.vip && star && !star.gone) shine(wish, star.x, star.y + 2.55 * star.size, star.z + 0.3, 0.4, 0.85 * Math.max(1, grow * 0.7), () => send({ type: "vip" }));
+}
+// The glowing thing under a finger, if there is one.
+function treatAt(x, y) {
+  let best = null, near = 1;
+  for (const t of treats) {
+    vec.set(t.x, t.y, t.z).project(cam);
+    const px = ((vec.x + 1) / 2) * innerWidth, py = ((1 - vec.y) / 2) * innerHeight, reach = Math.max(30, (0.75 * t.size * innerHeight) / (2 * Math.tan((cam.fov * Math.PI) / 360) * cam.position.distanceTo(vec.set(t.x, t.y, t.z))));
+    const d = Math.hypot(px - x, py - y) / reach;
+    if (d < near) [near, best] = [d, t];
+  }
+  return best;
+}
+const drop = '<svg viewBox="0 0 24 24"><path d="M12 2c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" fill="#5aa6c8" stroke="#4a2420" stroke-width="1.8"/></svg>';
 function overlay() {
   for (const [id, p] of pins) if (!p.until) p.live = 0;
   if (open < 10 && data.next) {
@@ -626,20 +835,15 @@ function overlay() {
       // From far away the sign is bigger than the floor it names, so it moves above the roof.
       const far = look.zoom < 0.6;
       p.el.classList.toggle("far", far);
-      p.y = works.userData.y + (far ? 10 : 1.15);
+      p.y = works.userData.y + (far ? ROOF - 3 : 1.15);
       [p.x, p.z] = far ? [0, -6] : beside(0, 0.4);
     };
   }
   const e = data.event;
-  if (e) for (const s of e.spots) {
-    if (e.kind === "storm") pin("e" + s.id, "bub", `<i>${drop}</i>`, s.x, base[s.room] + 2.6, -0.4, () => send({ type: "event", id: s.id }));
-    else pin("e" + s.id, "bub", `<i>${lamp}</i>`, 0, 0, 0, () => send({ type: "event", id: s.id })).move = (p) => {
-      const k = (time * 0.045 + s.x * 0.31) % 1;
-      p.around = 1; [p.x, p.z] = beside(s.x + Math.sin(time * 0.7 + s.id) * 0.5, 1.2); p.y = look.y - 9 / look.zoom + 17 * k / look.zoom;
-    };
+  if (e?.kind === "storm") for (const s of e.spots) {
+    pin("e" + s.id, "bub", `<i>${drop}</i>`, s.x, base[s.room] + 2.6, -0.4, () => send({ type: "event", id: s.id }));
   }
-  if (data.vip && star) pin("vip", "bub", `<i>${tea}</i>`, 0, 0, 0, () => send({ type: "vip" })).move = (p) => { p.x = star.x; p.y = star.y + 2.7; p.z = star.z; };
-  for (const [id, p] of pins) if (!p.live && !p.until) {
+  for (const [id, p] of pins) if (!p.live && !p.until && !p.follow) {
     p.el.remove();
     pins.delete(id);
   }
@@ -652,13 +856,13 @@ function special() {
     star = null;
   }
   if (v && !star && built[v.room]) star = join(guests[v.kind], -0.2, base[v.room], -1.5, { key, act: "helper", size: 1, ry: 0.15 });
-  if (v && star && !star.set) clear(actors, star).set = 1;
+  if (v && star && !star.set) clear(actors, star, [], (x, z) => space_at(maps[v.room], x, z) >= ROOM).set = 1;
 }
 
 // --- Camera and touch --------------------------------------------------------
 const look = { y: 6, x: 0, zoom: 1, yaw: 0.17 }, goal = { ...look };
 const FRONT = 0.17, lap = Math.PI * 2;
-let spin = 0, turns = 0, zooms = 0, flick = 0, command = -1, held = null, moved = 0;
+let fitted = null, spin = 0, turns = 0, zooms = 0, flick = 0, command = -1, held = null, moved = 0;
 const fingers = new Map();
 const free0 = () => Math.max(260, innerHeight - (data?.inset?.top || 0) - (data?.inset?.bottom || 0));
 function distance() {
@@ -668,16 +872,26 @@ function distance() {
 // 1 from the front, -1 from the back.
 const facing = () => Math.cos(look.yaw);
 // How far the walls stand out from the middle on the side you are looking at.
+const SIDE = foot(2).r - 0.45, BACK = DEEP[2] / 2 - 0.1;
 function girth(yaw) {
   const c = Math.cos(yaw), s = Math.abs(Math.sin(yaw)), k = Math.min(1, Math.max(0, (s - 0.25) / 0.6));
-  return (c > 0 ? 2.4 * c : -7.2 * c) + 12.4 * s * k * k * (3 - 2 * k);
+  return (c > 0 ? 2.4 * c : -BACK * c) + SIDE * s * k * k * (3 - 2 * k);
 }
 // The middle moves back as you go around, from the rooms to the whole tower.
-const middle = (yaw) => -2.4 - 4.8 * (0.5 - 0.5 * Math.cos(yaw));
+const middle = (yaw) => -2.4 - (BACK - 2.4) * (0.5 - 0.5 * Math.cos(yaw));
 // A point just off whichever wall faces you, `x` to the right.
 function beside(x, off) {
   const c = Math.cos(look.yaw), s = Math.sin(look.yaw), out = girth(look.yaw) + off;
   return [s * out + c * x, middle(look.yaw) + c * out - s * x];
+}
+// Zooms so a room fills whatever space the panels leave. It lets go as soon as
+// the player zooms or slides, and fits again when a panel changes size.
+function fit() {
+  if (!fitted) return;
+  const { room: i, side } = fitted, half = Math.tan((cam.fov * Math.PI) / 360), tall = Math.min(HEIGHTS[i], 9.2), s = side && spans(i, Math.sign(side)).find((a) => a.place === side);
+  const high = (distance() * 2 * half * free0()) / innerHeight, wide = (distance() * 2 * half * (innerWidth - (data.inset?.left || 0))) / innerHeight;
+  goal.zoom = Math.min(2.2, Math.max(0.7, Math.min(high / (tall + 2), wide / (s ? Math.abs(s.far - s.near) + 4 : 10.4))));
+  goal.y = base[i] + tall / 2;
 }
 // Opens a cutaway through whatever stands before the room you are looking at.
 function peek(dt) {
@@ -689,6 +903,17 @@ function peek(dt) {
   p0.lerp(vec.set(box[0] + 0.12, base[i] + 0.04, Z + 0.1), k);
   p1.lerp(vec.set(box[1] - 0.12, base[i + 1] - 0.46, -0.03), k);
   shared.uPeek.value = data.still ? want : ease(shared.uPeek.value, want, dt, 5);
+}
+// Tells the app when the player drags to another room, so its arrows start from there.
+let roam = false, told = "";
+function here() {
+  if (!roam || !data || data.view?.all) return;
+  let i = 0;
+  while (i < open - 1 && goal.y > base[i + 1]) i++;
+  const row = Math.abs(goal.x) > X + 1 ? spans(i, Math.sign(goal.x)) : [], side = (row.find((s) => Math.abs(goal.x) < Math.abs(s.far)) || row[row.length - 1])?.place || 0;
+  if (told === i + ":" + side) return;
+  told = i + ":" + side;
+  send({ type: "here", room: i, side });
 }
 const lowest = () => 3.2, highest = () => (topY ?? 10) + 1.2;
 // How much of the left side a tablet panel covers.
@@ -707,7 +932,7 @@ function aim(dt) {
   if (goal.y < lo) goal.y = ease(goal.y, lo, dt, 9);
   if (goal.y > hi) goal.y = ease(goal.y, hi, dt, 9);
   goal.zoom = Math.min(4.5, Math.max(0.15, goal.zoom));
-  const wide = goal.zoom < 0.7 ? 1 : 11;
+  const wide = goal.zoom < 0.7 ? (house ? 6 * house : 1) : SIDE - 1.4;
   goal.x = Math.min(wide, Math.max(-wide, goal.x));
   const k = data?.still ? 40 : held ? 22 : 6;
   for (const n in goal) look[n] = ease(look[n], goal[n], dt, k);
@@ -741,6 +966,8 @@ canvas.addEventListener("pointermove", (e) => {
     const [a, b] = [...fingers.values()], before = Math.hypot(a.x - b.x, a.y - b.y);
     f.x = e.clientX;
     f.y = e.clientY;
+    fitted = null;
+    roam = true;
     goal.zoom *= Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, before);
     goal.y += (dy * per) / 2;
     goal.x -= (dx * per) / 2;
@@ -751,6 +978,8 @@ canvas.addEventListener("pointermove", (e) => {
   f.y = e.clientY;
   moved += Math.abs(dx) + Math.abs(dy);
   if (moved < 7) return;
+  fitted = null;
+  roam = true;
   goal.y += dy * per;
   // Sideways drags spin the tower, or slide along it when you are close.
   const near = goal.zoom > 1.5, round = near ? 0 : (-dx * 3.2) / Math.max(360, Math.min(innerWidth, 900));
@@ -775,6 +1004,8 @@ canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
+  fitted = null;
+  roam = true;
   if (e.ctrlKey) goal.zoom *= Math.exp(-e.deltaY * 0.01);
   else {
     goal.y -= e.deltaY * 0.02;
@@ -784,12 +1015,14 @@ canvas.addEventListener("wheel", (e) => {
 const ray = new T.Raycaster(), plane = new T.Plane();
 function tap(x, y) {
   send({ type: "touch" });
+  const treat = treatAt(x, y);
+  if (treat) return treat.press();
   ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), cam);
   const front = facing() > 0.75, c = front ? 1 : Math.cos(look.yaw), n = front ? 0 : Math.sin(look.yaw), [px, pz] = front ? [0, -1.2] : beside(0, -1);
   plane.setFromNormalAndCoplanarPoint(new T.Vector3(n, 0, c), new T.Vector3(px, 0, pz));
   const hit = ray.ray.intersectPlane(plane, vec);
   if (!hit) return;
-  if (Math.abs((hit.x - px) * c - (hit.z - pz) * n) > 13) return send({ type: "sky" });
+  if (Math.abs((hit.x - px) * c - (hit.z - pz) * n) > SIDE + 0.6) return send({ type: "sky" });
   // Whoever is nearest the finger gives a little cheer.
   let near = null, best = 0.9;
   for (const a of actors) {
@@ -799,7 +1032,8 @@ function tap(x, y) {
   if (near) near.joy = time + 1.1;
   const i = base.findIndex((b, j) => j < open && hit.y >= b - 0.3 && hit.y < base[j + 1] - 0.3);
   // Front rooms and side rooms sit next to each other, with the lift between.
-  const side = !front || shut ? 0 : hit.x > X + 1.5 ? 1 : hit.x < -X - 0.1 && i > 1 ? -1 : 0;
+  const hand = !front || shut || i < 0 ? 0 : hit.x > X + 1.5 ? 1 : hit.x < -X - 0.1 ? -1 : 0, row = hand ? spans(i, hand) : [];
+  const side = (row.find((s) => Math.abs(hit.x) < Math.abs(s.far)) || row[row.length - 1])?.place || 0;
   if (i >= 0) send({ type: "room", room: i, side, guest: near ? kinds.indexOf(near.kind) : -1 });
   else send({ type: hit.y > base[open] && hit.y < base[open] + BUILD && open < 10 ? "build" : "sky" });
 }
@@ -813,7 +1047,7 @@ function sky(dt) {
   w[order[part]] += 1 - f;
   w[order[part + 1]] += f;
   paint.sky.uPhase.value.set(...w);
-  for (const [u, set] of [[shared.uSun, SUNS], [shared.uShade, SHADES]]) u.value.set(0, 0, 0), set.forEach((c, i) => u.value.addScaledVector(vec.set(...c), w[i]));
+  for (const [n, [u, set]] of [[shared.uSun, SUNS], [shared.uShade, SHADES]].entries()) u.value.set(0, 0, 0), set.forEach((c, i) => u.value.addScaledVector(vec.set(...c), w[i])), u.value.multiply(vec.set(...LIGHT[n]));
   shared.uNight.value = 0.35 + 0.65 * w[1];
   const storm = data?.event?.kind === "storm" ? 1 : 0;
   shared.uStorm.value = ease(shared.uStorm.value, storm, dt, 1.2);
@@ -866,13 +1100,19 @@ window.pulse = (d) => {
     turns = d.view.turns || 0;
     goal.zoom = Math.min(1, goal.zoom);
     goal.x = spin = 0;
+    roam = true;
   }
   if (d.view && (d.view.zooms || 0) !== zooms) {
+    fitted = null;
     if (!first) goal.zoom *= 1.35 ** ((d.view.zooms || 0) - zooms);
     zooms = d.view.zooms || 0;
   }
+  if (fitted && JSON.stringify(was?.inset) !== JSON.stringify(d.inset)) fit();
   if (d.view && d.view.command !== command) {
     command = d.view.command;
+    fitted = null;
+    roam = false;
+    told = "";
     // Come back around to the front, the short way.
     goal.yaw = FRONT + lap * Math.round((goal.yaw - FRONT) / lap);
     spin = 0;
@@ -883,8 +1123,10 @@ window.pulse = (d) => {
     }
     if (d.view.all) {
       // Step back until the whole tower fits.
-      const tall = topAt() + 13, half = Math.tan((cam.fov * Math.PI) / 360);
+      const tall = topAt() + ROOF, half = Math.tan((cam.fov * Math.PI) / 360), low = foot(Math.min(open, 9) > 1 ? 2 : 1);
       goal.zoom = (distance() * 2 * half * (free0() / innerHeight)) / tall;
+      // The bigger houses are wide enough that their sides matter too.
+      if (house) goal.zoom = Math.min(goal.zoom, (distance() * 2 * half * ((innerWidth - (data.inset?.left || 0)) / innerHeight)) / (low.r - low.l + 3));
       goal.y = tall / 2 - 5;
       goal.x = 0.8;
       flick = 0;
@@ -893,8 +1135,12 @@ window.pulse = (d) => {
       goal.y = i >= open ? base[open] + 1 : base[i] + Math.min(HEIGHTS[i] / 2, 4.6);
       goal.zoom = d.view.zoom || 1;
       // A side room slides into the middle of the view.
-      const f = foot(i);
-      goal.x = d.view.side > 0 ? (X + 1.85 + f.r) / 2 : d.view.side < 0 ? (f.l - X) / 2 : 0;
+      const s = d.view.side && spans(i, Math.sign(d.view.side)).find((a) => a.place === d.view.side);
+      goal.x = s ? (s.near + s.far) / 2 : 0;
+      if (d.view.fit && i < open) {
+        fitted = { room: i, side: d.view.side };
+        fit();
+      }
       flick = 0;
       if (first) Object.assign(look, goal);
     }
@@ -935,7 +1181,7 @@ function loop(now) {
     const [i, s, fresh] = queue.shift(), isNew = !built[i];
     if (lookOf(i) === s) {
       furnish(i);
-      if (fresh && isNew) built[i].userData.grow = 0;
+      if (fresh && isNew) for (const m of [built[i], ...Object.values(arms[i] || {})]) m.userData.grow = 0;
     }
     if (!queue.length) {
       pile();
@@ -953,7 +1199,7 @@ function loop(now) {
     crown.userData.set = 1;
   }
   works.visible = open < 10;
-  for (const m of built) {
+  for (const m of whole()) {
     if (!m) continue;
     const u = m.userData;
     if (u.grow < 1) {
@@ -969,6 +1215,7 @@ function loop(now) {
   }
   if (!data.still || !actors.some((a) => a.guest)) for (const b of boats) if (built[1]) sail(b, dt);
   if (built[1]) crowdIn(dt);
+  if (visit || pins.size) tips();
   for (let i = actors.length - 1; i >= 0; i--) {
     const a = actors[i];
     if (a.gone) {
@@ -994,13 +1241,23 @@ function loop(now) {
     a.hidden = Math.abs(a.y - look.y) > 16 / look.zoom + 3;
   }
   space(actors, dt);
+  // Whatever moved them, nobody ends up inside the furniture.
+  for (const a of actors) {
+    const map = maps[a.floor ?? a.crew];
+    if (!map || !a.was || a.gone || a.boating || a.riding || a.fall || a.seat || (!a.guest && a.act !== "serve" && a.act !== "carry")) continue;
+    const [x, z] = bump(map, { x: a.was[0], z: a.was[1] }, a.x, a.z);
+    a.x = x;
+    a.z = z;
+    // Anyone left standing too close is eased out.
+    if (space_at(map, x, z) < 0.05) { const [fx, fz] = nearby(map, x, z, 0.14), d = Math.hypot(fx - x, fz - z) || 1, m = Math.min(d, dt * 1.4); a.x += ((fx - x) / d) * m; a.z += ((fz - z) / d) * m; }
+  }
   // Legs move only as far as the body really went.
   for (const a of actors) {
     if (a.riding || a.boating || a.fall || !a.was) continue;
-    const m = Math.min(Math.hypot(a.x - a.was[0], a.z - a.was[1]), a.speed * dt * 1.5);
+    const m = Math.min(Math.hypot(a.x - a.was[0], a.z - a.was[1]), a.speed * hurry(a) * dt * 1.5);
     if (a.want.walk) a.stride += m * (cast[a.kind].small ? 7.5 : cast[a.kind].big ? 2.6 : 4.6);
     // Shuffling back and forth cancels out, so it does not count as walking.
-    const per = a.want.walk ? 1 / Math.max(1e-4, a.speed * dt) : 0;
+    const per = a.want.walk ? 1 / Math.max(1e-4, a.speed * hurry(a) * dt) : 0;
     a.vx = ease(a.vx || 0, (a.x - a.was[0]) * per, dt, 5);
     a.vz = ease(a.vz || 0, (a.z - a.was[1]) * per, dt, 5);
     a.pace = Math.min(1.5, Math.hypot(a.vx, a.vz));
@@ -1018,14 +1275,14 @@ function loop(now) {
   // The whale circles the tower, slower and higher than you expect.
   const w = time * 0.035 + 2.2;
   // It keeps to the far side of the tower, whichever way you look.
-  const far = -26 + Math.sin(w) * 12, across = Math.cos(w) * 34, yc = Math.cos(look.yaw - FRONT), ys = Math.sin(look.yaw - FRONT);
+  const far = (-26 + Math.sin(w) * 12) * SPREAD, across = Math.cos(w) * 34 * SPREAD, yc = Math.cos(look.yaw - FRONT), ys = Math.sin(look.yaw - FRONT);
   beast.position.set(across * yc + far * ys, 15 + (topY - 8) * 0.55 + Math.sin(time * 0.23) * 1.6, -8 + far * yc - across * ys);
   beast.rotation.set(0.05 * Math.sin(time * 0.3), look.yaw - FRONT - w - Math.PI / 2 - 0.25, 0.06 * Math.sin(time * 0.37));
   if (visit) {
     // Swing round the left side of the tower to the landing, and back again.
     const t = visit.t, u = t < COME ? t / COME : t < COME + STAY ? 1 : Math.max(0, 1 - (t - COME - STAY) / COME), k = u * u * (3 - 2 * u), p = beast.position;
     const bend = (a, b, c) => a * (1 - k) * (1 - k) + 2 * b * k * (1 - k) + c * k * k, bob = 0.25 * Math.sin(time * 0.9);
-    p.set(bend(p.x, -34, HOVER[0]), bend(p.y, Math.max(p.y, base[1] + 12), base[1] + HOVER[1] + bob), bend(p.z, -20, HOVER[2]));
+    p.set(bend(p.x, -34 * SPREAD, HOVER[0]), bend(p.y, Math.max(p.y, base[1] + 12), base[1] + HOVER[1] + bob), bend(p.z, -20, HOVER[2]));
     beast.rotation.y = Math.atan2(Math.sin(beast.rotation.y), Math.cos(beast.rotation.y)) * (1 - k);
   }
   swing(dt);
@@ -1033,15 +1290,23 @@ function loop(now) {
   aim(dt);
   if (Math.abs(look.y - steamAt) > 6) vapour();
   peek(dt);
+  here();
+  glow();
   let inside = true;
   for (let i = 0; i < open; i++) {
     const can = seen(i || 1, cam.position);
     if (i) skins[i]?.forEach((m, j) => (m.visible = can.parts[j]));
     if (built[i]) built[i].visible = can.rooms;
+    for (const m of Object.values(arms[i] || {})) m.visible = can.rooms;
     for (const m of fronts[i] || []) m.visible = can.rooms && m.userData.t > 0;
     inside &&= can.rooms;
   }
   if (!inside) for (const a of actors) if (!a.outside) a.hidden = true;
+  if (falling) {
+    const f = foot(Math.min(2, Math.max(1, open - 1))), u = falling.material.uniforms;
+    u.uKeep.value.set(f.l - 0.4, f.r + 0.4, -DEEP[2] - 0.4, topY + 1);
+    u.uEye.value.set(cam.position.x * 0.45, look.y, cam.position.z * 0.45);
+  }
   crowd.draw(actors, time);
   r.info.reset();
   paint.render(scene, cam);
@@ -1060,6 +1325,6 @@ function loop(now) {
     }
   }
 }
-window.tower = { crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
+window.tower = { lights: () => treats.map((t) => [t.sx, t.sy]), inside() { return actors.filter((a) => !a.gone && !a.boating && !a.riding && !a.fall && !a.seat && a.want.walk && maps[a.floor ?? a.crew] && space_at(maps[a.floor ?? a.crew], a.x, a.z) < 0.05).map((a) => [a.kind, a.floor ?? a.crew, +a.x.toFixed(2), +a.z.toFixed(2)]); }, map: (i) => picture(maps[i], actors.filter((a) => (a.floor ?? a.crew) === i && Math.abs(a.y - base[i]) < 1)), crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
 requestAnimationFrame(loop);
 send({ type: "ready" });

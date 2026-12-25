@@ -177,4 +177,67 @@ effect("cheer", 1.8, (t) => [74, 78, 81, 86, 90].reduce((n, x, k) => n + 0.17 * 
 effect("build", 1.4, (t) => [0, 0.16, 0.32].reduce((n, d) => n + 0.4 * ping(t - d, 210, 24) + 0.16 * ping(t - d, 760, 40), 0) + [74, 81, 86].reduce((n, x, k) => n + 0.16 * ping(t - 0.5 - k * 0.07, hz(x), 4), 0));
 let air = 0, low = 0;
 effect("pour", 1.1, (t) => { air += (rand() * 2 - 1 - air) * (0.14 + 0.16 * t); low += (air - low) * 0.05; return (air - low) * 0.9 * Math.min(1, t * 9) * (0.7 + 0.3 * Math.sin(t * 43)) + 0.09 * Math.sin(tau * (420 + 420 * t) * t) * Math.min(1, t * 5); });
+// Small high bells, like snow sliding off a wire.
+const chime = (buf, at, note, level) => add(buf, at, 2.4, (t) => level * Math.min(1, t * 400) * (Math.sin(tau * hz(note) * t) * Math.exp(-t * 2.4) + 0.4 * Math.sin(tau * hz(note) * 2.76 * t) * Math.exp(-t * 6)));
+// Wind or surf: soft noise that swells and falls `waves` times over the loop.
+const weather = (buf, waves, level, dark) => {
+  let a = 0, b = 0;
+  const all = buf.length / RATE;
+  add(buf, 0, all, (t) => {
+    a += (rand() * 2 - 1 - a) * dark;
+    b += (a - b) * dark;
+    // It fades to nothing at the loop point, so the seam cannot be heard.
+    return level * b * (0.12 + Math.sin((Math.PI * waves * t) / all) ** 4) * Math.min(1, t * 2, (all - t) * 2);
+  });
+};
+// The snow lodge: a lone low flute over few koto notes, in another old scale
+// (A, B, C, E, F), with bells far away and wind around the eaves.
+function winter() {
+  const beat = 0.92, laps = 2, buf = new Float64Array(Math.round(32 * laps * beat * RATE));
+  const tune = [[0, 76, 2.5], [3, 77, 0.5], [3.5, 76, 1], [5, 72, 2.2], [8, 71, 1], [9, 72, 0.5], [9.5, 71, 1.2], [11, 69, 3.4], [16, 64, 1], [17, 65, 0.5], [17.5, 69, 1.6], [19.5, 71, 0.5], [20, 72, 2.4], [24, 76, 1], [25, 77, 0.5], [25.5, 81, 1.6], [27.5, 77, 0.5], [28, 76, 3.2]];
+  const under = [[45, 0, 52, 0, 57], [45, 0, 53, 0, 60], [47, 0, 52, 0, 59], [45, 0, 52, 57, 0], [41, 0, 53, 0, 57], [45, 0, 52, 0, 60], [40, 0, 52, 0, 59], [45, 52, 57, 60, 64]];
+  for (let lap = 0; lap < laps; lap++) {
+    const t0 = lap * 32;
+    under.forEach((bar, b) => bar.forEach((n, i) => n && koto(buf, (t0 + b * 4 + i * 0.75) * beat + rand() * 0.02, n, i ? 0.13 : 0.2, { hold: 0.9975, length: 4.5 })));
+    for (const [at, n, len] of tune) {
+      const t = (t0 + at) * beat;
+      if (!lap) bamboo(buf, t, n - 12, len * beat, 0.13, { air: 0.42, shake: 0.42, rate: 4.1, scoop: 1.3 });
+      else koto(buf, t, n, 0.26, { press: len > 1.5 ? 1 : 0, late: 0.4, hold: 0.9975, length: 4.5 });
+      if (lap && len > 2) bamboo(buf, t + 0.4, n - 12, len * beat * 0.8, 0.07, { air: 0.5 });
+    }
+    for (const [at, n] of [[2, 88], [6.5, 95], [10.5, 88], [14, 93], [14.35, 96], [18.5, 89], [22.5, 95], [23, 88], [29.5, 93], [30, 88]]) chime(buf, (t0 + at) * beat, n, 0.035);
+    reeds(buf, t0 * beat, [69, 76, 81], 15 * beat, 0.008);
+    reeds(buf, (t0 + 16) * beat, [65, 72, 76], 15 * beat, 0.008);
+    don(buf, t0 * beat, 0.13, 52);
+    bowl(buf, (t0 + 15.5) * beat, 0.05);
+  }
+  weather(buf, 5, 0.85, 0.035);
+  save("winter", hall(buf, 0.16));
+}
+// The island house: a lilting tune in the southern islands' own scale (C, E, F,
+// G, B) for three-string lute and flute, with hand drum, clappers and surf.
+function islands() {
+  const beat = 0.5, laps = 4, buf = new Float64Array(Math.round(32 * laps * beat * RATE));
+  const lute = (at, n, level) => string(buf, at, n, level, { hold: 0.989, soft: 0.26, spot: 0.13, length: 1.7, snap: 0.22 });
+  const tune = [[0, 72, 1], [1, 76, 0.67], [1.67, 77, 0.33], [2, 79, 1.7], [4, 83, 1], [5, 84, 0.67], [5.67, 83, 0.33], [6, 79, 1.7], [8, 77, 1], [9, 79, 0.67], [9.67, 77, 0.33], [10, 76, 1], [11, 72, 1], [12, 71, 0.67], [12.67, 72, 0.33], [13, 76, 1], [14, 72, 1.8], [16, 79, 1], [17, 83, 0.67], [17.67, 84, 0.33], [18, 88, 1.7], [20, 84, 0.67], [20.67, 83, 0.33], [21, 79, 1], [22, 77, 1.7], [24, 76, 0.67], [24.67, 77, 0.33], [25, 79, 1], [26, 83, 0.67], [26.67, 79, 0.33], [27, 77, 1], [28, 76, 0.67], [28.67, 72, 0.33], [29, 71, 1], [30, 72, 1.8]];
+  const roots = [48, 53, 48, 55, 48, 53, 55, 48];
+  for (let lap = 0; lap < laps; lap++) {
+    const t = (n) => (lap * 32 + n) * beat;
+    for (let b = 0; b < 8; b++) {
+      const r = roots[b], third = r === 48 ? 52 : r === 53 ? 57 : 59;
+      for (const [n, note, v] of [[0, r, 0.24], [1, third, 0.13], [1.67, r + 12, 0.11], [2, r + 7, 0.17], [3, third, 0.13], [3.67, r + 12, 0.1]]) koto(buf, t(b * 4 + n), note, v, { hold: 0.994, length: 2.6 });
+      if (lap) for (const [n, v] of [[0, 0.2], [2, 0.13], [2.67, 0.1], [3, 0.14]]) don(buf, t(b * 4 + n), v, n ? 150 : 112);
+      if (lap % 2) for (const n of [0.67, 1, 1.67, 2.67, 3.67]) ka(buf, t(b * 4 + n), n === 1 ? 0.05 : 0.03);
+    }
+    for (const [at, n, len] of tune) {
+      if (lap !== 2) lute(t(at), n - 12, lap ? 0.3 : 0.38);
+      if (lap === 1 && len > 1.5) lute(t(at + 1), n - 12, 0.16);
+      if (lap > 1) bamboo(buf, t(at), n, len * beat * 0.95, lap === 2 ? 0.12 : 0.08, { scoop: 0.5, air: 0.16, shake: 0.28, rate: 5.4, fall: 0.25 });
+    }
+  }
+  weather(buf, 9, 0.6, 0.09);
+  save("islands", hall(buf, 0.09));
+}
+winter();
+islands();
 rmSync(dir, { recursive: true });

@@ -3,14 +3,20 @@ import React, { useState } from "react";
 import { View as V } from "react-native";
 import { B, Bar, Button, Face, Icon, T, fmt, gold, ink, mid, red, row, shade, soft, teal } from "./ui";
 import { Cup, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
+import { Hearts, Shelf } from "./Journal";
 const game = require("./game");
-const { rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, sides, talents, lessons } = require("./content");
+const { places, TIERS, MAX, helpers, guests, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, talents, lessons } = require("./content");
 const line = { borderTopWidth: 1.5, borderColor: "#4a242033", paddingVertical: 10 };
 const card = { borderWidth: 2, borderColor: ink, borderRadius: 8, padding: 10, backgroundColor: "#ffe9bf", boxShadow: "inset 0 0 0 2px #e3b04e66" };
 const wrap = { ...row, flexWrap: "wrap" };
 const moodSigns = ["cozy", "bright", "calm", "lucky"];
-// Something opens when this many floors are built, so name the last of them.
-const opener = (at) => rooms[at - 1][0];
+// Something opens when this many floors are built at a teahouse, so say how to
+// get the last of them.
+function opener(g, at, h = 0) {
+  const p = places[h], name = p.rooms[at - 1][0];
+  if (h === g.house) return "Build the " + name;
+  return game.levelsIn(g, h).length ? "Build the " + name + " at " + p.name : "Open " + p.name + " and build the " + name;
+}
 const Head = ({ children, note }) => (
   <V style={{ gap: 2, paddingTop: 4 }}>
     <T bold n={17} accessibilityRole="header">{children}</T>
@@ -26,7 +32,11 @@ const Stat = ({ sign, label, value, warn }) => (
 );
 const percent = (n) => Math.round(n * 100);
 // What a side room gives at a level, in words.
-export const sideEffect = (g, k, level) => sideKinds[sides[k][3]][1](percent(sideKinds[sides[k][3]][0] * level), rooms[sides[k][1]][0]);
+export function sideEffect(g, k, level) {
+  const { rooms, sides } = game.place(g), [, floor, , kind] = sides[k], bonus = percent(sideKinds[kind][0] * level);
+  // These sentences name floors of the first tower, so put in this one's names.
+  return places[0].rooms.reduce((text, r, i) => text.replace(r[0], rooms[i][0]), sideKinds[kind][1](bonus, rooms[floor][0]));
+}
 const Pips = ({ n, of, label }) => (
   <V style={{ ...row, gap: 3 }} accessible accessibilityLabel={label}>
     {Array.from({ length: of }, (_, i) => <V key={i} style={{ flex: 1, maxWidth: 34, height: 10, borderRadius: 3, borderWidth: 1.5, borderColor: ink, backgroundColor: i < n ? gold : "#e9d3a4" }} />)}
@@ -34,7 +44,7 @@ const Pips = ({ n, of, label }) => (
 );
 const states = ["Boarded up", "Patched together", "Lived in", "Good as new", "Lit with lanterns", "Finished in gold"];
 export function SideRoom({ g, k, act, back }) {
-  const [, floor, , kind] = sides[k], l = g.sides[k], price = game.sideCost(g, k), full = l >= SIDE_MAX, shut = !g.levels[floor];
+  const { rooms, sides } = game.place(g), [, floor, , kind] = sides[k], l = g.sides[k], price = game.sideCost(g, k), full = l >= SIDE_MAX, shut = !g.levels[floor];
   return (
     <V style={{ gap: 10 }}>
       <V style={row}>
@@ -56,15 +66,14 @@ export function SideRoom({ g, k, act, back }) {
   );
 }
 export function Room({ g, i, act, show, visit, enter, inside }) {
-  const l = g.levels[i], tier = TIERS.findIndex((n) => l < n), at = TIERS[tier], from = tier > 0 ? TIERS[tier - 1] : 0;
+  const { rooms, sides, purpose, upgrades } = game.place(g), l = g.levels[i], tier = TIERS.findIndex((n) => l < n), at = TIERS[tier], from = tier > 0 ? TIERS[tier - 1] : 0;
   const late = game.slowest(g), slow = late === i, tea = i < 4, best = game.affordable(g, i), gap = at ? at - l : 0, step = game.bulk(g, i, gap), one = game.cost(g, i), j = game.helperIn(g, i);
   const full = !tea && game.rate(g, i) < game.flow(g);
   return (
     <V style={{ gap: 10 }}>
       <V style={row}>
-        <Tile size={54}><FloorSign kind={i} size={42} /></Tile>
+        <Tile size={46}><FloorSign kind={i} size={36} /></Tile>
         <V style={{ flex: 1, gap: 4 }}>
-          <T n={14}>{purpose[i]}</T>
           <V style={row}>
             <T bold>Level {l}</T>
             <Bar label="Progress to the next big upgrade" style={{ flex: 1 }} value={at ? (l - from) / (at - from) : 1} color={gold} />
@@ -73,6 +82,13 @@ export function Room({ g, i, act, show, visit, enter, inside }) {
           <T n={13} c={soft}>{at ? "Level " + at + " adds: " + upgrades[i][tier].toLowerCase() + ", and a big boost" : "Fully upgraded"}</T>
         </V>
       </V>
+      {l < MAX && (
+        <V style={row}>
+          <Button style={{ flex: 1, paddingHorizontal: 5 }} title="Upgrade" price={one} cash={g.cash} press={() => act.upgrade(i, 1)} label={"Upgrade " + rooms[i][0] + " for " + fmt(one)} />
+          {gap > 1 && <Button style={{ flex: 1, paddingHorizontal: 5 }} quiet title={"To level " + at} price={step.price} cash={g.cash} press={() => act.upgrade(i, gap)} label={"Upgrade to level " + at + " for " + fmt(step.price)} />}
+          {best.count > 1 && best.count !== gap && <Button style={{ flex: 1, paddingHorizontal: 5 }} quiet title={"Max, +" + best.count} price={best.price} cash={g.cash} press={() => act.upgrade(i, best.count)} label={"Buy " + best.count + " upgrades for " + fmt(best.price)} />}
+        </V>
+      )}
       <V style={{ ...row, alignItems: "stretch" }}>
         <Stat sign="serve" label={i === 1 ? "guests let in a minute" : "guests served a minute"} value={fmt(game.rate(g, i) * 60)} warn={(tea && slow) || full} />
         {rooms[i][3] ? <Stat sign="coin" label="paid by each guest" value={fmt(game.fee(g, i))} /> : <Stat sign="coin" label="added to all prices" value={"+" + (l - (i < 2 ? 1 : 0)) + "%"} />}
@@ -86,13 +102,7 @@ export function Room({ g, i, act, show, visit, enter, inside }) {
         </V>
       )}
       {full && <T n={14} c={red}>More guests want in than fit. Upgrade to seat them all.</T>}
-      {l < MAX && (
-        <V style={row}>
-          <Button style={{ flex: 1, paddingHorizontal: 5 }} title="Upgrade" price={one} cash={g.cash} press={() => act.upgrade(i, 1)} label={"Upgrade " + rooms[i][0] + " for " + fmt(one)} />
-          {gap > 1 && <Button style={{ flex: 1, paddingHorizontal: 5 }} quiet title={"To level " + at} price={step.price} cash={g.cash} press={() => act.upgrade(i, gap)} label={"Upgrade to level " + at + " for " + fmt(step.price)} />}
-          {best.count > 1 && best.count !== gap && <Button style={{ flex: 1, paddingHorizontal: 5 }} quiet title={"Max, +" + best.count} price={best.price} cash={g.cash} press={() => act.upgrade(i, best.count)} label={"Buy " + best.count + " upgrades for " + fmt(best.price)} />}
-        </V>
-      )}
+      <T n={14} c={soft}>{purpose[i]}</T>
       {i > 0 && (
         <V style={{ ...line, gap: 8, paddingBottom: 0 }}>
           <Head note="Fix them up for extra bonuses.">Side rooms</Head>
@@ -118,8 +128,8 @@ export function Room({ g, i, act, show, visit, enter, inside }) {
   );
 }
 // What building a floor brings: leaves to mix and guests to meet.
-function Unlocks({ floor, dim }) {
-  const at = floor + 1, tea = leaves.flatMap((l, a) => (l[1] === at ? [a] : [])), folk = guests.flatMap((p, k) => (p[2] === at ? [k] : []));
+function Unlocks({ g, floor, dim }) {
+  const at = floor + 1, tea = leaves.flatMap((l, a) => (l[1] === at && (l[3] || 0) === g.house ? [a] : [])), folk = guests.flatMap((p, k) => (p[2] === at && (p[5] || 0) === g.house ? [k] : []));
   if (!tea.length && !folk.length) return null;
   const words = [...tea.map((a) => leaves[a][0].toLowerCase()), folk.length ? folk.length + (folk.length > 1 ? " new guests" : " new guest") : null].filter(Boolean);
   return (
@@ -130,10 +140,16 @@ function Unlocks({ floor, dim }) {
     </V>
   );
 }
-export function Floors({ g, act, pick }) {
-  const n = game.open(g), next = rooms[n], late = game.slowest(g);
+export function Floors({ g, act, pick, show }) {
+  const { rooms, purpose, name, land } = game.place(g), n = game.open(g), next = rooms[n], late = game.slowest(g);
   return (
     <V>
+      <B label={"Your teahouses. You are at " + name} press={() => show("travel")} style={{ ...row, justifyContent: "flex-start", minHeight: 52, marginBottom: 10 }}>
+        <Tile size={46}><Sign name={"house" + g.house} size={38} /></Tile>
+        <V style={{ flex: 1 }}><T n={13} c={soft}>{land}</T><T bold>{name}</T></V>
+        <T n={13} c={soft}>All teahouses</T>
+        <Icon name="next" size={20} c={soft} />
+      </B>
       {next && (
         <V style={{ ...card, gap: 8, marginBottom: 12 }}>
           <V style={row}>
@@ -144,7 +160,7 @@ export function Floors({ g, act, pick }) {
               <T n={14} c={soft}>{purpose[n]}</T>
             </V>
           </V>
-          <Unlocks floor={n} />
+          <Unlocks g={g} floor={n} />
           {g.cash < next[1] && <Bar label={"Saving for " + next[0]} value={g.cash / next[1]} color={gold} />}
           <Button title={"Build for " + fmt(next[1])} sub={g.cash < next[1] ? "Need " + fmt(next[1] - g.cash) + " more" : undefined} on={g.cash >= next[1]} press={act.build} label={"Build " + next[0] + " for " + fmt(next[1])} />
         </V>
@@ -170,7 +186,7 @@ export function Floors({ g, act, pick }) {
           <Tile size={44} dim><FloorSign kind={n + 1 + k} size={34} fade /></Tile>
           <V style={{ flex: 1, gap: 2 }}>
             <T bold c={soft}>{r[0]}</T>
-            <Unlocks floor={n + 1 + k} dim />
+            <Unlocks g={g} floor={n + 1 + k} dim />
           </V>
           <V style={{ ...row, gap: 4 }}><Sign name="lock" size={18} /><T n={14} c={soft}>{fmt(r[1])}</T></V>
         </V>
@@ -230,7 +246,7 @@ function Mixing({ g, act, mix, set, collect }) {
           <Tile size={44} dim><Ingredient kind={a} size={32} fade /></Tile>
           <V style={{ flex: 1 }}>
             <T bold c={soft}>{leaves[a][0]}</T>
-            <T n={13} c={soft}>Build the {opener(leaves[a][1])} to unlock</T>
+            <T n={13} c={soft}>{opener(g, leaves[a][1], leaves[a][3])} to unlock</T>
           </V>
           <Sign name="lock" size={22} />
         </V>
@@ -250,7 +266,7 @@ function Collection({ g, act, picked, pick, brew }) {
           <V style={{ flex: 1, gap: 3 }}>
             <T bold n={18}>{known ? blends[id] : "Not found yet"}</T>
             {known ? <V style={{ ...wrap, gap: 4 }}><Ingredient kind={a} size={22} /><T n={13} c={soft}>{leaves[a][0]}</T><Ingredient kind={b} size={22} /><T n={13} c={soft}>{leaves[b][0]}</T></V>
-              : <T n={14} c={soft}>{can ? "You have both ingredients. Try some new pairs to find it." : "Needs an ingredient from the " + opener(leaves[missing][1]) + ". Build it first."}</T>}
+              : <T n={14} c={soft}>{can ? "You have both ingredients. Try some new pairs to find it." : opener(g, leaves[missing][1], leaves[missing][3]) + " for the missing ingredient."}</T>}
             <T n={13} c={known ? teal : soft}>{known ? "Raises" : "Will raise"} all prices by {percent(game.worth(id))}%</T>
             {known && fan >= 0 && <T n={13} c={soft}>{guests[fan][0]}'s favorite</T>}
           </V>
@@ -278,11 +294,12 @@ function Collection({ g, act, picked, pick, brew }) {
 // `wish` is a blend somebody asked for: its two leaves start in the slots.
 export function Tea({ g, act, show, wish }) {
   const [page, turn] = useState("mix"), [mix, set] = useState(wish >= 0 && game.canBlend(g, wish) ? pairs[wish] : []), [picked, pick] = useState(null);
-  if (!g.levels[2]) return (
+  const { rooms } = game.place(g);
+  if (!leaves.some((_, a) => game.hasLeaf(g, a))) return (
     <V style={{ ...mid, gap: 10 }}>
       <Tile size={84} dim><FloorSign kind={2} size={64} fade /></Tile>
       <T bold n={18} style={{ textAlign: "center" }}>Build the Leaf Pantry to mix tea</T>
-      <T n={14} c={soft} style={{ textAlign: "center" }}>It is your next floor and costs {fmt(rooms[2][1])}. Then you can put ingredients together to make 28 different teas.</T>
+      <T n={14} c={soft} style={{ textAlign: "center" }}>It is your next floor and costs {fmt(rooms[2][1])}. Then you can put ingredients together to make dozens of different teas.</T>
       <Bar label="Saving for the Leaf Pantry" value={g.cash / rooms[2][1]} color={gold} style={{ alignSelf: "stretch" }} />
       <Button title="Go to Floors" press={() => show("floors")} />
     </V>
@@ -321,13 +338,14 @@ function Training({ g, j, act }) {
   );
 }
 export function Helpers({ g, act }) {
+  const { rooms } = game.place(g);
   const [moving, move] = useState(-1), [taught, teach] = useState(-1);
   const order = helpers.map((_, j) => j).sort((a, b) => game.hired(g, b) - game.hired(g, a) || helpers[a][2] - helpers[b][2]);
   return (
     <V>
       <T n={14} style={{ paddingBottom: 8 }}>Put a helper in a room and it <T n={14} bold>serves faster and charges more</T>. Each one works best in their favorite room, and improves the longer they work.</T>
       {order.map((j) => {
-        const [name, what, price, home, says] = helpers[j], has = game.hired(g, j), at = g.helpers[j], skill = game.skill(g, j);
+        const [name, what, price, home, says] = helpers[j], has = game.hired(g, j), post = game.post(g, j), at = post?.house === g.house ? post.room : -1, away = post && post.house !== g.house, skill = game.skill(g, j);
         return (
           <V key={j} style={line}>
             <V style={row}>
@@ -335,7 +353,7 @@ export function Helpers({ g, act }) {
               <V style={{ flex: 1, gap: 2 }}>
                 <T bold>{name}<T n={13} c={soft}>  {what}</T></T>
                 <V style={{ ...row, gap: 4 }}><FloorSign kind={home} size={20} /><T n={13} c={soft} style={{ flex: 1 }}>Best in the {rooms[home][0]}{g.levels[home] ? "" : " (not built yet)"}</T></V>
-                {has ? <T n={13} c={at < 0 ? red : teal}>{at < 0 ? "Not working. Give them a room." : "Working in the " + rooms[at][0] + ", +" + (Math.round(game.help(g, at) * 100) - 100) + "%"}</T> : <T n={13} c={soft}>“{says}”</T>}
+                {has ? <T n={13} c={post ? teal : red}>{away ? "Working in the " + places[post.house].rooms[post.room][0] + " at " + places[post.house].name : at < 0 ? "Not working. Give them a room." : "Working in the " + rooms[at][0] + ", +" + (Math.round(game.help(g, at) * 100) - 100) + "%"}</T> : <T n={13} c={soft}>“{says}”</T>}
                 {has && <V style={{ ...row, gap: 1 }} accessible accessibilityLabel={"Experience " + skill + " of 5"}>{[1, 2, 3, 4, 5].map((s) => <Sign key={s} name="star" size={16} fade={s > skill} />)}</V>}
               </V>
               {has ? (
@@ -349,7 +367,7 @@ export function Helpers({ g, act }) {
             {has && taught === j && <Training g={g} j={j} act={act} />}
             {moving === j && (
               <V style={{ ...wrap, paddingTop: 8 }}>
-                <T n={14} c={soft} style={{ width: "100%" }}>Where should {name} work?</T>
+                <T n={14} c={soft} style={{ width: "100%" }}>Where should {name} work{away ? " here" : ""}?</T>
                 {rooms.slice(0, game.open(g)).map((r, i) => (
                   <Button key={i} quiet title={r[0]} on={at !== i} sub={at === i ? "Here now" : i === home ? "Favorite room" : game.helperIn(g, i) >= 0 ? "Swap with " + helpers[game.helperIn(g, i)][0] : undefined} press={() => { act.assign(j, i); move(-1); }} />
                 ))}
@@ -361,31 +379,36 @@ export function Helpers({ g, act }) {
     </V>
   );
 }
-export function Guests({ g, book }) {
-  const here = game.visitors(g);
+export function Guests({ g, book, meet }) {
+  const here = game.visitors(g), list = guests.map((_, k) => k).sort((a, b) => game.asks(g, b) - game.asks(g, a));
   return (
     <V>
+      <Shelf g={g} pick={meet} />
       <Button quiet title="Open the memory book" press={book} style={{ marginBottom: 12 }} />
-      <T n={14} style={{ paddingBottom: 8 }}>Guests fill their hearts as they keep visiting. <T n={14} bold>Every heart raises all your prices by 2%.</T> Pour a guest's favorite tea to fill theirs three times as fast.</T>
-      {guests.map(([name, what, at, fave, says], k) => {
-        const honored = game.HONORED.includes(k), met = honored ? g.hearts[k] > 0 : here.includes(k), n = game.friend(g, k), from = n ? BEFRIEND[n - 1] : 0, found = g.known.includes(fave);
-        return (
-          <V key={k} style={{ ...row, ...line, alignItems: "flex-start" }}>
-            <V><Face kind={k} dim={!met} />{!met && <V style={{ position: "absolute", right: -5, bottom: -5 }}><Sign name="lock" size={22} /></V>}</V>
+      <T n={14} style={{ paddingBottom: 8 }}>Guests fill their hearts as they keep visiting. <T n={14} bold>Every heart raises all your prices by 2%.</T> Tap a guest to hear their story.</T>
+      {list.map((k) => {
+        const [name, what, at, fave, , home] = guests[k], honored = game.HONORED.includes(k), met = honored ? g.hearts[k] > 0 : here.includes(k), n = game.friend(g, k), found = g.known.includes(fave), asks = game.asks(g, k);
+        if (!met) return (
+          <V key={k} style={{ ...row, ...line }}>
+            <V><Face kind={k} dim size={46} /><V style={{ position: "absolute", right: -5, bottom: -5 }}><Sign name="lock" size={20} /></V></V>
             <V style={{ flex: 1, gap: 2 }}>
-              <T bold>{met ? name : honored ? "Honored guest" : "A new guest"}</T>
-              <T n={13} c={soft}>{met ? what : honored ? "Drops by now and then once the Grand Tea Hall is built. Pour the tea they ask for." : "Build the " + opener(at) + " to meet them"}</T>
-              {met && <T n={13}>“{says}”</T>}
-              {met && n > 0 && <V style={{ ...row, gap: 5 }}><Cup id={fave} size={24} mystery={!found} /><T n={13} c={teal} style={{ flex: 1 }}>{g.tea === fave ? "Loves " + blends[fave] + ", and you are pouring it" : "Favorite: " + blends[fave] + (found ? "" : ". You have not found it yet")}</T></V>}
-              {met && !n && <T n={13} c={soft}>Earn one heart to learn their favorite tea</T>}
-              {met && (
-                <V style={{ ...row, gap: 3 }} accessible accessibilityLabel={n + " of 5 hearts"}>
-                  {BEFRIEND.map((_, h) => <Icon key={h} name="heart" size={17} solid={h < n} c={h < n ? red : "#b4917a"} />)}
-                  {n < 5 && <Bar label={"Next heart with " + name} style={{ flex: 1, marginLeft: 6 }} color={red} value={(g.hearts[k] - from) / (BEFRIEND[n] - from)} />}
-                </V>
-              )}
+              <T bold c={soft}>{honored ? "Honored guest" : "A new guest"}</T>
+              <T n={13} c={soft}>{honored ? "Drops by now and then once the Grand Tea Hall is built. Pour the tea they ask for." : opener(g, at, home) + " to meet them"}</T>
             </V>
           </V>
+        );
+        return (
+          <B key={k} label={name + ", " + n + " of 5 hearts" + (asks ? ", asks a favor" : "")} press={() => meet(k)} style={{ ...row, ...line, justifyContent: "flex-start", alignItems: "center" }}>
+            <Face kind={k} />
+            <V style={{ flex: 1, gap: 3 }}>
+              <T bold>{name}<T n={13} c={soft}>  {what}</T></T>
+              {asks ? <T n={13} bold c={red}>{game.granted(g, k) ? "You did what they asked. Tell them!" : "Asks a favor"}</T>
+                : n > 0 ? <V style={{ ...row, gap: 5 }}><Cup id={fave} size={22} mystery={!found} /><T n={13} c={teal} style={{ flex: 1 }} lines={1}>{g.tea === fave ? "Loves the tea you are pouring" : "Favorite: " + blends[fave]}</T></V>
+                  : <T n={13} c={soft}>Earn one heart to learn their favorite tea</T>}
+              <Hearts g={g} k={k} />
+            </V>
+            <Icon name="next" size={20} c={soft} />
+          </B>
         );
       })}
     </V>

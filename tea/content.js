@@ -3,14 +3,14 @@
 const rooms = [
   ["Boiler Cellar", 0, 0.5, 0, 150, "Hot water for every pot upstairs."],
   ["Lantern Dock", 0, 0.45, 4, 110, "Where spirits step off their boats."],
-  ["Leaf Pantry", 600, 0.55, 0, 1600, "Leaves are dried, roasted and sorted here."],
-  ["Grand Tea Hall", 50000, 0.5, 16, 18000, "The great pot has never once run dry."],
-  ["Paper Rooms", 1.2e7, 0.62, 130, 1.4e6, "Quiet tables behind sliding screens."],
-  ["Steam Kitchen", 2.8e9, 0.72, 1000, 1.2e8, "Dumplings, broth and small sweet things."],
-  ["Moon Garden", 1.6e11, 0.85, 8200, 7.5e9, "A garden that only opens at night."],
-  ["Teacup Baths", 4e12, 1, 66000, 4.5e11, "Soak in a cup big enough for six."],
-  ["Cricket Hall", 1e14, 1.2, 520000, 2.6e13, "The band plays until the lamps go out."],
-  ["Owner's Attic", 6e14, 1.4, 4.2e6, 1.5e15, "Madam Tansy counts every coin twice."],
+  ["Leaf Pantry", 5000, 0.55, 0, 15000, "Leaves are dried, roasted and sorted here."],
+  ["Grand Tea Hall", 6e5, 0.5, 16, 64000, "The great pot has never once run dry."],
+  ["Paper Rooms", 4e7, 0.62, 110, 5.5e6, "Quiet tables behind sliding screens."],
+  ["Steam Kitchen", 2e10, 0.72, 780, 3.1e8, "Dumplings, broth and small sweet things."],
+  ["Moon Garden", 1.1e13, 0.85, 5500, 1.1e10, "A garden that only opens at night."],
+  ["Teacup Baths", 2.5e14, 1, 38000, 2.3e11, "Soak in a cup big enough for six."],
+  ["Cricket Hall", 2.9e15, 1.2, 2.7e5, 3.2e12, "The band plays until the lamps go out."],
+  ["Owner's Attic", 1.1e16, 1.4, 1.9e6, 4.8e13, "Madam Tansy counts every coin twice."],
 ];
 // What each floor is for, in plain words.
 const purpose = [
@@ -42,15 +42,15 @@ const upgrades = [
 // Name, what they are, hiring price, the room they know best, a line they say.
 const helpers = [
   ["Ember", "Salamander", 12000, 0, "Keep the fire fed and it will keep you."],
-  ["Lumi", "Moth", 30000, 3, "I only follow the good lamps."],
-  ["Mr. Reed", "Heron", 150000, 1, "Name, please. And your other name."],
-  ["Burr", "Pangolin", 1e6, 2, "You can hear when a leaf is ready."],
-  ["Chef Inka", "Octopus", 4e8, 5, "Eight arms and still not enough spoons."],
-  ["Madam Tansy", "Tortoise", 1.1e15, 9, "Slowly, dear. The money is not going anywhere."],
-  ["Chirr", "Cricket", 9e13, 8, "This next one is about rain."],
-  ["Pip", "Teapot", 1.5e7, 4, "Mind the spout!"],
-  ["Mikan", "Cat", 3e12, 7, "I swept. Please admire it."],
-  ["Bram", "Badger", 6e10, 6, "No bag too big, no stair too steep."],
+  ["Lumi", "Moth", 3.6e5, 3, "I only follow the good lamps."],
+  ["Mr. Reed", "Heron", 1.5e5, 1, "Name, please. And your other name."],
+  ["Burr", "Pangolin", 5e6, 2, "You can hear when a leaf is ready."],
+  ["Chef Inka", "Octopus", 2.9e9, 5, "Eight arms and still not enough spoons."],
+  ["Madam Tansy", "Tortoise", 2.1e16, 9, "Slowly, dear. The money is not going anywhere."],
+  ["Chirr", "Cricket", 2.6e15, 8, "This next one is about rain."],
+  ["Pip", "Teapot", 4.8e7, 4, "Mind the spout!"],
+  ["Mikan", "Cat", 1.7e14, 7, "I swept. Please admire it."],
+  ["Bram", "Badger", 4.2e12, 6, "No bag too big, no stair too steep."],
 ];
 // Kind order matches the guests in scenes/tea/cast.mjs.
 // Name, title, floors open before they visit, favorite blend, a line they say.
@@ -73,8 +73,17 @@ const guests = [
   ["Calla Bash", "Gourd twin", 5, 11, "My sister is the other gourd."],
   ["Crease", "Paper crane", 8, 22, "Do not unfold me. I was a letter."],
   ["First Snow", "Snowlet", 9, 25, "I can only stay a minute."],
+  // Met at the snow lodge, then at the island house. The last number is the teahouse.
+  ["Old Pinewhite", "Snow-cloaked fir", 4, 30, "Mind the snow. It is structural.", 1],
+  ["Yubo", "Bathing monkey", 2, 28, "Get in slowly. Get out never.", 1],
+  ["Postmaster Ren", "Fox letter carrier", 1, 34, "Nothing for you today. That is good news.", 1],
+  ["Mado", "Snow hut", 6, 33, "Come in. Mind your head. It is me.", 1],
+  ["Captain Moss-Back", "Sea turtle", 1, 38, "Two hundred years and I still get seasick.", 2],
+  ["Roof-Cub", "Lion-dog pup", 2, 40, "I am very frightening. Please check.", 2],
+  ["Banyan Elder", "Walking banyan", 4, 42, "Sit under me. That is what I am for.", 2],
+  ["Swift-Fin", "Flying fish", 6, 44, "I saw your lamps from the other side of the sky.", 2],
 ];
-const BEFRIEND = [30, 200, 1200, 7000, 40000];
+const BEFRIEND = [30, 400, 6000, 60000, 500000];
 // Name and the number of floors open before it can be used.
 const leaves = [
   ["Green leaf", 3, "#6f9a4c"],
@@ -85,6 +94,9 @@ const leaves = [
   ["Black leaf", 6, "#5a3a32"],
   ["Honey", 7, "#f0a92c"],
   ["Moonflower", 8, "#9a8ad0"],
+  // The last number is the teahouse whose floors open it.
+  ["Yuzu", 3, "#f2cf4a", 1],
+  ["Black sugar", 3, "#6b4030", 2],
 ];
 // Every pair of leaves makes one blend, ordered by the later leaf.
 const pairs = [];
@@ -96,6 +108,8 @@ const blends = [
   "Two Roads", "Night Train", "Ink and Plum", "Ember Letter", "Velvet Lamp",
   "Bee Weather", "Golden Crust", "Jam Thief", "Warm Pockets", "Garden Vow", "Bear's Supper",
   "Half Asleep", "Moon Toast", "Lost Umbrella", "Far Bell", "First Snowfall", "Deep Sky", "Halfmoon Secret",
+  "Snow Lantern", "Winter Toast", "Red Mitten", "Hot Stone", "White Breath", "Chimney Song", "Kitchen Sun", "Long Night",
+  "Harbor Green", "Brown Paper Boat", "Salt Plum", "Island Fever", "Slow Wind", "Night Ferry", "Beekeeper's Wave", "Low Tide Moon", "Two Winters",
 ];
 // What a blend does while it is the house tea. The kind is its index mod 4.
 // Name, bonus for the first blend, and what it does. Later blends do up to twice as much.
@@ -139,4 +153,51 @@ const talents = {
   echo: ["Loud bell", "The bell lasts 5 seconds longer"],
 };
 const lessons = [["swift", "echo"], ["charm", "host"], ["host", "charm"], ["swift", "thrift"], ["charm", "swift"], ["thrift", "charm"], ["echo", "host"], ["swift", "night"], ["night", "charm"], ["thrift", "swift"]];
-module.exports = { rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, sides, talents, lessons };
+// --- The teahouses ---------------------------------------------------------
+// All three have ten floors that work the same way, so helpers and upgrades fit
+// any of them. The later ones are wider and deeper, with more side rooms.
+// A side room's place counts outward from the middle: -2, -1, 1, 2.
+const names = (list, about) => list.map((name, i) => [name, about[i]]);
+const lodge = names(
+  ["Hearth Cellar", "Snow Gate", "Drying Loft", "Great Hearth Hall", "Quilt Rooms", "Noodle Kitchen", "Bamboo Garden", "Hot Springs", "Drum Hall", "Snow-Viewing Loft"],
+  ["Deep under the drifts, the first fire is never let out.", "Stamp your boots. Somebody has swept the step.", "Persimmons and radishes dry here all winter.", "Everyone sits around one great sunken fire.", "Low tables with a quilt and warm coals beneath.", "Broth first, talk later.", "Snow slides off the bamboo with a sigh.", "The steam hides whoever would rather be hidden.", "The drums keep the avalanches polite.", "Nothing to do up here but watch it fall."]);
+const isle = names(
+  ["Tide Cellar", "Coral Pier", "Sugar Store", "Hall of Sails", "Breeze Rooms", "Harbor Kitchen", "Banyan Garden", "Lagoon Baths", "Three-String Hall", "Sunrise Loft"],
+  ["The sea comes in twice a day to turn the wheel.", "Boats tie up against walls of old coral.", "Black sugar, stacked in blocks and guarded from ants.", "The ceiling was sewn from the sails of retired ships.", "Every wall slides open to let the wind through.", "Whatever came in with the boats this morning.", "One tree. It only looks like a forest.", "Warm as the shallows at noon.", "Snakeskin drums and three silk strings.", "The first light in the whole archipelago lands here."]);
+const wing = (floor, list) => list.map(([place, kind, name]) => [name, floor, place, kind]);
+const lodgeSides = [
+  wing(1, [[1, 1, "Boot Room"], [2, 1, "Travelers' Quilts"]]),
+  wing(2, [[-1, 2, "Persimmon Store"], [1, 4, "Winter Library"], [-2, 3, "Charcoal Store"], [2, 2, "Radish Loft"]]),
+  wing(3, [[-1, 3, "Kettle Room"], [1, 0, "Hearth Corner"], [-2, 0, "Storytellers' Nook"], [2, 5, "Snow Court"]]),
+  wing(4, [[-1, 5, "White Pine Court"], [1, 1, "Deep Bedrooms"], [-2, 6, "Quiet Quilts"], [2, 5, "Camellia Court"]]),
+  wing(5, [[-1, 2, "Pickle Cellar"], [1, 3, "Steam Laundry"], [-2, 5, "Dumpling Corner"], [2, 2, "Flour Store"]]),
+  wing(6, [[-1, 5, "Moss Court"], [1, 4, "Bamboo Library"], [-2, 5, "Heron Court"], [2, 6, "Listening Room"]]),
+  wing(7, [[-1, 6, "Cooling Room"], [1, 5, "Lantern Pool"], [-2, 5, "Snow Pool"], [2, 3, "Towel Room"]]),
+  wing(8, [[-1, 0, "Drummers' Parlor"], [1, 6, "Drum Loft"], [-2, 5, "Masked Court"], [2, 0, "Clapping Room"]]),
+  wing(9, [[-1, 4, "Snow Library"], [1, 5, "Eaves Court"], [-2, 5, "Star Court"], [2, 6, "Owner's Quilt"]]),
+].flat();
+const isleSides = [
+  wing(1, [[1, 1, "Sailors' Bunks"], [2, 1, "Rope Room"], [3, 5, "Net Menders' Court"]]),
+  wing(2, [[-1, 2, "Cane Store"], [1, 4, "Chart Library"], [-2, 3, "Boiling House"], [2, 2, "Shell Ginger Store"], [-3, 2, "Salt Store"], [3, 5, "Pineapple Court"]]),
+  wing(3, [[-1, 3, "Rain Tank"], [1, 0, "Sailmakers' Corner"], [-2, 0, "Card Tables"], [2, 5, "Hibiscus Court"], [-3, 0, "Harbor View"], [3, 6, "Hammock Room"]]),
+  wing(4, [[-1, 5, "Fern Court"], [1, 1, "Mosquito-Net Rooms"], [-2, 6, "Fan Room"], [2, 5, "Shell Court"], [-3, 1, "Guest Boats"], [3, 4, "Letter Library"]]),
+  wing(5, [[-1, 2, "Spice Boat"], [1, 3, "Dish Steps"], [-2, 5, "Grill Corner"], [2, 2, "Fish Loft"], [-3, 5, "Noodle Counter"], [3, 3, "Ice House"]]),
+  wing(6, [[-1, 5, "Root Court"], [1, 4, "Leaf Library"], [-2, 5, "Firefly Court"], [2, 6, "Shade Room"], [-3, 5, "Swing Court"], [3, 5, "Orchid Court"]]),
+  wing(7, [[-1, 6, "Sea Breeze Room"], [1, 5, "Coral Pool"], [-2, 5, "Moon Pool"], [2, 3, "Linen Deck"]]),
+  wing(8, [[-1, 0, "Singers' Parlor"], [1, 6, "Tuning Room"], [-2, 5, "Dancers' Court"], [2, 0, "Whistlers' Bench"]]),
+  wing(9, [[-1, 4, "Captain's Library"], [1, 5, "Kite Court"], [-2, 5, "Dawn Court"], [2, 6, "Owner's Hammock"]]),
+].flat();
+const replant = (list, flower) => list.map((u) => u.map((s) => s.replace(/[Cc]herr(y|ies)/, (w, end) => (w[0] === "C" ? flower : flower.toLowerCase()) + (end === "y" ? "" : "s"))));
+// Later houses charge more for everything: each floor's opening price, then its
+// first upgrade. tests/tea/pacing.mjs checks how many days they take.
+const LODGE = [0, 0, 1.8e6, 2.1e8, 1.4e10, 6e11, 7.5e13, 1.3e15, 1.4e16, 2e17],
+  LODGE_UP = [52000, 38000, 6.5e5, 1.1e7, 5.8e8, 2.2e10, 4.8e11, 6.7e12, 7.6e13, 8e14],
+  ISLE = [0, 0, 3.5e6, 4.2e8, 2.8e10, 2.6e13, 5.4e15, 5.5e16, 4.2e17, 5.7e18],
+  ISLE_UP = [1e5, 77000, 1.3e6, 2.2e7, 1.2e9, 3.3e10, 5.8e11, 6.7e12, 7.6e13, 8e14];
+const build = (list, open, up) => list.map(([name, about], i) => [name, open[i], rooms[i][2], rooms[i][3], up[i], about]);
+const places = [
+  { name: "Teahouse Tower", land: "Lantern Cliff", about: "Where it all began: a crooked tower on a sea cliff.", rooms, purpose, upgrades, sides, start: 120, dear: 1 },
+  { name: "Snowbell Lodge", land: "The snow country", about: "A huge thatched lodge in a snowy bamboo forest, wider and deeper than the tower.", rooms: build(lodge, LODGE, LODGE_UP), purpose, upgrades: replant(upgrades, "Camellia"), sides: lodgeSides, start: 42000, dear: 350 },
+  { name: "Tidesong House", land: "The southern islands", about: "A palace of coral walls and red tiles on a warm lagoon. The biggest house of all.", rooms: build(isle, ISLE, ISLE_UP), purpose, upgrades: replant(upgrades, "Hibiscus"), sides: isleSides, start: 84000, dear: 700 },
+];
+module.exports = { places, rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, sides, talents, lessons, ...require("./tales") };

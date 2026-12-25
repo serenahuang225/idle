@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import game from "../../tea/game.js";
 import content from "../../tea/content.js";
-const { initial, restore, advance, build, upgrade, bulk, affordable, cost, hire, assign, blend, pour, ring, claim, goal, goals, answer, serve, canServe, income, flow, rate, slowest, open, stage, friend, BELL, BELL_REST, AWAY, SIDE_MAX, TRAIN_MAX, bellTime, fix, sideCost, train, trainCost, worth, fee, blendCost } = game;
-const { rooms, helpers, guests, blends, pairs, upgrades, TIERS, leaves, sides, sideKinds, talents, lessons } = content;
+const { initial, restore, advance, build, upgrade, bulk, affordable, cost, hire, assign, blend, pour, ring, claim, goal, goals, answer, serve, canServe, income, flow, rate, slowest, open, stage, friend, BELL, BELL_REST, AWAY, SIDE_MAX, TRAIN_MAX, bellTime, fix, sideCost, train, trainCost, worth, fee, blendCost, asks, canTravel, crowns, display, favor, finish, friendships, goalsNow, granted, greet, land, openIn, place, requests, show, tasks, travel, within, boost, ORDER, SHELF, FLOORS } = game;
+const { rooms, helpers, guests, blends, pairs, upgrades, TIERS, leaves, sides, sideKinds, talents, lessons, places, BEFRIEND, tales, keepsakes, gifts, wishes } = content;
 const start = restore({ ...initial, stamp: 0 }), rich = { ...start, cash: 1e30 };
 // Tables line up.
 assert.equal(blends.length, pairs.length);
@@ -50,7 +50,7 @@ assert.deepEqual([b.known, b.tea], [[0], 0]);
 assert.equal(blend(b, 0, 1), b);
 assert.equal(blend({ ...rich, levels: [1, 1, 1, 0, 0, 0, 0, 0, 0, 0] }, 0, 7).known.length, 0);
 for (let y = 1; y < leaves.length; y++) for (let x = 0; x < y; x++) b = blend(b, x, y);
-assert.equal(b.known.length, 28);
+assert.equal(b.known.length, 28); // the rest need ingredients from the later teahouses
 // Cozy, bright, calm and lucky teas each do what they say.
 const plain = pour(b, 3);
 assert.ok(income(pour(b, 0)) > income(plain));
@@ -118,20 +118,102 @@ for (let n = 1; n <= 3000; n++) {
   }
 }
 assert.ok(served > 5 && seen.size === 2);
-assert.equal(friend({ ...live, hearts: live.hearts.map(() => 1e9) }, 10), 5);
 let quiet = g;
 for (let n = 1; n <= 2000; n++) quiet = advance(quiet, n * 1000);
 assert.ok(!quiet.vip && !quiet.event);
-// Every goal can be reached.
-const full = { ...b, levels: rooms.map(() => 100), helpers: helpers.map((_, j) => helpers[j][3]), hearts: guests.map(() => 1e9), bells: 9, honored: 99, events: 99, trained: helpers.map(() => TRAIN_MAX), sides: sides.map(() => SIDE_MAX) };
+// Three goals show at once, easy ones first, and any of the three can be collected.
+assert.deepEqual(goalsNow(start).map((x) => x.id), [0, 1, 2]);
+const belled = claim(ring(small), 2);
+assert.deepEqual([belled.done, goalsNow(belled).map((x) => x.id)], [[2], [0, 1, 3]]);
+assert.equal(claim(belled, 0), belled);
+assert.deepEqual([...ORDER].sort((x, y) => x - y), goals.map((_, id) => id));
+// Every goal can be reached, each teahouse's own while you are there.
+const all = rooms.map(() => 100), finished = (h) => ({ cash: 1, earned: 1, levels: all, sides: places[h].sides.map(() => SIDE_MAX) });
+const full = { ...b, ...finished(0), houses: [null, finished(1), finished(2)], known: blends.map((_, n) => n), helpers: helpers.map((_, j) => helpers[j][3]), hearts: guests.map(() => 1e9), favors: guests.map(() => 1), shown: [0], bells: 9, honored: 99, events: 99, days: 99, counts: { served: 1e9, bought: 999, poured: 9, tipped: 99 }, trained: helpers.map(() => TRAIN_MAX) };
 let done = full;
-for (const _ of goals) done = claim(done);
-assert.equal(done.goal, goals.length);
-assert.equal(goal(done), null);
+for (const h of [0, 1, 2]) { done = travel(done, h); for (const _ of goals) done = claim(done); assert.equal(goal(done), null, places[h].name); }
+assert.equal(done.done.length, goals.length);
+
+// Later teahouses are bigger, share the same ten kinds of floor, and open one at a time.
+assert.ok(places.every((p, h) => p.rooms.length === FLOORS && p.upgrades.length === FLOORS && p.purpose.length === FLOORS && (!h || p.sides.length > places[h - 1].sides.length)));
+for (const p of places) {
+  assert.ok(p.rooms.every((x, i) => i < 3 || x[1] > p.rooms[i - 1][1]), p.name + " gets dearer going up");
+  assert.ok(p.sides.every((x) => p.rooms[x[1]] && sideKinds[x[3]]) && new Set(p.sides.map((x) => x[1] + ":" + x[2])).size === p.sides.length);
+}
+assert.equal(travel(b, 1).house, 1);
+assert.equal(travel(start, 1), start);
+assert.equal(travel(b, 2), b);
+assert.equal(travel(b, 0), b);
+const there = travel(b, 1);
+assert.deepEqual([open(there), there.cash, there.sides.length, openIn(there, 0), there.known], [2, places[1].start, 34, 10, b.known]);
+const home = travel(there, 0);
+assert.deepEqual([home.levels, home.cash, home.sides, home.house], [b.levels, b.cash, b.sides, 0]);
+// The house you left keeps earning, and its helpers stay at work there.
+const later = advance(there, there.stamp + 3600e3);
+assert.ok(Math.abs(later.houses[0].cash - b.cash - income(within(there, 0)) * 3600) < 1e-3 * later.houses[0].cash);
+assert.ok(later.cash > there.cash);
+const crew = travel(well, 1), moved = assign(crew, 2, 1);
+assert.deepEqual([crew.helpers[2], moved.helpers[2]], [1, FLOORS + 1]);
+assert.ok(income(moved) > income(crew) && income(within(moved, 0)) < income(within(crew, 0)));
+// Reaching the top pays for good, and so does bringing every floor to 50.
+assert.equal(crowns(start), 0);
+assert.deepEqual([crowns(g), crowns({ ...g, levels: all }), crowns(full)], [1, 2, 6]);
+assert.ok(boost({ ...g, levels: g.levels.map(() => 50) }) > boost({ ...g, levels: g.levels.map(() => 49) }) * 1.3);
+
+// Hearts: the fourth waits for a favor, the fifth gives a keepsake to display.
+assert.ok([tales, keepsakes, wishes].every((x) => x.length === guests.length) && tales.every((t) => t.length === 3 && t.every((x) => x.length > 20)));
+assert.ok(keepsakes.every((x) => gifts[x[1]]));
+wishes.forEach(([kind, which, level], k) => { if (kind === "tea") assert.ok(blends[guests[k][3]]); else assert.ok(kind === "floor" ? rooms[which] && level <= 100 : sides[which] && level <= SIDE_MAX, guests[k][0]); });
+const fond = { ...full, favors: guests.map(() => 0), shown: [] };
+guests.forEach(([name, , , likes], k) => {
+  assert.equal(friend(fond, k), 3, name);
+  const ready = { ...fond, tea: likes };
+  assert.ok(asks(ready, k) && granted(ready, k), name + "'s favor can be done");
+  const thanked = favor(ready, k);
+  assert.ok(thanked.cash > ready.cash && friend(thanked, k) === 5);
+  assert.equal(favor(thanked, k), thanked);
+});
+const shy = { ...start, hearts: guests.map(() => BEFRIEND[2]) }, wants = wishes.findIndex(([kind]) => kind === "floor");
+assert.ok(asks(shy, wants) && !granted(shy, wants));
+assert.equal(favor(shy, wants), shy);
+let shelf = full;
+for (let k = 0; k < 6; k++) shelf = show(shelf, k);
+assert.equal(shelf.shown.length, SHELF);
+assert.equal(show(start, 0), start);
+gifts.forEach((_, kind) => { const k = keepsakes.findIndex((x) => x[1] === kind); assert.ok(display(show({ ...full, shown: [] }, k), kind) > 0); });
+
+// Three requests a day, different ones, that pay once and never punish.
+const noon = (day) => new Date(2030, 0, day, 12).getTime(), tick = (q, t) => advance({ ...q, stamp: t - 1000 }, t, true);
+let day = tick(b, noon(1));
+assert.equal(new Set(day.daily.list.map((t) => t.kind)).size, 3);
+assert.deepEqual(tick(day, noon(1) + 60e3).daily, day.daily);
+assert.equal(finish(day, 0), day);
+day = { ...day, cash: 0, bells: 99, honored: 99, events: 99, counts: { served: 1e12, bought: 999, poured: 99, tipped: 99 } };
+assert.ok(requests(day).every((t) => t.done));
+for (const n of [0, 1, 2]) { const was = day; day = finish(day, n); assert.ok(day.cash > was.cash && finish(day, n) === day); }
+assert.equal(day.days, 1);
+const skipped = tick(day, noon(5));
+assert.ok(skipped.days === 1 && skipped.daily.day !== day.daily.day && requests(skipped).every((t) => !t.done && !t.paid));
+const asked = new Set();
+for (let n = 1; n < 40; n++) for (const t of tick(b, noon(n)).daily.list) asked.add(t.kind);
+assert.equal(asked.size, tasks.length);
+const early = new Set();
+for (let n = 1; n < 40; n++) for (const t of tick(start, noon(n)).daily.list) early.add(t.kind);
+assert.ok(![4, 5, 6].some((k) => early.has(k)), "a new player is never asked for something locked");
+
+// Each guest off the whale leaves one tip, for as long as they are floating down.
+let sky = land({ ...b, stamp: 5e9, nextWhale: 0 });
+assert.equal(land(sky), sky);
+const tips0 = sky.counts.tipped;
+for (let n = 0; n < 30; n++) sky = greet(sky);
+assert.deepEqual([sky.counts.tipped - tips0, sky.whale], [18, null]);
+assert.equal(greet(sky), sky);
+const gone = { ...land({ ...b, stamp: 5e9, nextWhale: 0 }), stamp: 5e9 + 60000 };
+assert.equal(greet(gone), gone);
 console.log("Rules hold");
 
 // Goals and tips lead somewhere real, and every tip goes away once it is done or closed.
-const menus = ["floors", "tea", "helpers", "guests", "bell"], { tips, tip, close: shutTip } = (await import("../../tea/tips.js")).default;
+const menus = ["floors", "tea", "helpers", "guests", "bell", "today", "travel", "whale"], { tips, tip, close: shutTip } = (await import("../../tea/tips.js")).default;
 for (const [title, , to] of goals) assert.ok(menus.includes(to) || rooms[to], title);
 const newcomer = restore({ ...initial, cash: 120 });
 assert.equal(tip(newcomer).id, "upgrade");

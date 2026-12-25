@@ -1,0 +1,183 @@
+// Goals, daily requests, the three teahouses, and what guests share with you.
+import React, { useState } from "react";
+import { View as V } from "react-native";
+import { B, Bar, Button, Face, Icon, Paper, T, fmt, gold, ink, mid, red, row, shade, soft, teal } from "./ui";
+import { Cup, FloorSign, Keep, Sign, Tile } from "./icons";
+const game = require("./game");
+const { places, guests, BEFRIEND, blends, tales, keepsakes, gifts, wishes } = require("./content");
+const card = { borderWidth: 2, borderColor: ink, borderRadius: 8, padding: 10, backgroundColor: "#ffe9bf", boxShadow: "inset 0 0 0 2px #e3b04e66" };
+const percent = (n) => Math.round(n * 100);
+const Head = ({ children, note }) => (
+  <V style={{ gap: 2, paddingTop: 4 }}>
+    <T bold n={17} accessibilityRole="header">{children}</T>
+    {note && <T n={14} c={soft}>{note}</T>}
+  </V>
+);
+const goalSigns = { floors: "tower", today: "today", travel: "whale", whale: "whale" };
+// Up to three goals. `brief` shows only the first, to leave room for the tower.
+export function Goals({ g, brief, roomy, go, claim }) {
+  const [more, fold] = useState(roomy), aims = game.goalsNow(g), n = game.open(g), next = game.place(g).rooms[n];
+  const ready = aims.findIndex((a) => a.done), first = Math.max(0, ready), list = more && !brief ? aims : aims.slice(first, first + 1);
+  const today = game.requests(g), finished = today.filter((t) => t.done).length, waiting = today.some((t) => t.done && !t.paid);
+  if (!aims.length && !today.length) return null;
+  return (
+    <Paper style={{ paddingHorizontal: 6, paddingVertical: 3 }}>
+      {!brief && (
+        <V style={{ ...row, paddingLeft: 6, gap: 4 }}>
+          <T n={13} bold c={red} style={{ flex: 1 }}>{aims.length ? "Your goals" : "Every goal is done!"}</T>
+          {today.length > 0 && (
+            <B label={"Today's requests, " + finished + " of " + today.length + " done"} press={() => go("today")} style={{ ...row, gap: 5, minHeight: 44, paddingHorizontal: 8 }}>
+              <Sign name="today" size={22} />
+              <T n={13} bold={waiting} c={waiting ? red : ink}>Today {finished}/{today.length}</T>
+            </B>
+          )}
+          {aims.length > 1 && <B label={more ? "Show one goal" : "Show all goals"} aria-expanded={more} press={() => fold(!more)} style={{ width: 44, height: 44 }}><Icon name={more ? "up" : "down"} size={20} c={soft} /></B>}
+        </V>
+      )}
+      {list.map((aim) => {
+        // Building is paid for in one go, so that goal shows the savings.
+        const saving = !!next && aim.to === "floors" && aim.need === n + 1 && aim.need > 2 && /^Build/.test(aim.title);
+        return (
+          <V key={aim.id} style={{ ...row, minHeight: 44, ...(!brief && { borderTopWidth: 1.5, borderColor: "#4a242022" }) }}>
+            <B label={"Goal: " + aim.title + ". Show me where"} press={() => go(aim.to)} style={{ ...row, flex: 1, justifyContent: "flex-start", minHeight: 44, paddingLeft: 4 }}>
+              {typeof aim.to === "number" ? <FloorSign kind={aim.to} size={28} /> : <Sign name={goalSigns[aim.to] || aim.to} size={28} />}
+              <V style={{ flex: 1, gap: 3 }}>
+                <T n={14} bold={aim.done} lines={2}>{aim.title}</T>
+                {!aim.done && <Bar label={aim.title} value={saving ? g.cash / next[1] : aim.have / aim.need} color={gold} style={{ height: 7 }} />}
+              </V>
+            </B>
+            {aim.done ? <Button title={"Collect " + fmt(aim.reward)} press={() => claim(aim.id)} label={"Collect " + fmt(aim.reward) + " for " + aim.title} style={{ minHeight: 44 }} /> : !saving && <T n={13} c={soft} style={{ paddingRight: 6 }}>{fmt(aim.have)}/{fmt(aim.need)}</T>}
+          </V>
+        );
+      })}
+    </Paper>
+  );
+}
+export function Today({ g, act }) {
+  const list = game.requests(g);
+  return (
+    <V style={{ gap: 10 }}>
+      <T n={14}>Three small requests, new every morning. Finish all three and <T n={14} bold>your prices go up 1% for good</T>. If you miss a day, nothing is lost.</T>
+      {list.map((t, i) => (
+        <V key={i} style={{ ...card, gap: 7 }}>
+          <V style={row}>
+            <T bold style={{ flex: 1 }}>{t.title}</T>
+            {t.paid ? <Sign name="star" size={28} /> : <T n={14} c={soft}>{fmt(t.have)}/{fmt(t.need)}</T>}
+          </V>
+          {!t.paid && <Bar label={t.title} value={t.have / t.need} color={gold} />}
+          {t.paid ? <T n={14} c={teal}>Done. Thank you!</T> : <Button title={t.done ? "Collect " + fmt(t.reward) : "Worth " + fmt(t.reward)} on={t.done} press={() => act.finish(i)} label={(t.done ? "Collect " : "Worth ") + fmt(t.reward) + " for " + t.title} />}
+        </V>
+      ))}
+      <T n={14} c={soft} style={{ textAlign: "center" }}>{g.days ? g.days + (g.days > 1 ? " days" : " day") + " finished. Prices are up " + Math.min(50, g.days) + "%." + (g.days >= 50 ? " That is the most they can go." : "") : "No days finished yet."}</T>
+    </V>
+  );
+}
+const Crown = ({ has, children }) => <V style={{ ...row, gap: 6 }}><Sign name="star" size={20} fade={!has} /><T n={13} c={has ? teal : soft} style={{ flex: 1 }}>{children}</T></V>;
+export function Houses({ g, act }) {
+  return (
+    <V style={{ gap: 12 }}>
+      <T n={14}>The sky whale carries you between your teahouses. <T n={14} bold>They all keep earning while you are elsewhere.</T> Teas, helpers and friendships come with you. Coins, floors and side rooms stay where they are.</T>
+      {places.map((p, h) => {
+        const here = g.house === h, can = game.canTravel(g, h), levels = game.levelsIn(g, h), floors = game.openIn(g, h), there = levels.length > 0, all = floors >= game.FLOORS;
+        return (
+          <V key={h} style={{ ...card, gap: 8, ...(here && { backgroundColor: "#ffdd9c" }) }}>
+            <V style={row}>
+              <Tile size={66} dim={!can}><Sign name={"house" + h} size={54} fade={!can} /></Tile>
+              <V style={{ flex: 1, gap: 1 }}>
+                <T n={13} c={red} bold>{here ? "You are here" : p.land}</T>
+                <T bold n={18}>{p.name}</T>
+                {there && <T n={13} c={soft}>{floors} of {game.FLOORS} floors, {fmt(game.income(game.within(g, h)))} a second</T>}
+              </V>
+            </V>
+            <T n={14}>{p.about}{h ? " It has " + p.sides.length + " side rooms, a new ingredient and four new guests." : ""}</T>
+            {there && (
+              <V style={{ gap: 3 }}>
+                <Crown has={all}>{all ? "All ten floors built. Prices are 50% higher everywhere" : "Build all ten floors for 50% higher prices everywhere"}</Crown>
+                <Crown has={all && levels.every((l) => l >= 50)}>{all && levels.every((l) => l >= 50) ? "Every floor is level 50 or more. Another 50%" : "Bring every floor to level 50 for another 50%"}</Crown>
+              </V>
+            )}
+            {!here && (can ? <Button title={there ? "Travel there" : "Open this teahouse"} press={() => act.travel(h)} label={(there ? "Travel to " : "Open ") + p.name} />
+              : <V style={{ ...row, gap: 6 }}><Sign name="lock" size={20} /><T n={14} c={soft} style={{ flex: 1 }}>Build the {places[h - 1].rooms[game.FLOORS - 1][0]} at {places[h - 1].name} to go here</T></V>)}
+          </V>
+        );
+      })}
+    </V>
+  );
+}
+export const Hearts = ({ g, k }) => {
+  const n = game.friend(g, k), from = n ? BEFRIEND[n - 1] : 0, held = game.asks(g, k) && g.hearts[k] >= BEFRIEND[3];
+  return (
+    <V style={{ ...row, gap: 3 }} accessible accessibilityLabel={n + " of 5 hearts"}>
+      {BEFRIEND.map((_, h) => <Icon key={h} name="heart" size={17} solid={h < n} c={h < n ? red : "#b4917a"} />)}
+      {n < 5 && !held && <Bar label={"Next heart with " + guests[k][0]} style={{ flex: 1, marginLeft: 6 }} color={red} value={(g.hearts[k] - from) / (BEFRIEND[n] - from)} />}
+    </V>
+  );
+};
+// What helps on the shelf, in words.
+const giftText = (k) => gifts[keepsakes[k][1]][1](percent(gifts[keepsakes[k][1]][0]));
+export function Shelf({ g, pick }) {
+  const owned = keepsakes.flatMap((_, k) => (game.friend(g, k) === 5 ? [k] : []));
+  // Nothing to show until somebody has given you something.
+  if (!owned.length) return null;
+  return (
+    <V style={{ ...card, gap: 8, marginBottom: 10 }}>
+      <V style={row}>
+        <Sign name="gift" size={30} />
+        <T n={14} style={{ flex: 1 }}><T n={14} bold>Keepsake shelf. </T>Show up to three. Each one helps while it is here.</T>
+      </V>
+      <V style={row}>
+        {[0, 1, 2].map((i) => {
+          const k = g.shown[i];
+          return k == null ? <V key={i} style={{ ...mid, flex: 1, minHeight: 64, borderRadius: 7, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#a58b78" }}><T n={12} c={soft}>Empty</T></V>
+            : <B key={i} label={keepsakes[k][0] + ", from " + guests[k][0]} press={() => pick(k)} style={{ flex: 1, minHeight: 64, borderRadius: 7, borderWidth: 1.5, borderColor: ink, backgroundColor: "#ffe6b4", padding: 3 }}><Keep kind={keepsakes[k][2]} size={32} /><T n={11} lines={2} style={{ textAlign: "center" }}>{keepsakes[k][0]}</T></B>;
+        })}
+      </V>
+    </V>
+  );
+}
+function favorText(k) {
+  const [kind, which, level] = wishes[k], home = places[0];
+  if (kind === "tea") return "Pour " + blends[guests[k][3]] + " for the whole house";
+  return kind === "floor" ? "Bring the " + home.rooms[which][0] + " to level " + level : "Bring the " + home.sides[which][0] + ", a side room of the " + home.rooms[home.sides[which][1]][0] + ", to level " + level;
+}
+export function Friend({ g, k, act, back }) {
+  const [name, what, , fave, says] = guests[k], n = game.friend(g, k), found = g.known.includes(fave), [thing, , look] = keepsakes[k], up = g.shown.includes(k), asks = game.asks(g, k), can = asks && game.granted(g, k);
+  return (
+    <V style={{ gap: 12 }}>
+      <V style={row}>
+        <Face kind={k} size={84} />
+        <V style={{ flex: 1, gap: 4 }}>
+          <T n={14} c={soft}>{what}</T>
+          <T n={15}>“{says}”</T>
+          <Hearts g={g} k={k} />
+        </V>
+      </V>
+      {n > 0 && <V style={{ ...row, gap: 6 }}><Cup id={fave} size={34} mystery={!found} /><T n={14} c={teal} style={{ flex: 1 }}>{g.tea === fave ? "Loves " + blends[fave] + ", and you are pouring it. Hearts fill three times as fast." : "Favorite tea: " + blends[fave] + (found ? "" : ". You have not found it yet")}</T></V>}
+      {asks && (
+        <V style={{ ...card, gap: 8, backgroundColor: "#ffe0c8" }}>
+          <T bold c={red}>{name} asks a favor</T>
+          <T n={14}>{favorText(k)}{wishes[k][0] !== "tea" && g.house ? ". It is at " + places[0].name : ""}.</T>
+          <Button title={can ? "It is done" : "Not done yet"} sub={can ? "They thank you with " + fmt(game.favorPrize(g)) : "It opens the way to the last two hearts"} on={can} press={() => act.favor(k)} />
+          {!can && wishes[k][0] === "tea" && found && <Button quiet title={"Pour " + blends[fave]} press={() => act.pour(fave)} />}
+        </V>
+      )}
+      <V style={{ gap: 8 }}>
+        <Head>Their story</Head>
+        {tales[k].map((part, i) => {
+          const at = [1, 3, 5][i];
+          return n >= at ? <T key={i} n={15}>{part}</T> : <V key={i} style={{ ...row, gap: 6 }}><Sign name="lock" size={18} fade /><T n={14} c={soft}>They will tell you more at {at === 1 ? "one heart" : at === 3 ? "three hearts" : "five hearts"}</T></V>;
+        })}
+      </V>
+      <V style={{ ...row, ...card }}>
+        <Tile size={52} dim={n < 5}>{n < 5 ? <Sign name="gift" size={36} fade /> : <Keep kind={look} size={40} />}</Tile>
+        <V style={{ flex: 1, gap: 2 }}>
+          <T bold c={n < 5 ? soft : ink}>{n < 5 ? "A keepsake" : thing}</T>
+          <T n={13} c={n < 5 ? soft : teal}>{n < 5 ? "They will leave you one at five hearts" : giftText(k) + (up ? "" : " while it is on your shelf")}</T>
+        </V>
+        {n === 5 && <Button quiet={up} title={up ? "Take down" : "Show it"} on={up || g.shown.length < game.SHELF} press={() => act.show(k)} label={(up ? "Take down " : "Show ") + thing} />}
+      </V>
+      {n === 5 && !up && g.shown.length >= game.SHELF && <T n={13} c={soft}>Your shelf is full. Take something down first.</T>}
+      <Button quiet title="Back to all guests" press={back} />
+    </V>
+  );
+}

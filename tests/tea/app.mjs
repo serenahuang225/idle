@@ -1,15 +1,18 @@
 // Plays the web version. Needs `npm run tea` on port 8083 and Google Chrome.
+// Name parts to run only those: node tests/tea/app.mjs menus traveling
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import game from "../../tea/game.js";
+import content from "../../tea/content.js";
 const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
-const mid = { ...game.initial, cash: 5e7, levels: [40, 42, 33, 30, 16, 5, 0, 0, 0, 0], helpers: [0, 3, -1, 2, null, null, null, null, null, null], known: [0, 1, 4, 7], tea: 4, goal: 9, hearts: game.initial.hearts.map((_, k) => (k < 10 ? 60 : 0)), nextVip: 9999, nextEvent: 9999, sound: false, music: false };
+const mid = { ...game.initial, cash: 5e7, levels: [40, 42, 33, 30, 16, 5, 0, 0, 0, 0], helpers: [0, 3, -1, 2, null, null, null, null, null, null], known: [0, 1, 4, 7], tea: 4, done: [0, 1, 2, 3, 4, 5, 6, 7, 8, 36, 39, 40], hearts: game.initial.hearts.map((_, k) => (k < 10 ? 60 : 0)), nextVip: 9999, nextEvent: 9999, sound: false, music: false };
 const errors = [];
 async function start(save, size = { width: 390, height: 844 }) {
   const c = await b.newContext({ viewport: size, hasTouch: true });
   // Written before the page loads, because leaving a page saves too.
   if (save) await c.addInitScript((s) => { if (!localStorage.steep1) localStorage.steep1 = JSON.stringify({ ...s, stamp: s.stamp ?? Date.now(), ...(s.vip && { vip: { ...s.vip, until: Date.now() + 9e4 } }), ...(s.event && { event: { ...s.event, until: Date.now() + 9e4 } }) }); }, save);
   const p = await c.newPage();
+  p.setDefaultTimeout(15000);
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   p.on("pageerror", (e) => errors.push(e.stack));
   await p.goto("http://localhost:8083", { timeout: 60000 });
@@ -46,7 +49,8 @@ const parts = [
   },
   async function menus() {
     const { p, press, read, frame } = await start(now);
-    await press(/^Collect/);
+    assert.equal(await p.getByRole("button", { name: /^(Goal|Collect)/ }).count(), 6); // three goals, all done
+    await press(/^Collect .* for Earn 3 hearts/);
     await press("Tea");
     await press("Green leaf");
     await press("Ginger");
@@ -71,14 +75,14 @@ const parts = [
     assert.ok((await frame.evaluate("tower.look.zoom")) > 2);
     await press("Close Paper Rooms");
     const g = await read();
-    assert.deepEqual([g.goal, g.known.includes(3), g.helpers[2]], [10, true, 1]);
+    assert.deepEqual([g.done.at(-1), g.known.includes(3), g.helpers[2]], [9, true, 1]);
     // Progress survives a reload.
     await p.reload();
     await p.getByRole("button", { name: "Floors", exact: true }).waitFor();
-    assert.equal((await read()).goal, 10);
+    assert.equal((await read()).done.at(-1), 9);
   },
   async function building() {
-    const { p, press, frame, read } = await start({ ...now, cash: 1e12 });
+    const { p, press, frame, read } = await start({ ...now, cash: 1e14 });
     await press("Floors");
     await press(/^Build Moon Garden/);
     await p.getByText("Moon Garden is open").waitFor();
@@ -111,6 +115,7 @@ const parts = [
     await p.screenshot({ path: "screenshots/tea/dock.png" });
     // A room you are looking at is never blocked; from behind the walls are whole.
     await frame.waitForFunction("tower.peek > 0.95");
+    await press("Close Lantern Dock");
     // The button goes all the way around in four presses; a tap comes back to the front.
     for (let n = 1; n <= 4; n++) {
       await press("Turn the tower");
@@ -123,9 +128,9 @@ const parts = [
     await press("Turn the tower");
     // Dragging sideways spins it as well.
     const was = await frame.evaluate("tower.goal.yaw");
-    await p.mouse.move(300, 260);
+    await p.mouse.move(300, 430);
     await p.mouse.down();
-    await p.mouse.move(120, 260, { steps: 8 });
+    await p.mouse.move(120, 430, { steps: 8 });
     await p.mouse.up();
     assert.ok((await frame.evaluate("tower.goal.yaw")) > was + 1);
     await press("Floors");
@@ -138,18 +143,40 @@ const parts = [
     const spot = await frame.evaluate("tower.point(0, 3)");
     await p.mouse.click(...spot);
     await frame.waitForFunction("tower.shut === 0");
-    await p.getByRole("button", { name: "Close the front" }).waitFor();
+    await p.getByRole("region", { name: "Boiler Cellar" }).waitFor();
   },
   async function visits() {
-    const { p, press, read } = await start({ ...now, vip: { kind: 10, room: 3, want: 4, until: 1 }, event: { kind: "festival", until: 1, spots: Array.from({ length: 3 }, (_, k) => ({ id: k + 1, room: 3, x: k * 2 - 2 })) }, serial: 9 });
+    const { p, press, read, frame } = await start({ ...now, vip: { kind: 10, room: 3, want: 4, until: 1 }, event: { kind: "festival", until: 1, spots: Array.from({ length: 3 }, (_, k) => ({ id: k + 1, room: 3, x: k * 2 - 2 })) }, serial: 9 });
     await p.waitForTimeout(3000);
     await p.screenshot({ path: "screenshots/tea/festival.png" });
+    // Lanterns never pass behind a menu, whichever way the tower is seen. The last light is the guest's tea.
+    const uncovered = async (when) => {
+      for (let n = 0; n < 8; n++) {
+        const lights = (await frame.evaluate("tower.lights()")).slice(0, 3);
+        assert.equal(lights.length, 3);
+        const over = await p.evaluate((all) => all.map(([x, y]) => document.elementFromPoint(x, y)?.tagName), lights);
+        assert.deepEqual(over, ["IFRAME", "IFRAME", "IFRAME"], when + " " + JSON.stringify(lights));
+        await p.waitForTimeout(350);
+      }
+    };
+    await uncovered("In a room");
+    await press("Floors");
+    await p.waitForTimeout(1500);
+    await uncovered("With a panel open");
+    await press("Close Floors");
+    await press("See the whole tower");
+    await p.waitForTimeout(1500);
+    await uncovered("The whole tower");
+    // Tapping one catches it, whatever it floats in front of.
+    const lamp = (await frame.evaluate("tower.lights()"))[1];
+    await p.mouse.click(...lamp);
+    await p.getByRole("button", { name: "Catch a lantern, 2 left" }).waitFor();
     await press("Meet The Night Stag");
     await p.getByRole("dialog", { name: "The Night Stag" }).waitFor();
     await p.waitForTimeout(1200);
     await p.screenshot({ path: "screenshots/tea/honored.png" });
     await press(/^Pour it/);
-    for (let n = 0; n < 3; n++) await press(/^Catch a lantern/);
+    for (let n = 0; n < 2; n++) await press(/^Catch a lantern/);
     await p.waitForTimeout(500);
     const g = await read();
     assert.deepEqual([g.honored, g.events, g.vip, g.event], [1, 1, null, null]);
@@ -225,7 +252,7 @@ const parts = [
     // Tapping a side room in the scene opens it too.
     await press("Close Recipe Library");
     await p.waitForTimeout(1200);
-    const spot = await frame.evaluate("tower.point(9, tower.base[2] + 1.5)");
+    const spot = await frame.evaluate("tower.point(9, tower.base[2] + 3.6)");
     await p.mouse.click(...spot);
     await p.getByRole("region", { name: "Recipe Library" }).waitFor();
     // Training teaches a talent and gives the helper something to wear.
@@ -249,7 +276,7 @@ const parts = [
     await p.getByText("A brand new tower").waitFor();
     await p.waitForFunction(() => JSON.parse(localStorage.steep1).levels[2] === 0);
     const g = await read(), spare = await p.evaluate(() => JSON.parse(localStorage["steep1-backup"]));
-    assert.deepEqual([g.levels[0], g.known, g.goal, g.haptics, spare.levels[0]], [1, [], 0, false, 1]);
+    assert.deepEqual([g.levels[0], g.known, g.done, g.haptics, spare.levels[0]], [1, [], [], false, 1]);
     assert.ok(g.cash < 1000);
     // The old tower is gone from the scene, and stays gone after a reload.
     await p.waitForTimeout(4000);
@@ -288,6 +315,143 @@ const parts = [
     assert.ok(pairs / looks < 0.5, "guests keep apart: " + (pairs / looks).toFixed(2) + " pairs on average");
     assert.equal(await frame.evaluate("stuck"), 0, "nobody walks on the spot");
   },
+  async function traveling() {
+    const { p, press, read } = await start({ ...now, cash: 5e5, levels: [60, 60, 50, 40, 30, 20, 10, 5, 3, 1] });
+    await press("Your teahouses");
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: "screenshots/tea/travel.png" });
+    await press("Open Snowbell Lodge");
+    await p.getByText("The sky whale is carrying you to Snowbell Lodge").waitFor();
+    const scene = async (house) => {
+      await p.waitForFunction((h) => JSON.parse(localStorage.steep1).house === h, house, { timeout: 20000 });
+      await p.getByText(/^The sky whale is carrying/).waitFor({ state: "detached", timeout: 40000 });
+      const f = p.frames().find((x) => x !== p.mainFrame());
+      await f.waitForFunction("window.settled", null, { timeout: 30000 });
+      assert.equal(await f.evaluate("window.house"), house);
+      return f;
+    };
+    const lodge = await scene(1);
+    assert.equal(await lodge.evaluate("tower.open"), 2);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: "screenshots/tea/lodge.png" });
+    await press("Floors");
+    await press(/^Snow Gate, level/);
+    await press(/^Upgrade Snow Gate/);
+    await p.waitForTimeout(500);
+    let g = await read();
+    assert.deepEqual([g.levels[1], g.houses[0].levels[0], g.helpers[0]], [2, 60, 0]);
+    assert.ok(g.houses[0].cash > 5e5, "the tower keeps earning");
+    // The lodge is still there after a reload, and so is the way home.
+    await p.reload();
+    await p.locator("[aria-label=Floors]").waitFor();
+    await scene(1);
+    await press("Your teahouses");
+    await press("Travel to Teahouse Tower");
+    await scene(0);
+    g = await read();
+    assert.deepEqual([g.house, g.levels[0], g.houses[1].levels[1]], [0, 60, 2]);
+  },
+  async function resizing() {
+    const { p, press, read, frame } = await start(now);
+    const tray = () => p.getByRole("region", { name: "Grand Tea Hall" }).boundingBox();
+    const seen = async (roomy = true) => { await p.waitForTimeout(1300); const box = await tray(), [, y] = await frame.evaluate("tower.point(0, tower.base[3] + 2)"); assert.ok(!roomy || (y > 120 && y < box.y), "the room stays in view above the panel: " + y + " of " + box.y); return box; };
+    await press("Floors");
+    await press(/^Grand Tea Hall, level/);
+    const half = await seen();
+    // Upgrading leaves the panel and the room where they are.
+    await press(/^Upgrade Grand Tea Hall/);
+    await p.screenshot({ path: "screenshots/tea/panel-half.png" });
+    await press("Make this panel taller");
+    const tall = await seen(false);
+    assert.ok(tall.height > half.height * 1.35);
+    await press("Make this panel shorter");
+    // Its top edge can be dragged to any height, and the height is remembered.
+    const from = await tray();
+    await p.mouse.move(120, from.y + 24);
+    await p.mouse.down();
+    await p.mouse.move(120, from.y + 124, { steps: 6 });
+    await p.mouse.up();
+    const low = await seen();
+    assert.ok(Math.abs(low.height - (from.height - 100)) < 6, "dragged from " + from.height + " to " + low.height);
+    await p.screenshot({ path: "screenshots/tea/panel-low.png" });
+    assert.ok((await read()).sheet < 0.35);
+    // Dragged right down, it closes.
+    await p.mouse.move(120, low.y + 24);
+    await p.mouse.down();
+    await p.mouse.move(120, 840, { steps: 6 });
+    await p.mouse.up();
+    await p.getByRole("region", { name: "Grand Tea Hall" }).waitFor({ state: "detached" });
+  },
+  // The arrows go from room to room, and an open panel comes along.
+  async function stepping() {
+    const { p, press, frame } = await start(now);
+    const button = (name) => p.getByRole("button", { name, exact: true }), region = (name) => p.getByRole("region", { name, exact: true }).waitFor();
+    await button("Open the Grand Tea Hall").waitFor();
+    await press("Go down to the Leaf Pantry");
+    await press("Go down to the Lantern Dock");
+    assert.ok(await button("No room to the left").isDisabled(), "guests land on the left of the dock");
+    await press("Go up to the Leaf Pantry");
+    await press("Go up to the Grand Tea Hall");
+    await press("Go right to the Corner Parlor");
+    assert.ok(await button("No room to the right").isDisabled());
+    // Up and down keep to the same side.
+    await press("Go up to the Paper Bedrooms");
+    await press("Go down to the Corner Parlor");
+    await p.waitForTimeout(1500);
+    const [x] = await frame.evaluate("tower.point(0, tower.base[3] + 2)");
+    assert.ok(x < 60, "the side room is in the middle, not the hall at " + x);
+    await press("Open the Corner Parlor");
+    await region("Corner Parlor");
+    await press("Go left to the Grand Tea Hall");
+    await region("Grand Tea Hall");
+    await press("Go left to the Linen Room");
+    await region("Linen Room");
+    await press("Go right to the Grand Tea Hall");
+    await press("Close Grand Tea Hall");
+    // Dragging the tower moves the arrows along.
+    await p.waitForTimeout(1200);
+    for (let n = 0; n < 2; n++) {
+      await p.mouse.move(150, 380);
+      await p.mouse.down();
+      await p.mouse.move(150, 600, { steps: 8 });
+      await p.waitForTimeout(200);
+      await p.mouse.up();
+    }
+    await button("Open the Paper Rooms").waitFor();
+    // The top floor is the last stop, and so is the cellar.
+    await press("Go up to the Steam Kitchen");
+    assert.ok(await button("No room above").isDisabled());
+    for (const name of ["Paper Rooms", "Grand Tea Hall", "Leaf Pantry", "Lantern Dock", "Boiler Cellar"]) await press("Go down to the " + name);
+    assert.ok(await button("No room below").isDisabled());
+    await press("See the whole tower");
+    assert.equal(await p.getByRole("group", { name: "Move between rooms" }).count(), 0);
+  },
+  async function befriending() {
+    const day = game.dayOf(Date.now()), hearts = now.hearts.map((n, k) => (k === 2 ? content.BEFRIEND[2] : k === 1 ? 1e6 : n));
+    const { p, press, read, frame } = await start({ ...now, tea: 1, hearts, favors: hearts.map((_, k) => +(k === 1)), bells: 5, daily: { day, list: [2, 3, 0].map((kind) => ({ kind, need: kind === 2 ? 2 : 1e6, from: kind === 2 ? 3 : 0, paid: false })) } });
+    await press("Today's requests, 1 of 3 done");
+    await press(/^Collect .* for Ring the bell/);
+    await p.screenshot({ path: "screenshots/tea/today.png" });
+    // A favor opens the last two hearts.
+    await press("Guests");
+    await press(/^Lady Drizzle, 3 of 5 hearts, asks a favor/);
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: "screenshots/tea/story.png" });
+    await press(/^It is done/);
+    await press("Back to all guests");
+    await press(/^Glim, 5 of 5 hearts/);
+    await press("Show " + content.keepsakes[1][0]);
+    await p.waitForTimeout(500);
+    let g = await read();
+    assert.deepEqual([g.favors[2], g.shown, g.daily.list[0].paid], [1, [1], true]);
+    // Guests floating down from the whale leave tips, by tap or by button.
+    await press("Close Glim");
+    await frame.evaluate("tower.whale()");
+    await press("Greet a guest from the whale, 18 left");
+    await press("Greet a guest from the whale, 17 left");
+    await p.waitForTimeout(400);
+    assert.equal((await read()).counts.tipped, 2);
+  },
   async function returning() {
     const { p, press } = await start({ ...now, stamp: Date.now() - 3 * 3600e3 });
     await p.getByRole("dialog", { name: "Welcome back" }).waitFor();
@@ -315,9 +479,12 @@ const parts = [
     }
   },
 ];
-// Separate browser profiles, so the parts can run side by side.
-const results = await Promise.allSettled(parts.map((f) => f()));
+// Separate browser profiles, so a few parts can run side by side.
+const only = process.argv.slice(2), queue = parts.filter((f) => !only.length || only.includes(f.name)), chosen = [...queue], results = [];
+await Promise.all(Array.from({ length: 5 }, async () => {
+  for (let f; (f = queue.shift()); ) await f().then(() => results.push([f.name]), (e) => results.push([f.name, e]));
+}));
 await b.close();
-results.forEach((r, i) => { if (r.status === "rejected") console.error(parts[i].name, "failed:", r.reason.stack.slice(0, 900)); else console.log(parts[i].name, "ok"); });
+for (const [name, e] of results) console[e ? "error" : "log"](name, e ? "failed: " + e.stack.slice(0, 900) : "ok");
 if (errors.length) console.error([...new Set(errors)].join("\n").slice(0, 1500));
-assert.ok(!errors.length && results.every((r) => r.status === "fulfilled"));
+assert.ok(!errors.length && results.length === chosen.length && results.every(([, e]) => !e));

@@ -3,6 +3,7 @@
 import * as T from "three";
 import { Kit } from "./kit.mjs";
 import { JOINTS, ACTORS, shared, toon } from "./ink.mjs";
+import { travelers } from "./travelers.mjs";
 export const ROOT = 0, BODY = 1, HEAD = 2, EYES = 3, ARML = 4, ARMR = 5, LEGL = 6, LEGR = 7, TAIL = 8, EAR = 9, CUP = 10, TRAY = 11, EARR = 12, EXTRA = 13;
 const parent = [-1, 0, 1, 2, 1, 1, 0, 0, 1, 2, 1, 1, 2, 1];
 const gold = 0xe3b04e, dark = 0x3a2228, cream = 0xfff1d2, red = 0xc2412f, teal = 0x2f7d80, indigo = 0x34507c, leaf = 0x6f9a4c, wood = 0x8a5236;
@@ -597,13 +598,15 @@ export const cast = {
     },
   },
 };
+// Saves and portraits use this order, so newcomers go on the end.
+Object.assign(cast, travelers({ T, J: { ROOT, BODY, HEAD, EYES, ARML, ARMR, LEGL, LEGR, TAIL, EAR, EARR, CUP }, human, face, feet, robe, sleeves, carry, C: { gold, dark, cream, red, teal, indigo, leaf, wood } }));
 export const kinds = Object.keys(cast);
 // Everyone before this index works here.
 export const STAFF = kinds.indexOf("moss");
 const slot = { body: BODY, head: HEAD, eyes: EYES, armL: ARML, armR: ARMR, legL: LEGL, legR: LEGR, tail: TAIL, ear: EAR, earR: EARR, cup: CUP, tray: TRAY, extra: EXTRA };
 // What trained helpers wear, fitted to each one: a scarf, then a gold crown too.
 export function outfit(kind, made, rank) {
-  const k = new Kit(), at = cast[kind].p.head, p = made.p, n = p.length / 3;
+  const k = new Kit(true), at = cast[kind].p.head, p = made.p, n = p.length / 3;
   // The top of the head and the width of the neck, measured from the sculpture.
   let top = at[1], wide = 0.16, tx = 0, tz = 0;
   for (let i = 0; i < n; i++) {
@@ -639,7 +642,7 @@ export function troupe(scene) {
   // Characters stand in the open, so give them soft steady lantern light.
   mat.uniforms.uLamps.value[0].set(0, 0, 0, 0);
   for (const n of kinds) {
-    const k = new Kit();
+    const k = new Kit(true);
     cast[n].make(k);
     const copies = (kit, count) => {
       const base = kit.geometry(true), g = new T.InstancedBufferGeometry();

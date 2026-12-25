@@ -1,6 +1,7 @@
 // The painted look: banded light, violet shadows, ink lines, lantern glow, paper.
 import * as T from "three";
 import { layer } from "./paint.mjs";
+import { house } from "./style.mjs";
 export const LAMPS = 8;
 export const JOINTS = 14, ACTORS = 320;
 export const shared = {
@@ -13,6 +14,8 @@ export const shared = {
   uNight: { value: 0.5 },
   uStorm: { value: 0 },
   uCalm: { value: 0 },
+  // How much snow has settled on whatever faces up outdoors.
+  uSnow: { value: 0 },
   // The room being looked at. Anything in front of it is cut away.
   uPeek0: { value: new T.Vector3() },
   uPeek1: { value: new T.Vector3() },
@@ -27,6 +30,9 @@ bool blocks(vec3 at){
  float side=max(lo.x,lo.z), go=max(side,lo.y);
  return side>=lo.y && go>1.002 && min(min(hi.x,hi.y),hi.z)>go;
 }`;
+// Draws a thing in front of everything else, whatever stands before it. Its own
+// parts still cover each other in the right order.
+const nearest = "gl_Position.z=gl_Position.z*.25-gl_Position.w*.75;";
 const vert = /* glsl */ `
 in vec3 aColor; in vec4 aMeta;
 #ifdef RIG
@@ -57,6 +63,9 @@ void main(){
   p.xyz=o+d; }
 #endif
  vPos=p.xyz; vN=n; vec4 mv=viewMatrix*p; vDepth=-mv.z; gl_Position=projectionMatrix*mv;
+#ifdef FRONT
+ ${nearest}
+#endif
 #ifdef RIG
  // People are never sliced. Those in or beside the room always show, and
  // anyone else in the way is hidden whole.
@@ -66,13 +75,13 @@ void main(){
 }`;
 const frag = /* glsl */ `
 precision highp float; precision highp sampler2DArray;
-uniform sampler2DArray uTex; uniform vec4 uLamps[${LAMPS}]; uniform vec3 uRoom0,uRoom1,uKey,uSun,uShade; uniform float uTime,uNight,uFade,uStorm,uCalm,uPeek; uniform vec3 uPeek0,uPeek1;
+uniform sampler2DArray uTex; uniform vec4 uLamps[${LAMPS}]; uniform vec3 uRoom0,uRoom1,uKey,uSun,uShade; uniform float uTime,uNight,uFade,uStorm,uCalm,uPeek,uSnow; uniform vec3 uPeek0,uPeek1;
 ${cut}
 in vec3 vPos,vN,vC,vLocal; in vec2 vUv; flat in vec4 vMeta; in float vDepth,vGlow;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oI;
 float noise(vec2 p){return texture(uTex,vec3(p,${layer.plain}.)).r;}
 void main(){
-#ifndef RIG
+#if !defined(RIG) && !defined(FRONT)
  if(uPeek>.01 && blocks(vPos)) discard;
 #endif
  vec3 N=normalize(vN); if(dot(N,cameraPosition-vPos)<0.) N=-N;
@@ -84,6 +93,9 @@ void main(){
   float b=smoothstep(.905,.925,s)+.6*smoothstep(.9,.91,r);
   base=vC*(.86+.1*b)+vec3(.3,.28,.2)*smoothstep(.93,.945,s);
  } else base=vC*texture(uTex,vec3(vUv,vMeta.x)).rgb;
+#ifndef RIG
+ if(uSnow>0. && vMeta.x<39.) base=mix(base,vec3(.93,.965,1.),uSnow*smoothstep(.5,.6,N.y+grain*.45+.62*smoothstep(.55,.7,noise(vPos.xy*.043+vPos.z*.02+.31)*1.6-.86+grain*.12)*smoothstep(12.,2.,vPos.y))*smoothstep(.6,.95,vMeta.w)*(1.-clamp(glow*2.,0.,1.)));
+#endif
  float key=dot(N,uKey)*.5+.5+grain*.16;
  float band=.5*smoothstep(.4,.46,key)+.5*smoothstep(.7,.76,key);
  // Lantern pools, in two steps like a painted cel.
@@ -108,12 +120,12 @@ void main(){
  c*=uFade;
  oC=vec4(c,glow*uFade); oI=vec4(normalize(mat3(viewMatrix)*N).xy,vDepth,vMeta.z);
 }`;
-export function toon(rig, two) {
+export function toon(rig, two, front) {
   return new T.ShaderMaterial({
     glslVersion: T.GLSL3,
     vertexShader: vert,
     fragmentShader: frag,
-    defines: rig ? { RIG: 1 } : {},
+    defines: { ...(rig && { RIG: 1 }), ...(front && { FRONT: 1 }) },
     side: two ? T.DoubleSide : T.FrontSide,
     uniforms: {
       ...shared,
@@ -168,9 +180,59 @@ export function steam(max) {
   };
   return mesh;
 }
+// Snow falling past the lodge, or petals and fireflies drifting by the island.
+// It wraps around wherever the camera looks and stays out of the rooms.
+export function flurry(kind, max) {
+  const g = new T.InstancedBufferGeometry(), seed = new Float32Array(max * 4);
+  g.setAttribute("position", new T.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1;
+  g.setAttribute("aSeed", new T.InstancedBufferAttribute(seed, 4));
+  g.instanceCount = kind === 1 ? max : Math.round(max * 0.3);
+  const m = new T.Mesh(g, new T.ShaderMaterial({
+    glslVersion: T.GLSL3, transparent: true, depthWrite: false, defines: { KIND: kind }, blending: T.CustomBlending,
+    blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+    uniforms: { ...shared, uEye: { value: new T.Vector3() }, uKeep: { value: new T.Vector4() } },
+    vertexShader: `in vec4 aSeed; uniform float uTime,uCalm,uStorm; uniform vec3 uEye; uniform vec4 uKeep; out vec2 q; flat out vec4 s;
+void main(){ s=aSeed; q=position.xy*2.; float t=uTime*(1.-uCalm); vec3 box=vec3(58.,44.,50.);
+ vec3 p=aSeed.xyz*box; p.y-=t*(KIND==1?1.15+aSeed.w*.9:.35+.3*aSeed.w)*(1.+uStorm); p.x+=t*(.35+uStorm*3.)+sin(t*.7+aSeed.w*40.)*.8; p.z+=cos(t*.5+aSeed.w*30.)*.6;
+ p=mod(p-uEye,box)-box*.5+uEye;
+ float in_=step(uKeep.x,p.x)*step(p.x,uKeep.y)*step(uKeep.z,p.z)*step(p.z,.5)*step(p.y,uKeep.w);
+ float size=(KIND==1?.075+.11*aSeed.w*aSeed.w:.13+.08*aSeed.w)*(1.-in_);
+ float a=t*(1.+aSeed.w*2.)+aSeed.w*30.; vec2 c=KIND==1?position.xy:mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*vec2(1.,.45+.4*sin(a*1.3));
+ vec4 mv=viewMatrix*vec4(p,1.); mv.xy+=c*size; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `precision highp float; uniform float uNight,uTime; in vec2 q; flat in vec4 s; layout(location=0) out vec4 oC; layout(location=1) out vec4 oI;
+void main(){ float r=length(q); if(r>1.) discard; oI=vec4(0);
+#if KIND==1
+ oC=vec4(mix(vec3(1.),vec3(.86,.92,1.),uNight),smoothstep(1.,.45,r)*.92);
+#else
+ if(s.w>.72){ float b=.5+.5*sin(uTime*2.+s.x*60.); oC=vec4(vec3(.95,1.,.5),smoothstep(1.,.0,r)*b*uNight); return; }
+ oC=vec4(mix(vec3(.98,.42,.58),vec3(1.,.8,.62),step(.36,s.w)),smoothstep(1.,.85,r)*.95);
+#endif
+}`,
+  }));
+  m.frustumCulled = false;
+  m.renderOrder = 5;
+  return m;
+}
+// A soft light that breathes around something worth tapping, in front of everything.
+export function halo(color, size) {
+  const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({
+    glslVersion: T.GLSL3, transparent: true, depthWrite: false, blending: T.CustomBlending,
+    blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+    uniforms: { uColor: { value: new T.Color(color) }, uSize: { value: size }, uPulse: { value: 1 } },
+    vertexShader: `uniform float uSize,uPulse; out vec2 q; void main(){ q=position.xy*2.; vec4 mv=modelViewMatrix*vec4(0.,0.,0.,1.); mv.xy+=position.xy*uSize*(.85+.3*uPulse); gl_Position=projectionMatrix*mv; ${nearest} }`,
+    fragmentShader: "precision highp float; uniform vec3 uColor; uniform float uPulse; in vec2 q; layout(location=0) out vec4 oC; layout(location=1) out vec4 oI; void main(){ float r=length(q); if(r>1.) discard; float ring=.35*smoothstep(.16,.0,abs(r-.45-.4*uPulse))*(1.-uPulse); oC=vec4(uColor,(pow(1.-r,2.2)*(.3+.6*uPulse)+ring)*.9); oI=vec4(0.); }",
+  }));
+  m.renderOrder = 6;
+  m.frustumCulled = false;
+  return m;
+}
 const full = `out vec2 vUv; void main(){vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.);}`;
 const skyFrag = /* glsl */ `
-precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; uniform float uTime,uHorizon,uAspect,uTurn,uSpan,uStorm,uCalm; uniform vec3 uPhase; in vec2 vUv; out vec4 o;
+precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; uniform float uTime,uHorizon,uAspect,uTurn,uSpan,uStorm,uCalm;
+#define LAND ${house}
+ uniform vec3 uPhase; in vec2 vUv; out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float soft(vec2 p){return .62*(1.-abs(n2(p)*2.-1.))+.26*(1.-abs(n2(p*2.03+7.1)*2.-1.));}
@@ -197,13 +259,41 @@ void main(){
    vec3 hi=vec3(1.,.86,.72)*dusk+vec3(1.,.96,.9)*dawn+vec3(.50,.54,.80)*night, sh=vec3(.80,.47,.58)*dusk+vec3(.78,.76,.88)*dawn+vec3(.24,.27,.53)*night;
    float crown=soft(q*1.5+vec2(-.12,.2))*1.9; float lit=smoothstep(1.7,.2,d)*.75+.5*smoothstep(.0,.2,puff-crown);
    vec3 cc=mix(sh,hi,clamp(floor(lit*3.+.5)/3.,0.,1.)); cc=mix(cc,mid,.2*(2.-f)); c=mix(c,cc,m*.93); }
+#if LAND==1
+  vec3 veil=mix(mix(low,vec3(1.,.98,.97),.5+.2*dawn-.32*night),mix(mid,top,.35)*1.05+.06,.5);
+  // Snowy peaks, one behind another, with mist pooling between them.
+  for(int i=0;i<3;i++){float f=float(i), jag=(n2(vec2(p.x*1.1+f*9.,y*1.3))-.5)*.5+(n2(vec2(p.x*2.7,y*2.6+f*4.))-.5)*.25;
+   #define PEAK(X) ((9.6-f*2.9)*pow(1.-abs(n2(vec2((X)*(.105+.04*f)+f*31.+4.,f*9.))*2.-1.),1.35)*(.55+.45*n2(vec2((X)*.21+f*3.,2.)))+2.1*(1.-abs(n2(vec2((X)*(.38+.1*f)+f*7.,f*5.))*2.-1.))+.55*(1.-abs(n2(vec2((X)*1.25,f*5.))*2.-1.))-2.1+.7*f)
+   float hgt=PEAK(p.x), m=smoothstep(.07,0.,y-hgt), e=hgt-y;
+   // One face catches the light; the edge between them runs down like a ridge.
+   float face=step(0.,PEAK(p.x+jag+.35)-PEAK(p.x+jag-.35));
+   vec3 snow=mix(mix(top,mid,.62)+.12,mix(low,vec3(1.,.97,.96),.42),face), rock=mix(top,mid,.5+.14*f)*mix(.82,1.,face);
+   float cover=smoothstep(.0,.12,hgt*.55+1.1-e+jag*3.2);
+   vec3 mt=mix(rock,snow,cover); mt=mix(mt,mix(low,vec3(1.),.22),smoothstep(3.6,-.4,y)*.82); c=mix(c,mt,m*(.7+.12*f)); }
+  c=mix(c,veil,smoothstep(2.6+n2(vec2(p.x*.5+t*.02,3.))*1.6,-.2,y));
+#else
   // Far islands.
   for(int i=0;i<2;i++){float f=float(i); float hgt=(2.6-f*1.)*pow(n2(vec2(p.x*(.22+.1*f)+f*31.,f)),2.)*2.-.35; c=mix(c,mix(low,top,.42+.25*f),smoothstep(.06,0.,y-hgt));}
+#endif
  } else {
+#if LAND==1
+  // A sea of cloud fills the valley.
+  float d=-y; vec3 hi=mix(low,vec3(1.,.98,.97),.5+.2*dawn-.32*night), sh=mix(mid,top,.35)*1.05+.06; c=mix(hi,sh,.5);
+  for(int i=0;i<5;i++){ float f=float(i), z=1.+f*.75; vec2 q=vec2(p.x*(.34/z)+t*.006*(1.+f*.5)+f*7.3,f*3.1);
+   float topl=f*2.5-.4-(n2(q*vec2(1.3,1.))*1.7+soft(vec2(q.x*3.1,f))*1.5)*(.55+.22*f); float dd=d-topl; float m=smoothstep(0.,.09,dd);
+   float lit=smoothstep(2.6*(.6+.25*f),0.,dd+soft(vec2(q.x*4.3,d*.42/z+f))*1.3-.5); vec3 cc=mix(sh,hi,floor(lit*3.+.5)/3.); c=mix(c,mix(cc,sh,.06*f),m); }
+#else
   float d=-y; float k=1./(.35+d*.16); float w=n2(vec2(p.x*.75*k+t*.05,d*7.*k+t*.35))*.6+.4*n2(vec2(p.x*1.6*k-t*.1,d*15.*k-t*.25)); float w2=n2(vec2(p.x*2.6*k+t*.2,d*19.*k+t*.5));
   vec3 deep=mix(low*.34+mid*.3+vec3(-.04,.05,.08),vec3(.07,.27,.38),clamp(d/7.,0.,.88)); c=mix(deep,low*.95,smoothstep(.62,.66,w)*(1.-clamp(d/15.,0.,.9))*.55);
   c=mix(c,vec3(.66,.86,.84)*(.45+.4*(1.-night)),smoothstep(.86,.9,w2)*.35);
   c+=vec3(1.,.9,.6)*smoothstep(.55,.6,w)*exp(-pow(abs(mod(p.x-4.6+18.85,37.7)-18.85)*.8/(1.+d*.1),2.))*night*.5;
+#if LAND==2
+  // A clear lagoon over sand, darker where the reef is.
+  float reef=soft(vec2(p.x*.34*k*2.,d*1.5*k)+3.); vec3 lag=mix(vec3(.16,.72,.74),vec3(.52,.93,.86),smoothstep(.35,.75,reef)); lag=mix(lag,vec3(.07,.44,.58),smoothstep(.62,.7,n2(vec2(p.x*.5*k*2.+9.,d*2.2*k)))*.7);
+  lag*=mix(vec3(1.),vec3(.4,.5,.82),night)*mix(vec3(1.),vec3(1.04,.84,.86),dusk); lag+=vec3(.9,1.,.95)*smoothstep(.86,.9,w2)*.28+low*smoothstep(.62,.66,w)*.14;
+  c=mix(c,lag,smoothstep(.0,3.2,d)*.86);
+#endif
+#endif
  }
  c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.52,.58,.72),uStorm*.75);
  float g=texture(uTex,vec3(vUv*vec2(uAspect,1.)*2.2,0.)).r; c*=.9+.12*(g-.4)*1.6;

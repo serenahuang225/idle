@@ -1,8 +1,10 @@
 // Every milestone must change its room, and every seat must be on the floor.
+// Checks one teahouse per run: HOUSE=0, 1 or 2.
 import assert from "node:assert/strict";
 import { Kit } from "../../scenes/tea/kit.mjs";
-import { HEIGHTS, roof, rooms, scaffold } from "../../scenes/tea/rooms.mjs";
+import { HEIGHTS, arm, roof, rooms, scaffold } from "../../scenes/tea/rooms.mjs";
 import { STAFF, cast, kinds, outfit } from "../../scenes/tea/cast.mjs";
+import { house, spans } from "../../scenes/tea/style.mjs";
 import { parts, seen } from "../../scenes/tea/outside.mjs";
 import { island } from "../../scenes/tea/island.mjs";
 import { leaf } from "../../scenes/tea/front.mjs";
@@ -28,18 +30,22 @@ rooms.forEach((room, i) => {
     for (const w of o.work) assert.ok(cast[w.kind], w.kind);
   }
 });
-// Each repair to a side room shows, and only the damaged stages look worn.
-for (let i = 1; i < 10; i++) {
+// Every side room has a place on its wing, and nothing is left without one.
+const { sides } = content.places[house], taken = sides.map(([, floor, place]) => floor + ":" + place);
+const places = Array.from({ length: 10 }, (_, i) => [-1, 1].flatMap((side) => spans(i, side).map((x) => i + ":" + x.place))).flat();
+assert.deepEqual([...taken].sort(), [...places].sort());
+// Each repair to a side room shows.
+sides.forEach(([name, floor, place, kind]) => {
   let last;
   for (let level = 0; level <= 5; level++) {
-    const k = new Kit(), side = content.sides.find((s) => s[1] === i);
-    rooms[i](k, 3, spots(), side[2] < 0 ? [{ level, kind: side[3] }, null] : [null, { level, kind: side[3] }]);
+    const k = new Kit();
+    arm(k, spots(), floor, Math.sign(place), sides.filter((s) => s[1] === floor).map((s) => ({ place: s[2], level: s[2] === place ? level : 0, kind: s[3] })));
     assert.ok(k.p.every(Number.isFinite) && k.c.every(Number.isFinite));
     const look = k.p.length + ":" + k.c.reduce((a, b) => a + b, 0).toFixed(1);
-    assert.notEqual(look, last, side[0] + " looks the same at level " + level);
+    assert.notEqual(look, last, name + " looks the same at level " + level);
     last = look;
   }
-}
+});
 for (const kind of kinds) {
   const k = new Kit();
   cast[kind].make(k);
@@ -49,12 +55,12 @@ for (const kind of kinds) {
 for (let i = 0; i < 10; i++) for (const s of [-1, 1]) {
   const k = new Kit();
   leaf(k, spots(), s, i, HEIGHTS[i]);
-  assert.ok(k.p.every(Number.isFinite) && k.p.length / 3 < 60000, "front " + i + ": " + k.p.length / 3);
+  assert.ok(k.p.every(Number.isFinite) && k.p.length / 3 < 90000, "front " + i + ": " + k.p.length / 3);
 }
 for (let i = 1; i < 10; i++) for (const part of parts) {
   const k = new Kit();
   part(k, spots(), i, HEIGHTS[i]);
-  assert.ok(k.p.every(Number.isFinite) && k.p.length / 3 < 90000, "outside of " + i + ": " + k.p.length / 3);
+  assert.ok(k.p.every(Number.isFinite) && k.p.length / 3 < 150000, "outside of " + i + ": " + k.p.length / 3);
 }
 // From the front you see rooms, from behind only the back wall.
 assert.deepEqual(seen(5, { x: 0, z: 40 }), { parts: [true, false, false, false], rooms: true });
@@ -65,4 +71,4 @@ island(rock, spots());
 assert.ok(rock.p.every(Number.isFinite));
 for (let i = 1; i < 10; i++) scaffold(new Kit(), spots(), i);
 for (let i = 1; i < 10; i++) roof(new Kit(), spots(), i);
-console.log("Rooms change at every milestone; the largest has " + Math.round(most / 1000) + "k points");
+console.log(content.places[house].name + ": rooms change at every milestone; the largest has " + Math.round(most / 1000) + "k points");

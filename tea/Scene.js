@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { WebView } from "react-native-webview";
 import html from "./room";
-const source = { html };
-export default function Scene({ design, onMessage, handle }) {
+// The page reads `house` as it starts, so another teahouse needs a new page.
+export default function Scene({ house = 0, design, onMessage, handle }) {
+  const source = useMemo(() => ({ html: html.replace("<body>", "<body><script>window.house=" + house + "</script>") }), [house]);
   const ref = useRef();
   // The system can kill the WebView to free memory. A new key replaces it.
   const [view, replace] = useState(0);

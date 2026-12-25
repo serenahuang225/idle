@@ -1,7 +1,7 @@
 // The closed-up view: two hinged leaves per floor that swing over the rooms.
 import { CLOTH, SWING } from "./kit.mjs";
 import { C, X, basket, cloth, jar, lantern, rail, tree } from "./parts.mjs";
-import { REACH } from "./wings.mjs";
+import { REACH, house, walls } from "./style.mjs";
 export const GAP = 6.45, FACE = 0.34;
 const quiet = { lamps: [] };
 // Half a disc in the middle of the tower, so round windows part with the leaves.
@@ -140,7 +140,6 @@ function rock(k, o, s) {
   k.box(s * 0.5, 2.96, z + 0.05, 1, 0.08, 0.07, C.dark);
   tree(k, s * 3.5, 4.5, FACE + 0.7, 1.7, s > 0 ? 0x3f7560 : 0xd9583c, { bend: s * 0.3, out: 1, top: s > 0 ? 0x9ec28a : 0xffb25a });
 }
-export const walls = [null, ["lacquer", 0xf0d0b8], ["plaster", 0xe8c9a0], ["lacquer", C.white], ["plaster", 0xf6dcc0], ["pale", 0xd9a878], ["plaster", 0xc8dcc0], ["plaster", 0xb8d4dc], ["lacquer", 0xf2b8a8], ["pale", 0xe8c090]];
 const inside = [
   null,
   // Dock: the front door, under a curved porch.

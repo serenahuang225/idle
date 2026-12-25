@@ -1,9 +1,9 @@
 // The sides and back of the tower, so it is solid from every angle.
-import { FACE, GAP, balcony, brow, moon, planter, posts, wall, walls } from "./front.mjs";
+import { FACE, GAP, balcony, brow, moon, planter, posts, wall } from "./front.mjs";
+import { walls } from "./style.mjs";
 import { C, X, Z, cloth, lantern, tree } from "./parts.mjs";
-import { REACH } from "./wings.mjs";
-// How deep each floor is.
-export const DEEP = [14, 14.6, 14.6, 14.2, 13.6, 13.1, 12.6, 12.1, 11.6, 11];
+import { DEEP, REACH, house } from "./style.mjs";
+export { DEEP };
 export const foot = (i) => ({ l: i > 1 ? -X - REACH[i] : -X, r: i ? GAP + REACH[i] : X, d: DEEP[i] });
 const REACHES = 1.3;
 // Draws `fn` on a wall turned to face another way, and moves its lamps too.
@@ -83,7 +83,7 @@ function side(k, o, x0, x1, i, H, opt) {
   const strip = (a, b, y, hh) => b - a > 0.02 && k.box((a + b) / 2, y, zc, b - a, hh, THICK, c0, { t: t0 });
   for (let t = 0; t < n; t++) {
     const y = t * h, tiled = t === n - 1 || t % 2 === 0, top = h - (tiled ? 0.3 : 0.04), seed = i * 3 + t * 2 + opt.seed;
-    const m = Math.max(2, Math.round(w / 2.3)), low = 0.82, tall = top - 1.42, ww = w / m - 1, walk = seed % 3 === 1 && !(opt.moon && t < 3), round = opt.moon && (t === 1 || t === 2);
+    const m = Math.max(2, Math.round(w / (house ? 3 : 2.3))), low = 0.82, tall = top - 1.42, ww = w / m - 1, walk = seed % 3 === 1 && !(opt.moon && t < 3), round = opt.moon && (t === 1 || t === 2);
     wall(k, x0, x1, y, h, "dark");
     strip(e0, e1, y, low);
     strip(e0, e1, y + low + tall, h - low - tall);
@@ -124,7 +124,7 @@ export const parts = [
     if (i > 1) k.panel(-X - 0.03, 0, -2.6, 5.2, H, C.white, { t: walls[i][0], uv: [2, 1], ry: -Math.PI / 2 });
     if (i === 1) k.box(m, -0.42, -d / 2 - 0.05, r - l + 0.5, 0.36, d + 0.3, C.stone, { t: "rock" });
     // Posts hold up the wing that hangs over the landing.
-    if (i === 2) for (const x of [l + 0.6, -7.4]) for (const z of [-7.4, -d + 0.6]) { k.cyl(x, -7.4, z, 0.17, 7.2, C.red, { out: 1 }); k.cyl(x, -7.4, z, 0.26, 0.4, C.stone, { out: 1 }); }
+    if (i === 2) for (const x of house ? [l + 0.6, (l - 7.4) / 2, -7.4] : [l + 0.6, -7.4]) for (const z of [-7.4, -d + 0.6]) { k.cyl(x, -7.4, z, 0.17, 7.2, C.red, { out: 1 }); k.cyl(x, -7.4, z, 0.26, 0.4, C.stone, { out: 1 }); }
   },
   (k, o, i, H) => {
     const { r, d } = foot(i), q = d / 2 + 0.1;

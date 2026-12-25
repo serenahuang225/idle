@@ -79,7 +79,7 @@ export function Bar({ value, label, style, color = teal }) {
 }
 const portraits = {
   helpers: [require("./portraits/ember.jpg"), require("./portraits/moth.jpg"), require("./portraits/heron.jpg"), require("./portraits/pangolin.jpg"), require("./portraits/octopus.jpg"), require("./portraits/tortoise.jpg"), require("./portraits/cricket.jpg"), require("./portraits/potling.jpg"), require("./portraits/cat.jpg"), require("./portraits/badger.jpg")],
-  guests: [require("./portraits/moss.jpg"), require("./portraits/lantern.jpg"), require("./portraits/kasa.jpg"), require("./portraits/cloud.jpg"), require("./portraits/shroom.jpg"), require("./portraits/cairn.jpg"), require("./portraits/koi.jpg"), require("./portraits/pinecone.jpg"), require("./portraits/chestnut.jpg"), require("./portraits/raindoll.jpg"), require("./portraits/stag.jpg"), require("./portraits/hare.jpg"), require("./portraits/jelly.jpg"), require("./portraits/snail.jpg"), require("./portraits/owl.jpg"), require("./portraits/gourd.jpg"), require("./portraits/crane.jpg"), require("./portraits/snowlet.jpg")],
+  guests: [require("./portraits/moss.jpg"), require("./portraits/lantern.jpg"), require("./portraits/kasa.jpg"), require("./portraits/cloud.jpg"), require("./portraits/shroom.jpg"), require("./portraits/cairn.jpg"), require("./portraits/koi.jpg"), require("./portraits/pinecone.jpg"), require("./portraits/chestnut.jpg"), require("./portraits/raindoll.jpg"), require("./portraits/stag.jpg"), require("./portraits/hare.jpg"), require("./portraits/jelly.jpg"), require("./portraits/snail.jpg"), require("./portraits/owl.jpg"), require("./portraits/gourd.jpg"), require("./portraits/crane.jpg"), require("./portraits/snowlet.jpg"), require("./portraits/fir.jpg"), require("./portraits/monkey.jpg"), require("./portraits/fox.jpg"), require("./portraits/hut.jpg"), require("./portraits/turtle.jpg"), require("./portraits/cub.jpg"), require("./portraits/banyan.jpg"), require("./portraits/flyfish.jpg")],
 };
 export function Face({ kind, of = "guests", size = 56, dim }) {
   return (
@@ -104,6 +104,8 @@ const paths = {
   photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 8v3M13.5 9.5h3",
   back: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
+  up: "M5 15l7-7 7 7",
+  down: "M5 9l7 7 7-7",
   near: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5M10 7v6M7 10h6",
   heart: "M12 20C3 14 3 6 8 5c2 0 3 1 4 3 1-2 2-3 4-3 5 1 5 9-4 15z",
 };

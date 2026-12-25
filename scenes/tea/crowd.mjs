@@ -1,5 +1,5 @@
 // Personal space. Nobody may stand inside anybody else.
-const WIDE = { moss: 0.66, tortoise: 0.6, snail: 0.58, octopus: 0.5, stag: 0.48, potling: 0.32, heron: 0.34, cricket: 0.34 };
+const WIDE = { moss: 0.66, tortoise: 0.6, snail: 0.58, octopus: 0.5, stag: 0.48, potling: 0.32, heron: 0.34, cricket: 0.34, fir: 0.66, banyan: 0.64, hut: 0.56, turtle: 0.52, cub: 0.38 };
 export const girth = (kind) => WIDE[kind] || 0.44;
 // Riders, sailors and people floating down are placed by whatever carries them.
 const carried = (a) => a.gone || a.boating || a.riding;
@@ -43,6 +43,7 @@ export function taken(actors, a, x, z) {
 export function steer(actors, a, x, z, dt) {
   const dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz), straight = Math.atan2(dx, dz);
   let near = 9, who = null, off = 0;
+  a.behind = false;
   for (const b of actors) {
     if (b === a || carried(b) || Math.abs(b.y - a.y) >= 1.1) continue;
     const bx = b.x - a.x, bz = b.z - a.z, far = Math.hypot(bx, bz), need = (girth(a.kind) + girth(b.kind)) * (a.tight || 1);
@@ -51,7 +52,10 @@ export function steer(actors, a, x, z, dt) {
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     if (Math.abs(turn) > 1.5 || Math.abs(Math.sin(turn)) * far > need) continue;
     // Walking the same way: just follow.
-    if (b.want.walk && Math.cos((b.face ?? 0) - straight) > 0.5) continue;
+    if (b.want.walk && Math.cos((b.face ?? 0) - straight) > 0.5) {
+      if (far < need + 0.22 && Math.abs(turn) < 0.7) a.behind = true;
+      continue;
+    }
     near = far; who = b; off = turn;
   }
   if (!who) {
@@ -79,11 +83,11 @@ export function space(actors, dt) {
   }
 }
 // Finds a free place close to where someone was meant to stand.
-export function clear(actors, a, seats = []) {
+export function clear(actors, a, seats = [], fits = () => true) {
   const others = actors.filter((b) => b !== a && !b.gone && settled(b) && Math.abs(b.y - a.y) < 1.1).concat(seats.map((s) => ({ x: s.x, z: s.z, y: a.y }))), { x, z } = a;
-  for (let n = 0; n < 40; n++) {
+  for (let n = 0; n < 150; n++) {
     const r = 0.27 * Math.sqrt(n), t = n * 2.4, p = { ...a, x: x + r * Math.cos(t), z: z + r * Math.sin(t) };
-    if (Math.abs(p.x) < 4.3 && p.z < -0.4 && !others.some((b) => touching(p, b))) return Object.assign(a, { x: p.x, z: p.z });
+    if (Math.abs(p.x) < 4.3 && p.z < -0.4 && fits(p.x, p.z) && !others.some((b) => touching(p, b))) return Object.assign(a, { x: p.x, z: p.z });
   }
   return a;
 }

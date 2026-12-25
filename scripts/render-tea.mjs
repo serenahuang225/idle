@@ -5,7 +5,7 @@ import { createServer } from "vite";
 const server = await createServer({ server: { port: 5198, strictPort: true }, logLevel: "error" });
 await server.listen();
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
-const kinds = "ember moth heron pangolin octopus tortoise cricket potling cat badger moss lantern kasa cloud shroom cairn koi pinecone chestnut raindoll stag hare jelly snail owl gourd crane snowlet".split(" ");
+const kinds = "ember moth heron pangolin octopus tortoise cricket potling cat badger moss lantern kasa cloud shroom cairn koi pinecone chestnut raindoll stag hare jelly snail owl gourd crane snowlet fir monkey fox hut turtle cub banyan flyfish".split(" ");
 mkdirSync("tea/portraits", { recursive: true });
 const queue = kinds.slice();
 await Promise.all(Array.from({ length: 4 }, async () => {

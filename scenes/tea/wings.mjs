@@ -1,6 +1,7 @@
 // Galleries, side wings and the sky whale: everything that makes the tower big.
 import { BOB, CLOTH, SWING } from "./kit.mjs";
 import { C, X, Z, basket, cloth, cushion, jar, lantern, post, rail, shelf, table, tree } from "./parts.mjs";
+import { REACH, house, spans } from "./style.mjs";
 import { age, finery, shutRoom, tired, wear } from "./worn.mjs";
 const pick = (list, n) => list[((n % list.length) + list.length) % list.length];
 // An upper gallery along the back wall, with stairs up the left side.
@@ -24,8 +25,7 @@ export function loft(k, o, y, h, opt = {}) {
     for (const x of [-X + 0.06, -X + 0.68]) k.tube([[x, 0.62, -2.1], [x, y / 2 + 0.62, (Z + d - 2.1) / 2], [x, y + 0.62, Z + d]], 0.04, C.red);
   }
 }
-// How far the wings reach at each floor, narrowing as the tower climbs.
-export const REACH = [0, 6.6, 6.4, 6.0, 5.4, 5.0, 4.6, 4.2, 3.8, 3.2];
+export { REACH };
 const GAP = 6.45;
 const arts = ["hills", "cranes", "wisteria", "ginkgo", "night", "plaster", "shoji", "lacquer"];
 function chamber(k, o, kind, x, y, w, h, n) {
@@ -72,7 +72,7 @@ function skirt(k, side, x0, x1, y, seed) {
     const s = u, lift = Math.pow(s, 4) * 0.42 * v;
     return [x0 + (x1 - x0) * u + side * 0.75 * v * u, y - 0.42 * (1 - Math.pow(1 - v, 1.7)) + lift, 0.1 + 0.95 * v];
   };
-  k.surface(out, 9, 3, C.white, { t: "tiles", uv: [3, 0.7], out: 0.5, two: 1 });
+  k.surface(out, house ? 18 : 9, 3, C.white, { t: "tiles", uv: [house ? Math.round(Math.abs(x1 - x0) / 2.2) : 3, 0.7], out: 0.5, two: 1 });
   const tip = Array.from({ length: 8 }, (_, i) => out(i / 7, 1));
   k.tube(tip.map(([a, b, c]) => [a, b - 0.05, c]), 0.065, C.deep, { seg: 5 });
   for (const [a, b, c] of tip) k.ball(a, b + 0.02, c, 0.085, 0.085, 0.085, 0x3f7468, { seg: 6 });
@@ -80,55 +80,65 @@ function skirt(k, side, x0, x1, y, seed) {
   const [a, b, c] = out(1, 1);
   lantern(k, { lamps: [] }, a - side * 0.1, b - 0.62, c - 0.08, 0.17, seed % 2 ? 0xff9a6a : 0xffc877, 1.25, b - 0.05);
 }
-// `sides` holds the level (0 to 5) and kind of the left and right side rooms.
-export function wings(k, o, i, H, sides = []) {
-  const w = REACH[i];
-  if (!w) return;
-  for (const side of [-1, 1]) {
-    // Guests land on the left of the dock, so that side stays open.
-    if (i === 1 && side < 0) continue;
-    const { level = 3, kind = -1 } = sides[side < 0 ? 0 : 1] || {}, w0 = wear(level), from = k.p.length / 3, lit = o.lamps.length;
-    const near = side < 0 ? -X : GAP, far = side < 0 ? -X - w : GAP + w, mid = (near + far) / 2;
-    const storeys = Math.max(1, Math.round(H / 3.3)), h = H / storeys;
-    for (let s = 0; s < storeys; s++) {
-      const y = s * h, n = i * 7 + s * 3 + (side > 0 ? 2 : 0), rooms = w > 4.4 ? 2 : 1, cw = w / rooms;
-      k.box(mid, y - 0.2, -2.55, w, 0.2, 5.3, C.white, { t: "floor", turn: 1 });
-      k.box(mid, y - 0.24, 0.12, w + 0.1, 0.26, 0.12, 0x8c3b2d);
-      k.box(mid, y - 0.03, 0.15, w + 0.2, 0.06, 0.16, C.gold);
-      k.surface((u, v) => [near + (far - near) * (side > 0 ? u : 1 - u), y + h - 0.2, -5.2 * v], 1, 1, C.white, { t: "dark", uv: [2, 1.5], flip: 1 });
-      k.panel(far, y, -2.6, 5.2, h, 0xe8c090, { t: pick(["plaster", "lacquer", "pale"], n), uv: [2, 1], ry: (-side * Math.PI) / 2 });
-      for (let r = 0; r < rooms; r++) {
-        const x = Math.min(near, far) + cw * (r + 0.5), q = n + r * 5;
-        k.panel(x, y, -5.2, cw, h, C.white, { t: pick(arts, q), uv: [cw > 2.8 ? 1 : 0.8, 1] });
-        if (r) {
-          k.panel(x - cw / 2, y, -3.5, 3.4, h, 0xe8c9a0, { t: "pale", uv: [1, 1], ry: Math.PI / 2, two: 1 });
-          post(k, x - cw / 2, -1.8, h - 0.2, C.red, 0.09, y);
+// `sides` lists the side rooms open on this floor: where each one is, its level
+// (0 to 5) and its kind. `only` draws a single wing.
+export function wings(k, o, i, H, sides = [], only = 0) {
+  if (!REACH[i]) return;
+  const storeys = Math.max(1, Math.round(H / 3.3)), h = H / storeys;
+  for (const side of only ? [only] : [-1, 1]) {
+    const row = spans(i, side);
+    for (const { place, near, far, last } of row) {
+      const { level = 3, kind = -1 } = sides.find((s) => s?.place === place) || {}, w0 = wear(level), from = k.p.length / 3, lit = o.lamps.length;
+      const w = Math.abs(far - near), mid = (near + far) / 2, step = Math.abs(place) - 1;
+      for (let s = 0; s < storeys; s++) {
+        const y = s * h, n = i * 7 + s * 3 + (side > 0 ? 2 : 0) + step * 11, rooms = w > 4.4 ? 2 : 1, cw = w / rooms;
+        k.box(mid, y - 0.2, -2.55, w, 0.2, 5.3, C.white, { t: "floor", turn: 1 });
+        k.box(mid, y - 0.24, 0.12, w + 0.1, 0.26, 0.12, 0x8c3b2d);
+        k.box(mid, y - 0.03, 0.15, w + 0.2, 0.06, 0.16, C.gold);
+        k.surface((u, v) => [near + (far - near) * (side > 0 ? u : 1 - u), y + h - 0.2, -5.2 * v], 1, 1, C.white, { t: "dark", uv: [2, 1.5], flip: 1 });
+        if (last) k.panel(far, y, -2.6, 5.2, h, 0xe8c090, { t: pick(["plaster", "lacquer", "pale"], n), uv: [2, 1], ry: (-side * Math.PI) / 2 });
+        else {
+          // Neighbors share a wall, open toward the front.
+          k.panel(far, y, -3.3, 3.8, h, 0xe8c9a0, { t: pick(["plaster", "pale"], n), uv: [1.4, 1], ry: Math.PI / 2, two: 1 });
+          k.box(far, y + h - 0.7, -0.75, 0.12, 0.5, 1.4, C.dark);
         }
-        const old = { lamps: o.lamps, steam: [], stand: [] };
-        if (!level) {
-          shutRoom(k, o, x, y, cw, h, q);
-          continue;
+        for (let r = 0; r < rooms; r++) {
+          const x = Math.min(near, far) + cw * (r + 0.5), q = n + r * 5;
+          k.panel(x, y, -5.2, cw, h, C.white, { t: pick(arts, q), uv: [cw > 2.8 ? 1 : 0.8, 1] });
+          if (r) {
+            k.panel(x - cw / 2, y, -3.5, 3.4, h, 0xe8c9a0, { t: "pale", uv: [1, 1], ry: Math.PI / 2, two: 1 });
+            post(k, x - cw / 2, -1.8, h - 0.2, C.red, 0.09, y);
+          }
+          const old = { lamps: o.lamps, steam: [], stand: [] };
+          if (!level) {
+            shutRoom(k, o, x, y, cw, h, q);
+            continue;
+          }
+          // Every other chamber shows what this side room is for.
+          chamberAt(k, old, kind >= 0 && (s + r) % 2 === 0 ? kind : (q * 3 + i) % 7, x, y, cw, h, q);
+          if (w0) tired(k, x, y, cw, h, q, w0);
+          o.steam.push(...old.steam);
+          // Bigger houses have many more rooms, so not all of them have company.
+          if (!house || (s + r + step) % 2 === 0) o.stand.push(...old.stand);
+          lantern(k, o, x + 0.15 * Math.sin(q), y + h - 0.95, -1.2, 0.17, q % 2 ? 0xffb765 : 0xffc877, 1.2, y + h - 0.2);
         }
-        // Every other chamber shows what this side room is for.
-        chamberAt(k, old, kind >= 0 && (s + r) % 2 === 0 ? kind : (q * 3 + i) % 7, x, y, cw, h, q);
-        if (w0) tired(k, x, y, cw, h, q, w0);
-        o.steam.push(...old.steam);
-        o.stand.push(...old.stand);
-        lantern(k, o, x + 0.15 * Math.sin(q), y + h - 0.95, -1.2, 0.17, q % 2 ? 0xffb765 : 0xffc877, 1.2, y + h - 0.2);
+        if (level > 3) finery(k, Math.min(near, far) + 0.2, Math.max(near, far) - 0.2, y, h, level);
+        rail(k, near + side * (side > 0 || step ? 0 : 0.2), 0.02, far, 0.02, y, 0.48);
+        for (const x of [near + side * 0.08, far]) k.cyl(x, y, -0.02, 0.1, h - 0.2, C.red);
+        // One eave runs the length of the wing.
+        if (last && (s === storeys - 1 || s % 2 === 0)) skirt(k, side, row[0].near, far, y + h - 0.08, n);
       }
-      if (level > 3) finery(k, Math.min(near, far) + 0.2, Math.max(near, far) - 0.2, y, h, level);
-      rail(k, near + side * (side > 0 ? 0 : 0.2), 0.02, far, 0.02, y, 0.48);
-      for (const x of [near + side * 0.08, far]) k.cyl(x, y, -0.02, 0.1, h - 0.2, C.red);
-      if (s === storeys - 1 || s % 2 === 0) skirt(k, side, near, far, y + h - 0.08, n);
+      // Banners hung from the outer eaves.
+      if (last && level && i % 2 === 0) cloth(k, far + side * 0.45, H - 0.75, 0.55, 0.62, Math.min(3.4, H * 0.5), pick(["noren", "waves", "indigo"], i), C.white, { uv: [1, 2] });
+      age(k, o, from, lit, w0);
     }
     // Bridges cross to the right wing behind the teacup lift.
     if (side > 0) {
+      const { level = 3 } = sides.find((s) => s?.place === 1) || {}, from = k.p.length / 3;
       k.box((X + GAP) / 2, -0.16, -4.6, GAP - X, 0.16, 1.1, C.white, { t: "floor", turn: 1 });
       rail(k, X, -4.05, GAP, -4.05, 0, 0.5);
+      age(k, o, from, o.lamps.length, wear(level));
     }
-    // Banners hung from the outer eaves.
-    if (level && i % 2 === 0) cloth(k, far + side * 0.45, H - 0.75, 0.55, 0.62, Math.min(3.4, H * 0.5), pick(["noren", "waves", "indigo"], i), C.white, { uv: [1, 2] });
-    age(k, o, from, lit, w0);
   }
 }
 // Tables measure from the floor, so lift the small ones to their storey.

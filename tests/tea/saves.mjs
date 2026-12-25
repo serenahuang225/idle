@@ -30,4 +30,28 @@ assert.ok(moved.sides.length === 17 && moved.sides.every((n) => n === 0) && move
 assert.deepEqual(restore({ ...g, sides: [9, 2, 5, -1, 3, 4] }).sides.slice(0, 6), [0, 2, 5, 0, 3, 0]);
 assert.deepEqual(restore({ ...g, helpers: [3, 3, 9] }).helpers.slice(0, 4), [3, -1, -1, null]);
 assert.equal(restore({ ...g, tea: 20 }).tea, 2);
+// Saves from before the later teahouses. Goals were one number, hearts filled
+// faster, and nobody asked for favors.
+const { house, houses, favors, shown, done, daily, days, counts, whale, nextWhale, sheet, ...first } = g;
+const v1 = { ...first, version: 1, goal: 12, levels: [60, 60, 50, 40, 30, 20, 10, 5, 3, 1], hearts: [0, 30, 250, 1200, 8000, 50000, 15, 0, 0, 0, 40000], sound: false }, kept = restore(v1);
+assert.deepEqual([kept.levels, kept.cash, kept.known, kept.helpers, kept.sound, kept.house, kept.version], [v1.levels, 900, g.known, g.helpers, false, 0, 2]);
+assert.deepEqual(kept.done, Array.from({ length: 12 }, (_, n) => n));
+assert.deepEqual(kept.hearts.map((_, k) => game.friend(kept, k)).slice(0, 11), [0, 1, 2, 3, 4, 5, 0, 0, 0, 0, 5]);
+assert.ok(game.canTravel(kept, 1), "a finished tower opens the lodge straight away");
+assert.deepEqual(restore(kept), kept);
+// Every teahouse is kept, wherever the player is.
+const far = game.travel({ ...kept, cash: 77 }, 1), loaded = restore(JSON.parse(JSON.stringify(far)));
+assert.deepEqual(loaded, far);
+assert.deepEqual([loaded.house, loaded.houses[0].cash, loaded.houses[0].levels, game.travel(loaded, 0).cash], [1, 77, v1.levels, 77]);
+for (const bad of junk) for (const key of ["cash", "earned", "levels", "sides"]) {
+  const r = restore({ ...far, houses: [{ ...far.houses[0], [key]: bad }, null, null] }), next = advance(r, r.stamp + 5000, true);
+  assert.ok(r.house === 1 && Number.isFinite(next.houses[0].cash) && Number.isFinite(next.cash), "houses " + key);
+}
+// Panel height, requests and keepsakes.
+assert.deepEqual([0.5, 0.05, 2, "x", null].map((n) => restore({ ...g, sheet: n }).sheet), [0.5, 0.4, 0.4, 0.4, 0.4]);
+const today = advance({ ...g, stamp: Date.now() }, Date.now() + 2000, true);
+assert.equal(today.daily.list.length, 3);
+assert.deepEqual(restore(today).daily, today.daily);
+assert.equal(restore({ ...today, daily: { day: today.daily.day, list: [{ kind: 99, need: 1, from: 0 }] } }).daily, null);
+assert.deepEqual(restore({ ...g, shown: [0, 1, 99] }).shown, []); // only from guests with all five hearts
 console.log("Saves hold");

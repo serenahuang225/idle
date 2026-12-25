@@ -1,6 +1,8 @@
 // Every surface in the tower is painted here with canvas brush strokes, then
 // packed into one texture array so a whole floor draws in a single call.
 import * as T from "three";
+import { patterns } from "./patterns.mjs";
+import { SKINS, house } from "./style.mjs";
 const S = 512;
 let seed = 11;
 const rnd = (a = 1, b) => {
@@ -530,7 +532,12 @@ const painters = {
     for (let y = 0; y < S; y += 51.2) line(c, wobble(0, y, S, y, 1, 8), 4, "rgba(120,50,34,.6)");
   },
 };
-export const names = Object.keys(painters);
+Object.assign(painters, patterns({ rnd, wash, line, wobble, blob, planks, hills, mist, crane, frame, branch }));
+// Each house loads its own patterns in place of the tower's, except for the few
+// that characters wear, which are kept as well.
+const WORN = ["indigo", "waves", "night", "rock"], swap = SKINS[house], own = Object.values(SKINS.at(2)).concat(Object.values(SKINS.at(1)));
+const plain = Object.keys(painters).filter((n) => !own.includes(n));
+export const names = [...plain.map((n) => (swap[n] && !WORN.includes(n) ? swap[n] : n)), ...WORN.filter((n) => swap[n]).map((n) => swap[n])];
 export const layer = Object.fromEntries(names.map((n, i) => [n, i]));
 export function paintAll() {
   const canvas = document.createElement("canvas");
