@@ -195,9 +195,17 @@ const LODGE = [0, 0, 1.8e6, 2.1e8, 2.1e10, 9e11, 1.125e14, 1.95e15, 2.1e16, 3e17
   ISLE = [0, 0, 3.5e6, 4.2e8, 4.2e10, 3.9e13, 8.1e15, 8.25e16, 6.3e17, 8.55e18],
   ISLE_UP = [1e5, 77000, 1.3e6, 2.2e7, 1.2e9, 3.3e10, 5.8e11, 6.7e12, 7.6e13, 8e14];
 const build = (list, open, up) => list.map(([name, about], i) => [name, open[i], rooms[i][2], rooms[i][3], up[i], about]);
+const moonNames = ["Starlight Cistern","Cloud Ferry","Silverbud Library","Hall of Orbits","Dream Chambers","Comet Kitchen","Garden of Wishes","Koi Moon Pools","Star Theatre","Dawn Observatory"];
+const moonPurpose = [
+ "Gather dew from the rings of the moon.", "Welcome spirits from the cloud ferry.", "Keep the night harvest in porcelain jars.",
+ "Pour tea around a glowing model of the heavens.", "Let tired travelers rest beneath the stars.", "Steam silver rice cakes for the night market.",
+ "Tie a guest’s wish to a flowering branch.", "Warm the pools under the watch of the lantern koi.", "Tell old stories in the light of passing comets.", "Watch the first sunrise above the cloud sea."
+];
+const moonSides = moonNames.flatMap((_,i)=>i===0?[]:wing(i,(i===1?[1,2,3]:[-3,-2,-1,1,2,3]).map((slot,j)=>[slot,(i+j)%7,["Crescent","Firefly","Lotus","Opal","Gossamer","Meteor"][j]+" "+["Well","Pier","Archive","Court","Suite","Bakery","Grove","Spring","Stage","Dome"][i]])));
 const places = [
   { name: "Teahouse Tower", land: "Lantern Cliff", about: "Where it all began: a crooked tower on a sea cliff.", rooms, purpose, upgrades, sides, start: 120, dear: 1 },
   { name: "Snowbell Lodge", land: "The snow country", about: "A huge thatched lodge in a snowy bamboo forest, wider and deeper than the tower.", rooms: build(lodge, LODGE, LODGE_UP), purpose, upgrades: replant(upgrades, "Camellia"), sides: lodgeSides, start: 42000, dear: 350 },
-  { name: "Tidesong House", land: "The southern islands", about: "A palace of coral walls and red tiles on a warm lagoon. The biggest house of all.", rooms: build(isle, ISLE, ISLE_UP), purpose, upgrades: replant(upgrades, "Hibiscus"), sides: isleSides, start: 84000, dear: 700 },
+  { name: "Tidesong House", land: "The southern islands", about: "A palace of coral walls and red tiles on a warm lagoon. Watch the tide from the veranda.", rooms: build(isle, ISLE, ISLE_UP), purpose, upgrades: replant(upgrades, "Hibiscus"), sides: isleSides, start: 84000, dear: 700 },
+  {name:"Moonlit Spirit Inn", land:"The cloud sea",about:"An inn suspended above the clouds. Follow the koi to the observatory and catch wishes after dark.",rooms:build(moonNames.map((n,i)=>[n,moonPurpose[i]]),ISLE.map(x=>x*1.35),ISLE_UP.map(x=>x*1.35)),purpose:moonPurpose,upgrades:upgrades.map((row,i)=>row.map((_,j)=>["Star brass trim","Moonstone lamps","Restored "+moonNames[i],"Floating wish lights","Constellation canopy","Celestial seal"][j])),sides:moonSides,start:125000,dear:945},
 ];
 module.exports = { places, rooms, purpose, TIERS, MAX, upgrades, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, sides, talents, lessons, ...require("./tales") };

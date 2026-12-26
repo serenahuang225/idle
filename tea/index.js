@@ -1,3 +1,5 @@
+import {Studio,Events,HelperVisit} from "./Atelier";
+const life=require("./life");
 import React, { useEffect, useRef, useState } from "react";
 import { registerRootComponent } from "expo";
 import { AccessibilityInfo, AppState, PanResponder, Platform, ScrollView, StatusBar, View as V, useWindowDimensions } from "react-native";
@@ -21,7 +23,7 @@ const { tip, close } = require("./tips");
 const { loadSave, writeSave } = require("./save");
 const web = Platform.OS === "web";
 // Everything the player decides. advance() keeps these references unchanged.
-const choices = (g) => [g.house, g.levels, g.helpers, g.trained, g.sides, g.known, g.tea, g.done, g.favors, g.shown, g.read, g.daily, g.counts.tipped, g.bells, g.honored, g.events, g.sound, g.music, g.haptics, g.still, g.tips, g.sheet];
+const choices = (g) => [g.life,g.house, g.levels, g.helpers, g.trained, g.sides, g.known, g.tea, g.done, g.favors, g.shown, g.read, g.daily, g.counts.tipped, g.bells, g.honored, g.events, g.sound, g.music, g.haptics, g.still, g.tips, g.sheet];
 const same = (a, b) => a.every((v, i) => v === b[i]);
 const earnings = (was, next, seconds) => ({ seconds, cash: next.cash - was.cash, others: next.houses.flatMap((x, h) => (x && was.houses[h] ? [{ h, cash: x.cash - was.houses[h].cash }] : [])) });
 // How much of the screen a panel may cover, and the size its button returns to.
@@ -55,6 +57,7 @@ function Game() {
   const [erasing, erase] = useState(false);
   const [round, restart] = useState(0);
   const handle = useRef(), memories = useMemories((n) => tell(n));
+  const saveFailed = useRef(false);
   const latest = useRef(g), writable = useRef(false), saved = useRef([]), backup = useRef(0), timer = useRef();
   latest.current = g;
   const { rooms, sides, purpose, upgrades } = game.place(g);
@@ -80,10 +83,12 @@ function Game() {
     p.seekTo(0).catch(() => {});
     p.play();
   }
-  function tell(n) {
-    say(n);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => say(null), 3800);
+  const notices=useRef([]),[draft,change]=useState(null),[helper,setHelper]=useState(0)
+  useEffect(()=>()=>clearTimeout(timer.current),[])
+  function tell(n){
+    if(timer.current){if(notices.current.length<4&&!notices.current.some(m=>m.title===n.title))notices.current.push(n);return}
+    say(n)
+    timer.current=setTimeout(()=>{timer.current=null;const next=notices.current.shift();if(next)tell(next);else say(null)},3200)
   }
   const look = (r, zoom = 1, more) => move((v) => ({ room: r, zoom, fit: zoom === 1, command: v.command + 1, turns: v.turns, zooms: v.zooms, ...more }));
   const keep = (state = latest.current) => {
@@ -91,19 +96,51 @@ function Game() {
     const spare = Date.now() - backup.current > 60000;
     if (spare) backup.current = Date.now();
     saved.current = choices(state);
-    writeSave(Storage, state, spare).catch(() => {});
+    writeSave(Storage, state, spare).then(() => {
+      if (saveFailed.current) tell({ title: "Progress saved", text: "Saving is working again." });
+      saveFailed.current = false;
+    }).catch(() => {
+      if (spare) backup.current = 0;
+      if (!saveFailed.current) warn("Saving failed. Keep the game open and check your device storage. We’ll try again automatically.");
+      saveFailed.current = true;
+    });
   };
   // Runs a rule. Plays the sound only if it was allowed.
   function run(rule, sound, after) {
-    const next = rule(game.advance(latest.current, Date.now(), true));
-    if (same(choices(next), choices(latest.current)) && next.cash <= latest.current.cash && next.event === latest.current.event) return;
-    const before = latest.current;
+    const before = game.advance(latest.current, Date.now(), true);
+    const next = rule(before);
     latest.current = next;
     set(next);
+    // A passive payout on the same tick is not a successful player action.
+    if (next === before) return;
     if (sound) play(sound);
     after?.(next, before);
   }
+  function edit(i){
+   const wing=i>=10?sides[i-10]:null;
+   change({room:i,slot:0,r:life.local(g).rooms[i],unlock:[],locked:0})
+   open(null);stage("design");look(wing?wing[1]:i,1,wing?{side:wing[2]}:{})
+  }
+  function leaveStudio(){change(null);stage(null)}
+  function storeRoom(){
+   run(x=>{
+    let s=draft.unlock.reduce((v,id)=>life.purchase(v,id),x)
+    for(const k of life.types)s=life.decorate(s,draft.room,k,draft.r[k])
+    draft.r.items.forEach((id,j)=>{s=life.decorate(s,draft.room,j,id)})
+    return s
+   },"build")
+   leaveStudio()
+  }
+  function doLife(rule){
+   run(rule,"cheer",(s,was)=>{
+    let title=life.local(s).perfect>life.local(was).perfect?"Perfect brew!":life.local(s).brew>life.local(was).brew?"Tea is served":"A little kindness"
+    if(s.cash>was.cash)tell({title,text:"+"+fmt(s.cash-was.cash)+" coins · +"+(s.life.tokens-was.life.tokens)+" stamps"})
+   })
+  }
   const act = {
+    edit,doLife,team:()=>open("helpers"),helper:j=>{setHelper(j);open("helper")},
+    find:a=>{if(reader)return doLife(s=>life.discover(s,a.t));open(null);look(a.i,1);tell({title:a.title,text:"Tap the gold marker in the room."})},
+    collect:()=>run(s=>game.goalsNow(s).filter(x=>x.done).reduce((v,x)=>game.claim(v,x.id),s),"cheer"),
     look,
     build: () => run(game.build, "build", (n) => {
       const i = game.open(n) - 1;
@@ -326,7 +363,7 @@ function Game() {
     if (erasing) return erase(false), true;
     if (settings) return showSettings(false), true;
     if (vip) return meet(false), true;
-    if (scene) return stage(null), true;
+    if (scene) return leaveStudio(), true;
     if (panel) return open(null), true;
     return false;
   });
@@ -356,7 +393,25 @@ function Game() {
     if (msg.type === "photo") return developed(msg);
     // The player dragged the view to another room.
     if (msg.type === "here") return move((v) => ({ ...v, at: { room: msg.room, side: msg.side } }));
+    if(scene==="design"&&msg.type==="slot"&&life.slots[msg.slot]){change(d=>life.selectSpot(d,msg.slot));return}
     if (scene) return;
+    if(msg.type==="discover"){
+      const a=life.surprise(g)
+      return run(s=>life.discover(s,msg.t),"cheer",(s,was)=>{
+        celebrate(n=>n+1)
+        tell({title:["Wide awake!","Pastry saved","Spotless floor","Golden cup found","Lantern lit","Guest back home","A rare visitor"][a.kind],text:"+"+fmt(s.cash-was.cash)+" coins and 20% more income for 30 seconds."})
+      })
+    }
+    if(msg.type==="person"){
+      if(!Number.isInteger(msg.id)||msg.id<0)return
+      const j=msg.id-helpers.length
+      if(j<0){
+        if(game.post(g,msg.id)?.house===g.house)return act.helper(msg.id)
+        open("helpers");return
+      }
+      if(j>=0&&guests[j]&&game.visitors(g).includes(j)){know(j);open("friend");play("tap")}
+      return
+    }
     if (msg.type === "whale") {
       set((s) => game.land(s));
       tell({ title: "The sky whale is coming", text: "Tap its guests as they float down. Each one leaves a tip.", sign: "whale" });
@@ -407,24 +462,28 @@ function Game() {
   const aside = wide && !big, under = base + bar + 10 + (hint ? low + 10 : 0);
   const clear = aside ? { top: 0, bottom: rail && base + rail + 8, left: span + 24, right: 0 } : land ? { top: 0, bottom: base + bar + 16 + (rail && rail + 24), left: column + 24, right: knobs.width + 24 }
     : { top: top + tall, bottom: under + sheet + (perch && perch + 10 + lift), left: 0, right: stack ? knobs.width + 18 : 0 };
+  const editing=scene==="design"&&draft,find=life.surprise(g),home=life.local(g)
   const design = {
+    interiors:home.rooms.slice(0,10).map((r,i)=>editing&&i===draft.room?draft.r:r),
+    season:life.season(g),festive:life.holiday(g),night:life.night(g),editor:editing?{room:draft.room<10?draft.room:sides[draft.room-10][1],side:draft.room<10?0:sides[draft.room-10][2],slot:draft.slot,markers:draft.markers!==false}:null,
+    find:!scene&&!panel&&!find.done&&!view.all&&!view.shut?find:null,
     clear,
     stages: g.levels.map((l) => (l ? game.stage(l) : -1)),
-    sides: rooms.map((_, i) => sides.flatMap((s, k) => (s[1] === i ? [{ place: s[2], level: g.sides[k], kind: s[3] }] : []))),
+    sides: rooms.map((_, i) => sides.flatMap((s, k) => (s[1] === i ? [{ place: s[2], level: g.sides[k], kind: s[3],decor:g.sides[k]?(editing&&draft.room===k+10?draft.r:home.rooms[k+10]):null }] : []))),
     flow: game.flow(g), queue: game.backlog(g, 1), water: game.backlog(g, 0), leaf: game.backlog(g, 2),
     // Guests who live nearby come more often.
     kinds: game.visitors(g).filter((k) => !game.HONORED.includes(k)).flatMap((k) => (g.house && guests[k][5] === g.house ? [k, k, k] : [k])),
-    staff: helpers.flatMap((_, kind) => { const at = game.post(g, kind); return at?.house === g.house ? [{ kind, room: at.room, rank: g.trained[kind] }] : []; }),
+    staff: helpers.flatMap((_, kind) => { const at = game.post(g, kind); return at?.house === g.house ? [{ kind, room: at.room, rank: g.trained[kind],costume:g.life.outfits[kind] }] : []; }),
     tips: g.whale?.left || 0,
     leaving: Math.round(game.leaving(g) * 20) / 20,
     pay: rooms.map((r, i) => (r[3] && g.levels[i] ? fmt(game.fee(g, i)) : null)),
-    next: next && !panel ? { name: next[0], price: fmt(next[1]), ready: g.cash >= next[1] } : null,
+    next: next && !panel&&!scene ? { name: next[0], price: fmt(next[1]), ready: g.cash >= next[1] } : null,
     event: g.event ? { kind: g.event.kind, spots: g.event.spots } : null,
     vip: g.vip ? { kind: g.vip.kind, room: g.vip.room } : null,
-    still, cheer, view, photo: scene === "photo", hour: Math.round(((g.stamp / 420000) % 1) * 500) / 500,
-    inset: scene === "photo" ? { top: 0, bottom: 0 } : big ? { top: land ? 0 : top + tall, bottom: base + bar + (land ? 0 : sheet) + nudge + (rail && rail + 16), left: land && panel ? column + 12 : 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet + nudge + (rail && rail + 10) },
+    still, cheer, view, photo: scene === "photo"||scene==="quiet", hour: Math.round(((g.stamp / 420000) % 1) * 500) / 500,
+    inset: editing?{top:top+64,bottom:base+195}:scene==="quiet"||scene === "photo" ? { top: 0, bottom: 0 } : big ? { top: land ? 0 : top + tall, bottom: base + bar + (land ? 0 : sheet) + nudge + (rail && rail + 16), left: land && panel ? column + 12 : 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet + nudge + (rail && rail + 10) },
   };
-  const title = { room: rooms[room][0], side: sides[side]?.[0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests", friend: guests[who][0], culture: "Culture cards", card: "Culture card", today: "Today's requests", travel: "Your teahouses", rating: "Your rating" }[panel];
+  const title = {events:life.theme(g).event,helper:helpers[helper][0],room: rooms[room][0], side: sides[side]?.[0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests", friend: guests[who][0], culture: "Culture cards", card: "Culture card", today: "Today's requests", travel: "Your teahouses", rating: "Your rating" }[panel];
   const float = { width: big ? 62 : 50, height: big ? 62 : 50, borderRadius: 7, borderWidth: 2, borderColor: ink, backgroundColor: paper, boxShadow: "0 3px 0 #7a2622" };
   const busy = !!(away || trouble || vip || settings || erasing || voyage != null), covered = busy || !!scene, hide = scene ? { display: "none" } : null;
   const place = big ? { width: column, alignSelf: land ? "flex-start" : "center" } : null;
@@ -467,7 +526,7 @@ function Game() {
       <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", top, left: big && !land ? (width - span) / 2 : 12, right: big || wide ? undefined : 12, width: big ? column : wide ? 380 : undefined, gap: 10, ...hide }} onLayout={(e) => e.nativeEvent.layout.height && measure(Math.round(e.nativeEvent.layout.height))}>
         <V style={row} pointerEvents="box-none">
           <Paper style={{ ...row, flex: 1, paddingHorizontal: slim ? 7 : 12, paddingVertical: 6, gap: slim ? 5 : 8 }}>
-            <Coin size={slim ? 24 : 30} />
+            <B label="Local activities" press={()=>go("events")} style={{minWidth:36,minHeight:44}}><Coin size={slim?24:30}/><T n={10} bold c={red}>{home.bonus>g.stamp?"+20%":"Play"}</T></B>
             <V style={{ flex: 1 }}>
               <T n={slim ? 20 : 23} bold lines={1} testID="cash">{fmt(g.cash)}</T>
               <T n={13} c={rung ? red : soft} lines={1}>{fmt(rate)} a second</T>
@@ -482,7 +541,7 @@ function Game() {
           </Paper>
           <B label="Settings" press={() => showSettings(true)} style={{ ...float, height: 52, width: 48 }}><Sign name="gear" size={30} /></B>
         </V>
-        <Goals key={round} g={g} brief={!!panel && !land} roomy={height >= 740} go={go} claim={act.claim} />
+        <Goals key={round} g={g} brief={!!panel && !land} roomy={height >= 740} go={go} claim={act.claim} collect={act.collect} />
         {note && (
           <Paper role="status" aria-live="polite" style={{ ...row, padding: 8, backgroundColor: "#ffe6ae" }}>
             {note.of && <Face of={note.of} kind={note.kind} size={46} />}
@@ -522,12 +581,14 @@ function Game() {
           <Paper role="region" aria-label={title} style={{ ...place, height: sheet, overflow: "hidden" }}>
             <V {...(land ? {} : hold.current.panHandlers)} style={{ ...row, paddingLeft: 10, minHeight: 50, ...(web && !land && { touchAction: "none", cursor: "ns-resize", userSelect: "none" }), backgroundColor: red, borderBottomWidth: 2, borderColor: ink, boxShadow: "inset 0 -3px 0 #e3b04e, inset 0 2px 0 #c95a4a" }}>
               {!land && <V pointerEvents="none" style={{ position: "absolute", top: 4, left: 0, right: 0, ...mid }}><V style={{ width: 44, height: 4, borderRadius: 2, backgroundColor: "#fff6deaa" }} /></V>}
-              <V style={{ ...mid, width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: gold, backgroundColor: paper }}>{panel === "room" ? <FloorSign kind={room} size={27} /> : panel === "side" ? <SideSign kind={sides[side][3]} size={27} /> : panel === "card" || panel === "culture" ? <Custom kind={panel === "card" ? page : 0} size={28} /> : <Sign name={{ friend: "guests", today: "today", travel: "whale", rating: "star" }[panel] || tabs.find((t) => t[0] === panel)[1]} size={27} />}</V>
+              <V style={{ ...mid, width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: gold, backgroundColor: paper }}>{panel === "room" ? <FloorSign kind={room} size={27} /> : panel === "side" ? <SideSign kind={sides[side][3]} size={27} /> : panel === "card" || panel === "culture" ? <Custom kind={panel === "card" ? page : 0} size={28} /> : <Sign name={{events:"today",helper:"helpers", friend: "guests", today: "today", travel: "whale", rating: "star" }[panel] || tabs.find((t) => t[0] === panel)[1]} size={27} />}</V>
               <T n={19} bold c="#fff6de" accessibilityRole="header" style={{ flex: 1 }} lines={1}>{title}</T>
               {!land && <B label={size > (HALF + FULL) / 2 ? "Make this panel shorter" : "Make this panel taller"} press={() => { play("tap"); set((s) => ({ ...s, sheet: size > (HALF + FULL) / 2 ? HALF : FULL })); }} style={{ width: 44, height: 44 }}><Icon name={size > (HALF + FULL) / 2 ? "down" : "up"} c="#fff6de" /></B>}
               <B label={"Close " + title} press={() => open(null)} style={{ width: 46, height: 44 }}><Icon name="close" c="#fff6de" /></B>
             </V>
             <ScrollView key={panel + (panel === "side" ? side : panel === "room" ? room : panel === "friend" ? who : panel === "card" ? page : "")} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
+              {panel==="events"&&<Events g={g} act={act}/>}
+              {panel==="helper"&&<HelperVisit g={g} j={helper} act={act}/>}
               {panel === "room" && <Room g={g} i={room} act={act} show={open} visit={go} enter={visit} learn={learn} inside={!view.all && view.zoom > 2} />}
               {panel === "side" && sides[side] && <SideRoom key={side} g={g} k={side} act={act} back={() => go(sides[side][1])} />}
               {panel === "floors" && <Floors g={g} act={act} show={open} pick={(i) => { choose(i); open("room"); look(i, 1); }} />}
@@ -562,6 +623,8 @@ function Game() {
       {land && !scene && <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", right: 16, bottom: base + bar + 16 }}>{floats}</V>}
       {land && rail > 0 && <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", left: panel ? column + 24 : 100, right: 100, bottom: base + bar + 30, alignItems: "center" }}>{arrows}</V>}
       {aside && rail > 0 && <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", right: 12, bottom: base }}>{arrows}</V>}
+      {editing&&<Studio top={top} base={base} g={draft.unlock.reduce((s,id)=>life.purchase(s,id),g)} draft={draft} change={change} save={storeRoom} cancel={leaveStudio}/>}
+      {scene==="quiet"&&<V style={{position:"absolute",right:12,top,opacity:.75}}><Button quiet title="Return" press={()=>stage(null)}/></V>}
       {scene === "photo" && <V style={fill} pointerEvents="box-none" aria-hidden={busy}><PhotoMode memories={memories} shut={view.shut} act={photo} note={note} /></V>}
       {scene === "book" && <Book memories={memories} still={still} play={play} close={() => stage(null)} camera={() => stage("photo")} />}
       {scene === "book" && note && <V role="status" aria-live="polite" pointerEvents="none" style={{ position: "absolute", zIndex: 10, top: top + 50, left: 24, right: 24, ...mid }}><Paper style={{ padding: 10, maxWidth: 360 }}><T bold c={red}>{note.title}</T>{!!note.text && <T n={14}>{note.text}</T>}</Paper></V>}
@@ -576,6 +639,7 @@ function Game() {
               </V>
             </B>
           ))}
+          <Button quiet title="Peaceful view" press={()=>{showSettings(false);open(null);stage("quiet")}}/>
           <Button title="Back to the tower" press={() => showSettings(false)} />
           {__DEV__ && <Button quiet title="Reset the game" sub="Only in test versions" press={() => { showSettings(false); erase(true); }} />}
         </Dialog>

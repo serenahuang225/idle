@@ -1,3 +1,4 @@
+import {furnishRoom} from "./atelier.mjs";
 // Galleries, side wings and the sky whale: everything that makes the tower big.
 import { BOB, CLOTH, SWING } from "./kit.mjs";
 import { C, X, Z, basket, cloth, cushion, jar, lantern, post, rail, shelf, table, tree } from "./parts.mjs";
@@ -89,6 +90,8 @@ export function wings(k, o, i, H, sides = [], only = 0) {
     const row = spans(i, side);
     for (const { place, near, far, last } of row) {
       const { level = 3, kind = -1 } = sides.find((s) => s?.place === place) || {}, w0 = wear(level), from = k.p.length / 3, lit = o.lamps.length;
+      const decor=sides.find(s=>s.place===place)?.decor;
+      if(decor) k.at((near+far)/2,0,0,0,Math.abs(far-near)/9.25,()=>furnishRoom(k,i,decor,false,0,true))
       const w = Math.abs(far - near), mid = (near + far) / 2, step = Math.abs(place) - 1;
       for (let s = 0; s < storeys; s++) {
         const y = s * h, n = i * 7 + s * 3 + (side > 0 ? 2 : 0) + step * 11, rooms = w > 4.4 ? 2 : 1, cw = w / rooms;

@@ -59,7 +59,8 @@ void main(){
   else if(k<3.5){float w=clamp(-d.y,0.,3.); d.z+=w*gust*(.09*sin(t*1.7+p.x*2.6+w*1.2)+.04*sin(t*3.1+p.x*5.)); d.x+=w*.025*sin(t*1.3+ph)*gust;}
   else if(k<4.5){d+=vec3(sin(t*1.1+p.y*1.3+ph),.4*sin(t*1.6+p.x*2.),cos(t*.9+p.x))*.035*gust*clamp(length(d),.3,2.);}
   else if(k<5.5){float f=1.+.16*sin(t*9.+ph*3.)+.1*sin(t*14.3+ph); d.y*=f; d.x+=max(d.y,0.)*.14*sin(t*7.+d.y*5.+ph);}
-  else d.y+=.07*sin(t*1.4+ph);
+  else if(k<6.5)d.y+=.07*sin(t*1.4+ph);
+  else {float a=t*.74;d.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*d.xz;n.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*n.xz;}
   p.xyz=o+d; }
 #endif
  vPos=p.xyz; vN=n; vec4 mv=viewMatrix*p; vDepth=-mv.z; gl_Position=projectionMatrix*mv;
@@ -112,12 +113,15 @@ void main(){
  vec3 inside=base*mix(vec3(.50,.36,.44),vec3(1.0,.88,.74),clamp(band*.42+pool*.72,0.,1.))*corner;
  inside+=base*vec3(.3,.17,.05)*pool*pool;
  vec3 outside=base*mix(uShade,uSun,band)+base*vec3(.5,.3,.12)*pool*uNight;
- vec3 c=mix(inside,outside,vMeta.w);
+ vec3 c=mix(inside,outside,min(1.,vMeta.w));
  // Moonlight catching the rim of things.
  float rim=1.-abs(dot(N,normalize(cameraPosition-vPos)));
  c+=vMeta.w*uSun*.1*smoothstep(.72,.8,rim)*step(0.,N.y+.2);
  c=mix(c,base*1.12+.05,clamp(glow,0.,1.));
  c*=uFade;
+#ifdef RIG
+ if(vMeta.w>1.5){if(mod(gl_FragCoord.x+gl_FragCoord.y*2.,5.)<1.)discard;c=mix(c,vec3(.48,.89,1.),.34);glow+=.35;}
+#endif
  oC=vec4(c,glow*uFade); oI=vec4(normalize(mat3(viewMatrix)*N).xy,vDepth,vMeta.z);
 }`;
 export function toon(rig, two, front) {
@@ -192,7 +196,7 @@ export function flurry(kind, max) {
   const m = new T.Mesh(g, new T.ShaderMaterial({
     glslVersion: T.GLSL3, transparent: true, depthWrite: false, defines: { KIND: kind }, blending: T.CustomBlending,
     blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
-    uniforms: { ...shared, uEye: { value: new T.Vector3() }, uKeep: { value: new T.Vector4() } },
+    uniforms: { ...shared, uSeason:{value:0}, uEye: { value: new T.Vector3() }, uKeep: { value: new T.Vector4() } },
     vertexShader: `in vec4 aSeed; uniform float uTime,uCalm,uStorm; uniform vec3 uEye; uniform vec4 uKeep; out vec2 q; flat out vec4 s;
 void main(){ s=aSeed; q=position.xy*2.; float t=uTime*(1.-uCalm); vec3 box=vec3(58.,44.,50.);
  vec3 p=aSeed.xyz*box; p.y-=t*(KIND==1?1.15+aSeed.w*.9:.35+.3*aSeed.w)*(1.+uStorm); p.x+=t*(.35+uStorm*3.)+sin(t*.7+aSeed.w*40.)*.8; p.z+=cos(t*.5+aSeed.w*30.)*.6;
@@ -201,9 +205,14 @@ void main(){ s=aSeed; q=position.xy*2.; float t=uTime*(1.-uCalm); vec3 box=vec3(
  float size=(KIND==1?.075+.11*aSeed.w*aSeed.w:.13+.08*aSeed.w)*(1.-in_);
  float a=t*(1.+aSeed.w*2.)+aSeed.w*30.; vec2 c=KIND==1?position.xy:mat2(cos(a),sin(a),-sin(a),cos(a))*position.xy*vec2(1.,.45+.4*sin(a*1.3));
  vec4 mv=viewMatrix*vec4(p,1.); mv.xy+=c*size; gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: `precision highp float; uniform float uNight,uTime; in vec2 q; flat in vec4 s; layout(location=0) out vec4 oC; layout(location=1) out vec4 oI;
+    fragmentShader: `precision highp float; uniform float uNight,uTime,uSeason; in vec2 q; flat in vec4 s; layout(location=0) out vec4 oC; layout(location=1) out vec4 oI;
 void main(){ float r=length(q); if(r>1.) discard; oI=vec4(0);
-#if KIND==1
+#if KIND==3
+ oC=vec4(mix(vec3(.5,.99,1.),vec3(1.,.87,.55),step(.5,s.w)),(1.-smoothstep(.03,.24,abs(q.x*q.y)))*.83);
+#elif KIND==0
+ vec3 leaf=uSeason<.5?vec3(1.,.65,.79):uSeason<1.5?vec3(.84,.98,.55):uSeason<2.5?vec3(.97,.44,.18):vec3(.94,.96,1.);
+ oC=vec4(leaf,(1.-smoothstep(.60,.99,r))*.9);
+#elif KIND==1
  oC=vec4(mix(vec3(1.),vec3(.86,.92,1.),uNight),smoothstep(1.,.45,r)*.92);
 #else
  if(s.w>.72){ float b=.5+.5*sin(uTime*2.+s.x*60.); oC=vec4(vec3(.95,1.,.5),smoothstep(1.,.0,r)*b*uNight); return; }
@@ -295,6 +304,16 @@ void main(){
 #endif
 #endif
  }
+#if LAND==3
+ vec2 sky=vec2(vUv.x*uAspect+uTurn*.09,vUv.y);
+ float mist=fbm(sky*vec2(5.,9.)+vec2(.014*t,0.));
+ float veil=smoothstep(.34,.88,1.-vUv.y+.3*mist);
+ c=mix(vec3(.11,.085,.29)+vec3(.22,.12,.31)*mist,vec3(.66,.63,.94)+.18*mist,veil);
+ c+=vec3(.18,.62,.59)*pow(max(0.,1.-abs(vUv.y-.74+.08*sin(sky.x*10.+t*.17))*6.),3.)*mist;
+ vec2 st=sky*53.;
+ c+=vec3(.95,.89,.65)*step(.88,h(floor(st)))*(1.-smoothstep(.01,.091,length(fract(st)-.5)));
+ float luna=length(sky-vec2(.22*uAspect,.81));c+=vec3(.85,.65,.39)*(1.-smoothstep(.066,.069,luna))+.13*exp(-luna*9.);
+#endif
  c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.52,.58,.72),uStorm*.75);
  float g=texture(uTex,vec3(vUv*vec2(uAspect,1.)*2.2,0.)).r; c*=.9+.12*(g-.4)*1.6;
  o=vec4(c,1.);

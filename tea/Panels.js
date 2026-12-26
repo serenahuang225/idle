@@ -1,6 +1,7 @@
+import {TeaBench} from "./Atelier";
 // The sheets that open above the dock.
 import React, { useState } from "react";
-import { View as V } from "react-native";
+import { Animated,View as V } from "react-native";
 import { B, Bar, Button, Face, Icon, T, fmt, gold, ink, mid, red, row, shade, soft, teal, timeAway } from "./ui";
 import { Cup, Custom, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
 import { Hearts, Shelf } from "./Journal";
@@ -36,6 +37,7 @@ const Go = ({ g, to, visit, ...rest }) => { const name = game.place(g).rooms[to]
 // How full the waiting line is, and what the rating does to prices.
 export function Rating({ g, act, visit }) {
   const { rooms } = game.place(g), late = game.behind(g), busy = game.crowded(g), gone = game.leaving(g), wait = game.bellWait(g), rung = game.ringing(g), extra = Math.round((g.stars - 3) * 10), name = rooms[late][0];
+  const bellHelps = !busy || !game.crowded({ ...g, bell: g.stamp + game.bellTime(g) * 1000 });
   const news = gone ? "The line is full. About " + Math.max(1, Math.round(gone * 10)) + " in 10 new guests are going home, " + (game.falling(g) ? "and your rating is falling." : "so your rating can't climb.")
     : busy ? "More guests are arriving than the " + name + " can serve, so the line is growing. Your rating is fine until it is full. Then guests go home and it falls."
     : g.line > 0.02 ? "The line is getting shorter. Your rating climbs while there is room in it."
@@ -60,7 +62,7 @@ export function Rating({ g, act, visit }) {
       {busy && (
         <V style={row}>
           <Button style={{ flex: 1 }} title="Upgrade room" sub={name} press={() => visit(late)} label={"Go to " + name} />
-          <Button style={{ flex: 1 }} quiet on={!wait && !rung} title="Ring the bell" sub={rung ? "Ringing now" : wait ? "Ready in " + timeAway(wait) : "Clears the line fast"} press={act.ring} />
+          <Button style={{ flex: 1 }} quiet on={!wait && !rung} title="Ring the bell" sub={rung ? "Ringing now" : wait ? "Ready in " + timeAway(wait) : bellHelps ? "Helps clear the line" : "Only slows the rush"} press={act.ring} />
         </V>
       )}
       <T n={13} c={soft}>Three stars means normal prices. Each star above that adds 10%, and each star below takes 10% away. Your rating never falls while you are gone.</T>
@@ -91,6 +93,7 @@ export function SideRoom({ g, k, act, back }) {
           <Pips n={l} of={SIDE_MAX} label={"Level " + l + " of " + SIDE_MAX} />
         </V>
       </V>
+      {!!l&&<Button quiet title="Decorate side room" press={()=>act.edit(k+10)}/>}
       <V style={{ ...card, gap: 6 }}>
         <T n={14} c={l ? teal : soft}><T n={14} bold c={l ? teal : soft}>Now: </T>{l ? sideEffect(g, k, l) : "nothing yet. It needs repairs"}.</T>
         {!full && <T n={14}><T n={14} bold>{l ? "Next: " : "Fixed up: "}</T>{sideEffect(g, k, l + 1)}.</T>}
@@ -121,6 +124,7 @@ export function Room({ g, i, act, show, visit, enter, inside, learn }) {
           <T n={13} c={soft}>{at ? "Level " + at + " adds: " + upgrades[i][tier].toLowerCase() + ", and a big boost" : "Fully upgraded"}</T>
         </V>
       </V>
+      <Button quiet title="Decorate room" press={()=>act.edit(i)}/>
       {(busy || over > 0) && (
         <V role="note" style={{ ...card, ...row, borderColor: red, backgroundColor: "#ffd9c4", boxShadow: undefined }}>
           <T n={14} style={{ flex: 1 }}>{busy ? "More guests land here than the " + rooms[next][0] + " can serve. Upgrade that room first, or they will leave." : (over === 1 ? "One more upgrade" : "Upgrading to level " + Math.min(MAX, l + over)) + " would bring more guests than the " + rooms[next][0] + " can serve. Upgrade that room first."}</T>
@@ -134,6 +138,7 @@ export function Room({ g, i, act, show, visit, enter, inside, learn }) {
           {best.count > 1 && best.count !== gap && <Button style={{ flex: 1, paddingHorizontal: 5 }} quiet title={"Max, +" + best.count} price={best.price} cash={g.cash} press={() => act.upgrade(i, best.count)} label={"Buy " + best.count + " upgrades for " + fmt(best.price)} />}
         </V>
       )}
+      {l<MAX&&one>g.cash&&<T c={soft} n={13}>Next upgrade in about {timeAway((one-g.cash)/game.income(g))} at this rate</T>}
       <V style={{ ...row, alignItems: "stretch" }}>
         <Stat sign="serve" label={i === 1 ? "guests let in a minute" : "guests served a minute"} value={fmt(game.rate(g, i) * 60)} warn={(tea && slow) || full} />
         {rooms[i][3] ? <Stat sign="coin" label="paid by each guest" value={fmt(game.fee(g, i))} /> : <Stat sign="coin" label="added to all prices" value={"+" + (l - (i < 2 ? 1 : 0)) + "%"} />}
@@ -195,8 +200,28 @@ function Unlocks({ g, floor, dim }) {
     </V>
   );
 }
+// Compare the added income per coin, avoiding dock upgrades that would turn guests away.
+function pickUpgrade(g){
+ const now=game.income(g)
+ let best=-1,top=0
+ g.levels.forEach((l,i)=>{
+ if(!l||l===MAX||g.cash<game.cost(g,i)||i===1&&game.overrun(g))return
+ const gain=(game.income(game.upgrade(g,i))-now)/game.cost(g,i)
+ if(gain>top){best=i;top=gain}
+ })
+ return best
+}
+function Nudge({still}){
+ const anim=React.useRef(new Animated.Value(0)).current
+ React.useEffect(()=>{
+ if(still)return
+ const bounce=Animated.loop(Animated.sequence([0,4].map(toValue=>Animated.timing(anim,{toValue,duration:540,useNativeDriver:false}))))
+ bounce.start();return ()=>bounce.stop()
+ },[still,anim])
+ return <Animated.View style={{transform:[{translateX:anim}]}}><T n={12} bold c={teal}>Best return  →</T></Animated.View>
+}
 export function Floors({ g, act, pick, show }) {
-  const { rooms, purpose, name, land } = game.place(g), n = game.open(g), next = rooms[n], late = game.slowest(g);
+  const { rooms, purpose, name, land } = game.place(g), n = game.open(g), next = rooms[n], late = game.slowest(g), best=pickUpgrade(g);
   return (
     <V>
       <B label={"Your teahouses. You are at " + name} press={() => show("travel")} style={{ ...row, justifyContent: "flex-start", minHeight: 52, marginBottom: 10 }}>
@@ -205,12 +230,13 @@ export function Floors({ g, act, pick, show }) {
         <T n={13} c={soft}>All teahouses</T>
         <Icon name="next" size={20} c={soft} />
       </B>
+      <V style={{...row,marginBottom:10}}><Button style={{flex:1}} quiet title="Decorate" press={()=>act.edit(1)}/><Button style={{flex:1}} quiet title="Local events" press={()=>show("events")}/></V>
       {next && (
         <V style={{ ...card, gap: 8, marginBottom: 12 }}>
           <V style={row}>
             <Tile size={54}><FloorSign kind={n} size={42} /></Tile>
             <V style={{ flex: 1 }}>
-              <T n={13} c={red} bold>Next floor</T>
+              <T n={13} c={red} bold>Next floor{g.cash<next[1]?" · about "+timeAway((next[1]-g.cash)/game.income(g)):""}</T>
               <T bold n={18}>{next[0]}</T>
               <T n={14} c={soft}>{purpose[n]}</T>
             </V>
@@ -228,10 +254,11 @@ export function Floors({ g, act, pick, show }) {
             <Tile size={44}><FloorSign kind={i} size={34} /></Tile>
             <V style={{ flex: 1 }}>
               <T bold>{rooms[i][0]}</T>
+              {best===i&&<Nudge still={g.still}/>}
               <T n={13} c={late === i ? red : soft}>Level {g.levels[i]}, {late === i ? "guests are waiting here" : rooms[i][3] ? "earns " + fmt(game.incomeOf(g, i)) + " a second" : "helps every floor"}</T>
             </V>
           </B>
-          {g.levels[i] < MAX ? <Button quiet title="Upgrade" price={game.cost(g, i)} cash={g.cash} press={() => act.upgrade(i, 1)} label={"Upgrade " + rooms[i][0] + " for " + fmt(game.cost(g, i))} style={{ minWidth: 104, paddingHorizontal: 6 }} /> : <Sign name="star" size={30} />}
+          {g.levels[i] < MAX ? <Button quiet={best!==i} title="Upgrade" price={game.cost(g, i)} cash={g.cash} press={() => act.upgrade(i, 1)} label={"Upgrade " + rooms[i][0] + " for " + fmt(game.cost(g, i))} style={{ minWidth: 104, paddingHorizontal: 6 }} /> : <Sign name="star" size={30} />}
         </V>
       ))}
       {n + 1 < rooms.length && <Head note="Floors are built in order, from the bottom up.">Still to come</Head>}
@@ -362,13 +389,13 @@ export function Tea({ g, act, show, wish }) {
   return (
     <V style={{ gap: 12 }}>
       <V role="tablist" style={{ ...row, gap: 0, borderWidth: 2, borderColor: ink, borderRadius: 8, overflow: "hidden", backgroundColor: shade }}>
-        {[["mix", "Mix a tea"], ["mine", "Your teas"]].map(([k, name]) => (
+        {[["mix", "Mix a tea"], ["mine", "Your teas"],["brew","Brew"]].map(([k, name]) => (
           <B key={k} role="tab" aria-selected={page === k} label={name} press={() => turn(k)} style={{ flex: 1, minHeight: 44, backgroundColor: page === k ? red : "transparent" }}>
             <T bold c={page === k ? "#fff6de" : ink}>{name}{k === "mine" ? " (" + g.known.length + ")" : ""}</T>
           </B>
         ))}
       </V>
-      {page === "mix" ? <Mixing g={g} act={act} mix={mix} set={set} collect={(id) => { pick(id); turn("mine"); }} /> : <Collection g={g} act={act} picked={picked} pick={pick} brew={() => { set([]); turn("mix"); }} />}
+      {page==="brew"?<TeaBench g={g} act={act}/>:page === "mix" ? <Mixing g={g} act={act} mix={mix} set={set} collect={(id) => { pick(id); turn("mine"); }} /> : <Collection g={g} act={act} picked={picked} pick={pick} brew={() => { set([]); turn("mix"); }} />}
     </V>
   );
 }
@@ -404,7 +431,7 @@ export function Helpers({ g, act }) {
         return (
           <V key={j} style={line}>
             <V style={row}>
-              <Face of="helpers" kind={j} dim={!has} />
+              <B label={"Visit "+name} disabled={!has||away||at<0} press={()=>act.helper(j)}><Face of="helpers" kind={j} dim={!has} />{has&&!away&&at>=0&&<T n={12} c={red}>Visit</T>}</B>
               <V style={{ flex: 1, gap: 2 }}>
                 <T bold>{name}<T n={13} c={soft}>  {what}</T></T>
                 <V style={{ ...row, gap: 4 }}><FloorSign kind={home} size={20} /><T n={13} c={soft} style={{ flex: 1 }}>Best in the {rooms[home][0]}{g.levels[home] ? "" : " (not built yet)"}</T></V>

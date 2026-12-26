@@ -1,3 +1,4 @@
+import {GuestVisit} from "./Atelier";
 // Goals, daily requests, the three teahouses, and what guests share with you.
 import React, { useEffect, useState } from "react";
 import { Linking, View as V } from "react-native";
@@ -16,10 +17,12 @@ const Head = ({ children, note }) => (
 );
 const goalSigns = { floors: "tower", today: "today", travel: "whale", whale: "whale" };
 // Up to three goals. `brief` shows only the first, to leave room for the tower.
-export function Goals({ g, brief, roomy, go, claim }) {
+export function Goals({ g, brief, roomy, go, claim,collect }) {
   const [more, fold] = useState(roomy), aims = game.goalsNow(g), n = game.open(g), next = game.place(g).rooms[n];
   const ready = aims.findIndex((a) => a.done), first = Math.max(0, ready), list = more && !brief ? aims : aims.slice(first, first + 1);
   const today = game.requests(g), finished = today.filter((t) => t.done).length, waiting = today.some((t) => t.done && !t.paid);
+  const [manual,touch]=useState(false)
+  useEffect(()=>{if(!manual&&more){const t=setTimeout(()=>fold(false),11000);return()=>clearTimeout(t)}},[manual,more])
   if (!aims.length && !today.length) return null;
   return (
     <Paper style={{ paddingHorizontal: 6, paddingVertical: 3 }}>
@@ -32,9 +35,10 @@ export function Goals({ g, brief, roomy, go, claim }) {
               <T n={13} bold={waiting} c={waiting ? red : ink}>Today {finished}/{today.length}</T>
             </B>
           )}
-          {aims.length > 1 && <B label={more ? "Show one goal" : "Show all goals"} aria-expanded={more} press={() => fold(!more)} style={{ width: 44, height: 44 }}><Icon name={more ? "up" : "down"} size={20} c={soft} /></B>}
+          {aims.length > 1 && <B label={more ? "Show one goal" : "Show all goals"} aria-expanded={more} press={() => {touch(true);fold(!more)}} style={{ width: 44, height: 44 }}><Icon name={more ? "up" : "down"} size={20} c={soft} /></B>}
         </V>
       )}
+      {!brief&&aims.filter(a=>a.done).length>1&&<Button title="Collect all" press={collect}/>}
       {list.map((aim) => {
         // Building is paid for in one go, so that goal shows the savings.
         const saving = !!next && aim.to === "floors" && aim.need === n + 1 && aim.need > 2 && /^Build/.test(aim.title);
@@ -153,6 +157,7 @@ export function Friend({ g, k, act, back }) {
           <Hearts g={g} k={k} />
         </V>
       </V>
+      <GuestVisit g={g} k={k} act={act}/>
       {n > 0 && <V style={{ ...row, gap: 6 }}><Cup id={fave} size={34} mystery={!found} /><T n={14} c={teal} style={{ flex: 1 }}>{g.tea === fave ? "Loves " + blends[fave] + ", and you are pouring it. Hearts fill three times as fast." : "Favorite tea: " + blends[fave] + (found ? "" : ". You have not found it yet")}</T></V>}
       {asks && (
         <V style={{ ...card, gap: 8, backgroundColor: "#ffe0c8" }}>
@@ -191,6 +196,7 @@ export function Culture({ g, pick }) {
       <T n={14}>These teahouses are made up, but every idea on these cards is real. <T n={14} bold>Fully repair a floor to find its card.</T></T>
       {places.map((p, h) => {
         const all = cards.flatMap((c, id) => (c.house === h ? [id] : [])), there = game.levelsIn(g, h).length > 0;
+        if(!all.length)return null;
         return (
           <V key={h}>
             <Head note={there ? null : all.length + " cards wait here. " + (game.canTravel(g, h) ? "The sky whale can take you." : "You can travel here later on.")}>{p.name}</Head>

@@ -8,7 +8,7 @@ const tracks = [require("./sounds/evening.m4a"), require("./sounds/winter.m4a"),
 // called from one. The tower is a separate page there and passes its taps on.
 export default function useMusic(house, festival, on) {
   const [awake, wake] = useState(Platform.OS !== "web");
-  const player = useAudioPlayer(festival ? party : tracks[house]);
+  const player = useAudioPlayer(festival ? party : tracks[house] || tracks[0]);
   useEffect(() => {
     // Leaves the player's own music or podcast running.
     setAudioModeAsync({ playsInSilentMode: false, interruptionMode: "mixWithOthers" }).catch(() => {});

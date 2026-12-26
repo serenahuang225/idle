@@ -5,6 +5,7 @@ import { C, X, Z, basket, cloth, cup, cushion, eave, fire, jar, lantern, noren, 
 import { HEIGHTS, REACH, SPREAD, house, spans } from "./style.mjs";
 import { loft, shoulders, wings } from "./wings.mjs";
 import { age, ruin, wear } from "./worn.mjs";
+import { orrery } from "./atelier.mjs";
 import { bunch, crown, dress, gate, hearth, pool, sails } from "./houses.mjs";
 import { DEEP, foot } from "./outside.mjs";
 import { GAP } from "./front.mjs";
@@ -105,7 +106,7 @@ function hall(k, s, o) {
   if (s < 2) for (const a of [-1, 0, 1]) k.panel(a * 3.06, 9.8, Z + 0.01, 3.02, 4.2, C.white, { t: "hills" });
   if (s < 2) for (const a of [-1, 1]) k.panel(a * X, 9.8, Z / 2, 7, 4.2, C.white, { t: "hills", uv: [2, 1], ry: -a * Math.PI / 2 });
   // Each house gathers around something different.
-  [fountain, hearth, sails][house](k, s, o, h);
+  [fountain, hearth, sails, orrery][house](k, s, o, h);
   // A paper moon under the ceiling.
   if (s >= 2) {
     const n = 40, m = [];

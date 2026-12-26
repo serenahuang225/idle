@@ -76,12 +76,13 @@ export function play(days, hours = [8, 12.5, 18, 22], minutes = 5, say = () => {
   return { g, at, peak, idle, marks };
 }
 if (process.argv[1].endsWith("pacing.mjs")) {
-  const { at, peak, idle } = play(60, undefined, undefined, console.log);
+  const { at, peak, idle } = play(90, undefined, undefined, console.log);
   // The earliest and latest day for each floor, from the third to the last.
   const limits = [
     [[0, 0.01], [0, 0.02], [0, 0.4], [0.2, 1.2], [1.4, 3.5], [3.5, 7], [7, 12], [11, 17]],
     [[11, 18], [11, 18], [11, 18], [12, 19], [14, 21], [17, 25], [22, 30], [27, 38]],
     [[27, 38], [27, 38], [27, 38], [28, 40], [31, 44], [36, 50], [42, 56], [48, 60]],
+    [[48,65],[48,65],[48,65],[48,70],[49,72],[50,80],[52,85],[55,90]],
   ];
   places.forEach(({ name, rooms }, h) => {
     assert.equal(at[h].length, 8, "every floor of " + name + " opens");
@@ -89,5 +90,5 @@ if (process.argv[1].endsWith("pacing.mjs")) {
   });
   assert.ok(peak[0][50] <= 32 && peak[1][50] <= 56, "every floor can reach level 50");
   // This player saves for the next floor, so some visits only collect.
-  assert.ok(idle < 60 * 4 * 0.6, "most visits have something to buy: " + idle + " did not");
+  assert.ok(idle < 90 * 4 * 0.6, "most visits have something to buy: " + idle + " did not");
 }

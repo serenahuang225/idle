@@ -1,5 +1,6 @@
 // All the rules. State is plain data. Actions return a new state, or the same
 // one when they are not allowed.
+const life = require("./life");
 const { cards } = require("./culture");
 const { places, TIERS, MAX, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, lessons, keepsakes, gifts, wishes } = require("./content");
 const { rooms } = places[0], FLOORS = rooms.length;
@@ -21,7 +22,7 @@ const AWAY = 28800,
 const HONORED = [10, 11];
 const TRAINING = [600, 3600, 14400, 57600];
 const initial = {
-  version: 2,
+  version: 2,life:life.restore(),
   // The teahouse you are in. Its coins, floors and side rooms are the fields
   // below, and the others wait in `houses`.
   house: 0,
@@ -70,7 +71,8 @@ const place = (g) => places[g.house];
 const roomsOf = (g) => places[g.house].rooms;
 const sidesOf = (g) => places[g.house].sides;
 // The same player, standing in another teahouse.
-const within = (g, h) => (h === g.house ? g : { ...g, house: h, bell: 0, ...g.houses[h] });
+// Keep the active tower in the snapshot so its crowns still count elsewhere.
+const within = (g, h) => (h === g.house ? g : { ...g, house: h, bell: 0, ...g.houses[h], houses: put(put(g.houses, g.house, stay(g)), h, null) });
 const levelsIn = (g, h) => (h === g.house ? g.levels : g.houses[h]?.levels || []);
 const openIn = (g, h) => levelsIn(g, h).filter(Boolean).length;
 // The owner's floor at the top of one teahouse opens the way to the next.
@@ -192,8 +194,10 @@ const served = (g, i) => Math.min(rate(g, i), flow(g));
 const incomeOf = (g, i) => served(g, i) * fee(g, i);
 const ringing = (g) => g.bell > 0 && g.stamp < g.bell;
 const bellWait = (g) => Math.max(0, Math.ceil((g.bell + BELL_REST * 1000 - g.stamp) / 1000));
-const income = (g) => rooms.reduce((n, _, i) => n + (g.levels[i] ? incomeOf(g, i) : 0), 0);
+const ordinary = (g) => rooms.reduce((n, _, i) => n + (g.levels[i] ? incomeOf(g, i) : 0), 0);
 // How much of each step is waiting on the others, from 0 to 1.
+const uplift=(g,seconds)=>Math.min(seconds,Math.max(0,(life.local(g).bonus-g.stamp)/1000))
+const income=g=>ordinary(g)*(life.local(g).bonus>g.stamp?1.2:1)
 const backlog = (g, i) => (g.levels[i] ? Math.max(0, 1 - flow(g) / rate(g, i)) : 0);
 
 // --- The waiting line and the rating ------------------------------------------
@@ -210,7 +214,7 @@ const leaving = (g) => (g.line >= 1 && crowded(g) ? Math.min(1, excess(g)) : 0);
 // The room that is holding up the line.
 const behind = (g) => others(g).reduce((a, i) => (rate(g, i) < rate(g, a) ? i : a));
 // Whether `n` more dock upgrades would bring more guests than the rooms can serve.
-const overrun = (g, n = 1) => judged(g) && excess(g, rate({ ...g, bell: 0, levels: put(g.levels, 1, Math.min(MAX, g.levels[1] + n)) }, 1)) > ROOMY;
+const overrun = (g, n = 1) => crowded({ ...g, bell: 0, levels: put(g.levels, 1, Math.min(MAX, g.levels[1] + n)) });
 // The rating settles here if this share of guests keeps being turned away. It is
 // always under three stars, and never so low that a first day feels hopeless.
 const lowest = (share) => 3 - 1.6 * (Math.max(0, Math.min(1, share) - ROOMY) / (1 - ROOMY));
@@ -221,7 +225,9 @@ function wait(g, seconds) {
   const share = excess(g), line = between(g.line + (seconds * (Math.max(-1, share) - ROOMY)) / (share > ROOMY ? FILL : DRAIN), 0, 1);
   // The worst crowding costs a star in three minutes. It takes five to earn one back.
   // While the line has room nobody is turned away, so the rating climbs.
-  const stars = line < 1 ? g.stars + seconds / CLIMB : Math.min(g.stars, Math.max(lowest(share), g.stars - (Math.min(1, share) * seconds) / FALL));
+  const filling = share > ROOMY ? Math.min(seconds, ((1 - g.line) * FILL) / (share - ROOMY)) : seconds;
+  const peak = Math.min(5, g.stars + filling / CLIMB);
+  const stars = Math.min(peak, Math.max(lowest(share), peak - (Math.min(1, share) * (seconds - filling)) / FALL));
   return { ...g, line, stars: between(stars, 1, 5) };
 }
 const prize = (g, seconds) => Math.max(20, Math.floor(income(g) * seconds));
@@ -348,15 +354,22 @@ const goals = [
   ["Upgrade every floor to level 100", (g) => [g.levels.filter((l) => l >= 100).length, 10], "floors", 2],
   ["Earn every heart", (g) => [friendships(g), guests.length * 5], "guests"],
 ];
+goals.push(
+ ["Ride to Moonlit Spirit Inn",g=>[+(g.house===3||!!g.houses[3]),1],"travel",null],
+ ["Open the Hall of Orbits",g=>[open(g),4],"floors",3],
+ ["Open the Koi Moon Pools",g=>[open(g),8],"floors",3],
+ ["Build the Dawn Observatory",g=>[open(g),10],"floors",3],
+ ["Mend every lunar side room",g=>[g.sides.filter(x=>x>=SIDE_MAX).length,51],"floors",3]
+);
 // The order goals are offered in. Easy ones come first. IDs never change.
 const ORDER = [0, 1, 2, 3, 4, 5, 39, 36, 6, 7, 8, 40, 9, 10, 11, 12, 37, 13, 14, 15, 16, 17, 18, 41, 19, 20, 21, 22, 42, 23, 24, 25, 26, 27, 43, 28, 29, 45, 30, 47, 31, 32, 33, 46, 44, 34, 38, 35,
-  48, 49, 50, 51, 52, 53, 54, 55, 57, 56, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67];
+  48, 49, 50, 51, 52, 53, 54, 55, 57, 56, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,68,69,70,71,72];
 // Goals about one teahouse's floors only show there. IDs 0 to 38 came first and
 // have no fourth entry, so the ones that count floors or side rooms are listed.
 const HERE = [0, 1, 4, 6, 8, 10, 13, 15, 17, 19, 22, 23, 24, 26, 29, 30, 34, 35, 36, 38, 43, 44];
 const homeOf = (id) => goals[id][3] ?? (HERE.includes(id) ? 0 : null);
 // A goal that can be worked on now.
-const offered = (g, id) => (homeOf(id) == null || homeOf(id) === g.house) && !g.done.includes(id) && (goals[id][2] !== "travel" || canTravel(g, id === 47 ? 1 : 2));
+const offered = (g, id) => (homeOf(id) == null || homeOf(id) === g.house) && !g.done.includes(id) && (goals[id][2] !== "travel" || canTravel(g, id === 47 ? 1 : id===68?3:2));
 
 const GOALS = 3;
 function describe(g, id) {
@@ -466,12 +479,12 @@ function happenings(g, seconds) {
 const luck = (g) => (1 + pouring(g, 3)) * (1 + display(g, 3));
 const eventPrize = (g) => prize(g, g.event?.kind === "storm" ? 25 : 14) * luck(g);
 function answer(g, id) {
-  if (!g.event || !g.event.spots.some((s) => s.id === id)) return g;
+  if (!g.event || g.stamp >= g.event.until || !g.event.spots.some((s) => s.id === id)) return g;
   const spots = g.event.spots.filter((s) => s.id !== id);
   return { ...pay(g, eventPrize(g)), event: spots.length ? { ...g.event, spots } : null, events: g.events + !spots.length };
 }
 const vipPrize = (g) => prize(g, 240) * luck(g);
-const canServe = (g) => !!g.vip && (g.vip.want < 0 || g.known.includes(g.vip.want));
+const canServe = (g) => !!g.vip && g.stamp < g.vip.until && (g.vip.want < 0 || g.known.includes(g.vip.want));
 function serve(g) {
   if (!canServe(g)) return g;
   const k = g.vip.kind, step = BEFRIEND[friend(g, k)] ?? 0;
@@ -486,18 +499,28 @@ function serve(g) {
 // Moves time forward. Time away is capped and never brings surprises.
 function advance(g, now, watching = false) {
   const gap = Math.floor((now - g.stamp) / 1000);
-  if (gap < 1) return now < g.stamp - 60000 ? { ...g, stamp: now, bell: 0, vip: null, event: null } : g;
+  if (gap < 1) return now < g.stamp - 60000 ? { ...g, stamp: now, bell: 0, vip: null, event: null, whale: null, nextWhale: 0, daily: null } : g;
   const seconds = Math.min(AWAY, gap), away = gap > 60;
   const rung = Math.max(0, Math.min(seconds, (g.bell - g.stamp) / 1000));
-  const rest = away ? (1 + pouring(g, 2)) * (1 + 0.2 * together(g, "night")) * (1 + display(g, 2)) : 1, made = income(g) * (seconds + 2 * rung) * rest;
+  const rest = away ? (1 + pouring(g, 2)) * (1 + 0.2 * together(g, "night")) * (1 + display(g, 2)) : 1, made = ordinary(g) * (seconds + 2 * rung + .2*uplift(g,seconds) + .4*uplift(g,rung)) * rest;
   // The other teahouses keep earning too.
-  const houses = g.houses.some(Boolean) ? g.houses.map((x, h) => (x ? stay(pay(x, income(within(g, h)) * seconds * rest)) : x)) : g.houses;
+  const houses = g.houses.some(Boolean) ? g.houses.map((x, h) => (x ? stay(pay(x, ordinary(within(g,h))*(seconds+.2*uplift(within(g,h),seconds))*rest)) : x)) : g.houses;
   const list = visitors(g).filter((k) => !HONORED.includes(k)), each = ((flow(g) * seconds) / Math.max(1, list.length)) * (1 + 0.5 * together(g, "host"));
   const hearts = g.hearts.map((h, k) => (list.includes(k) ? h + each * (g.tea === guests[k][3] ? 3 : 1) : h));
   const work = g.work.map((w, j) => (g.helpers[j] >= 0 && hired(g, j) ? w + seconds : w));
   const after = { ...pay(g, made), houses, hearts, work, counts: tally(g, "served", flow(g) * (seconds + 2 * rung)), stamp: g.stamp + gap * 1000 };
   if (away) return { ...after, vip: null, event: null, whale: null, line: 0 };
-  return watching ? morning(happenings(wait(after, seconds), seconds)) : after;
+  if (!watching) return {
+    ...after,
+    vip: after.vip?.until > after.stamp ? after.vip : null,
+    event: after.event?.until > after.stamp ? after.event : null,
+    whale: after.whale?.until > after.stamp ? after.whale : null,
+  };
+  // A frame stall can straddle the bell's expiry. Only the boosted interval
+  // should clear the queue at triple speed.
+  const boosted = rung ? wait(g, rung) : g;
+  const current = { ...after, line: boosted.line, stars: boosted.stars };
+  return morning(happenings(rung < seconds ? wait(current, seconds - rung) : current, seconds));
 }
 
 const count = (v, low = 0, high = Infinity) => Number.isInteger(v) && v >= low && v <= high;
@@ -519,6 +542,7 @@ const ONCE = [0, 30, 200, 1200, 7000, 40000];
 // Accepts any saved object. Bad fields fall back and the rest is kept.
 function restore(saved) {
   const g = { ...initial, ...saved, version: initial.version };
+  g.life=life.restore(saved?.life);
   const old = saved && saved.version !== initial.version && !Array.isArray(saved.done);
   for (const k of ["stamp", "bell", "nextWhale"]) g[k] = amount(g[k], initial[k]);
   for (const k of ["bells", "honored", "events", "serial", "nextVip", "nextEvent", "days"]) g[k] = count(g[k]) ? g[k] : initial[k];
@@ -557,7 +581,7 @@ function restore(saved) {
   if (!g.known.includes(g.tea)) g.tea = g.known.length ? g.known[0] : -1;
   g.counts = Object.fromEntries(Object.keys(initial.counts).map((k) => [k, amount(g.counts?.[k], 0)]));
   const d = g.daily;
-  if (!record(d) || !count(d.day) || d.day > dayOf(g.stamp) + 1 || !Array.isArray(d.list) || !d.list.length || !d.list.every((t) => record(t) && tasks[t.kind] && count(t.need, 1) && Number.isFinite(t.from))) g.daily = null;
+  if (!record(d) || !count(d.day) || d.day > dayOf(g.stamp) + 1 || !Array.isArray(d.list) || !d.list.length || !d.list.every((t) => record(t) && count(t.kind, 0, tasks.length - 1) && count(t.need, 1) && Number.isFinite(t.from))) g.daily = null;
   const v = g.vip;
   if (!record(v) || !HONORED.includes(v.kind) || !g.levels[v.room] || !count(v.want, -1, blends.length - 1) || !Number.isFinite(v.until)) g.vip = null;
   const e = g.event;

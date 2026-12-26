@@ -142,9 +142,11 @@ function palace(k, o, floor) {
   lion(k, r - 0.7, 1.2, -0.7, 0.72, 0.5);
   for (let i = 0; i < 12; i++) { const x = l - 0.8 + ((r - l + 1.6) * (i + 0.5)) / 12; if (Math.abs(x) > 5) lantern(k, i % 3 ? quiet : o, x, -1.0, 1.45, 0.24, i % 2 ? 0xff9a6a : 0xffc877, 1.2, -0.1); }
 }
+import {observatory,clouds} from "./atelier.mjs";
 export function crown(k, o, floor) {
   k.box(0, -0.42, 0.06, 2 * X + 0.5, 0.42, 0.24, 0x8c3b2d);
   k.box(0, -0.08, 0.14, 2 * X + 0.7, 0.12, 0.36, C.gold);
+  if(house===3)return observatory(k,REACH[floor]);
   if (house === 2) return palace(k, o, floor);
   const d = DEEP[floor], w = REACH[floor];
   steep(k, o, 0.9, 2 * X + 3.6, 14.6, d, 1);
@@ -152,7 +154,7 @@ export function crown(k, o, floor) {
   // Smoke from the hearths finds its way out through the straw.
   for (const x of [0.9, GAP + w / 2]) o.steam.push({ x, y: x < 2 ? 14.8 : w, z: -d * 0.4, size: 0.9, rise: 4, n: 7, speed: 0.08, wide: 0.6, a: 0.8 });
 }
-export const ROOF = [13, 18.5, 16][house];
+export const ROOF = [13, 18.5, 16,19][house];
 
 // --- Centerpieces ------------------------------------------------------------
 // The lodge gathers around a sunken fire with an iron kettle hung over it.
@@ -309,6 +311,7 @@ export const dress = (k, s, o, i, h) => [null, lodge, isle][house]?.[i]?.(k, s, 
 // --- The land around the house -------------------------------------------------
 // `face` gives the front of the rock, `skin` a point anywhere around it.
 export function grounds(k, o, { face, TOP, END }) {
+  if(house===3)return clouds(k);
   const w = 15.6 * SPREAD, b = 18.6 * SPREAD;
   if (house === 1) {
     // Snowy bamboo closes in on three sides.
@@ -346,6 +349,7 @@ export function grounds(k, o, { face, TOP, END }) {
 }
 // The gate over the landing.
 export function gate(k, y) {
+  if(house===3){k.ring(-8.4,y+2,-4,2.6,.22,0xffd479,{rx:Math.PI/2,g:.9});return}
   if (house === 1) {
     // Rough timber, a heavy thatched cap and a bell.
     for (const x of [-10.2, -6.6]) { k.cyl(x, y, -4.6, 0.26, 4.2, C.wood, { t: "dark" }); k.ball(x, y + 0.05, -4.5, 0.6, 0.22, 0.5, SNOW, { id: 0.52 }); }

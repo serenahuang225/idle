@@ -2,29 +2,32 @@
 // is, how its side rooms are laid out, and which colors and textures it swaps.
 // 0 is the tower, 1 the snow lodge and 2 the island house. The page sets
 // `house` before this loads. Each house is wider, taller and deeper than the last.
-export const house = Math.min(2, Math.max(0, +(globalThis.house ?? globalThis.process?.env?.HOUSE ?? 0) || 0));
+export const house = Math.min(3, Math.max(0, +(globalThis.house ?? globalThis.process?.env?.HOUSE ?? 0) || 0));
 const X = 4.6, GAP = 6.45;
 export const HEIGHTS = [
   [7, 6.9, 6.6, 14, 6.4, 6.9, 6.4, 6.6, 7.6, 7.3],
   [7, 7.5, 7.1, 15.4, 7.1, 7.5, 7.1, 7.2, 8.4, 8.2],
   [7, 7.9, 7.6, 16.8, 7.6, 8, 7.6, 7.7, 9.2, 9],
+  [7,8,8,17,8,8,8,8,9.5,10],
 ][house];
 // How far the wings reach on each side, and how deep each floor is.
 export const REACH = [
   [0, 6.6, 6.4, 6, 5.4, 5, 4.6, 4.2, 3.8, 3.2],
   [0, 10.6, 10.6, 10.2, 9.8, 9.4, 9, 8.6, 8.2, 7.8],
   [0, 15.3, 15.3, 14.7, 14.1, 13.5, 12.9, 9.8, 9.2, 8.6],
+  [0,14,14,16,13,13,15,13,14,16],
 ][house];
 export const DEEP = [
   [14, 14.6, 14.6, 14.2, 13.6, 13.1, 12.6, 12.1, 11.6, 11],
   [19, 19.8, 19.8, 19.4, 18.8, 18.3, 17.8, 17.3, 16.8, 16.2],
   [25, 26, 26, 25.4, 24.6, 23.9, 23.2, 21.6, 20.9, 20.2],
+  [25,25,25,26,24,24,25,24,25,27],
 ][house];
 // How much bigger the island and everything around it is.
-export const SPREAD = [1, 1.32, 1.68][house];
+export const SPREAD = [1, 1.32, 1.68, 1.78][house];
 // Side rooms sit in a row along each wing. A place counts outward from the
 // middle: 1 is the nearest on the right, -2 the second on the left.
-const rows = (i) => (house < 2 ? house + 1 : i > 6 ? 2 : 3);
+const rows = (i) => (house < 2 ? house + 1 : house===2 && i > 6 ? 2 : 3);
 export function spans(i, side) {
   // Guests land on the left of the dock, so that side stays open.
   if (!REACH[i] || (i === 1 && side < 0)) return [];
@@ -53,6 +56,7 @@ const TONES = [
     0x9a7acb: 0xe8488a, 0xc6aae8: 0xffa0c0, 0xbeb2b0: 0xe0d2bc, 0xb0a6ac: 0xe6dac6, 0x9a929c: 0xc8baa8, 0xc0b4aa: 0xf0e6d4,
     0x9c3048: 0x1f8a96, 0xa8384f: 0x2fa0a8, 0x6d2138: 0x14606e, 0xb8607a: 0x7ac4c0,
   },
+  {0xc2412f:0x67528f,0x8f2a2a:0x392c61,0x8c3b2d:0x393265,0x4b2a26:0x242043,0x9a5a38:0x68608c,0xc98545:0xaba0c9,0x3f7468:0x4a5599,0x3f7f73:0x7264ab,0x2c5c58:0x344477,0xe3b04e:0xffda81,0xe08a9a:0xb09cf8,0x7da058:0x98d7de,0x6f9a55:0x58c6cc,0x9c3048:0x6359a4,0xbeb2b0:0x908bce,0xffc877:0x9bffff},
 ][house];
 export const tone = (c) => TONES[c] ?? c;
 // Textures drawn differently here. `paint.mjs` has a picture for each.
@@ -60,12 +64,14 @@ export const SKINS = [
   {},
   { tiles: "thatch", ginkgo: "camellia", cranes: "snowcranes", wisteria: "snowbamboo", hills: "village", coffer: "beams", lacquer: "timber", noren: "snowcloth", waves: "stitched", carpet: "wool", floor: "oldfloor" },
   { tiles: "clay", ginkgo: "hibiscus", cranes: "turtles", wisteria: "blooms", hills: "lagoon", coffer: "sailcloth", lacquer: "crest", noren: "seacloth", waves: "dyed", carpet: "woven", floor: "driftwood", rock: "coral" },
+  {tiles:"tiles",ginkgo:"wisteria",hills:"night",rock:"rock",waves:"night",lacquer:"indigo",noren:"snowcloth",floor:"oldfloor"},
 ];
 // The outside walls of each floor: a texture and a color.
 export const walls = [
   [null, ["lacquer", 0xf0d0b8], ["plaster", 0xe8c9a0], ["lacquer", 0xffffff], ["plaster", 0xf6dcc0], ["pale", 0xd9a878], ["plaster", 0xc8dcc0], ["plaster", 0xb8d4dc], ["lacquer", 0xf2b8a8], ["pale", 0xe8c090]],
   [null, ["dark", 0xf0e0d4], ["plaster", 0xf6f0e6], ["lacquer", 0xffffff], ["plaster", 0xfaf4ec], ["dark", 0xf6e4d4], ["plaster", 0xeef2f4], ["plaster", 0xdfe8f0], ["dark", 0xf0dccc], ["plaster", 0xf6eee2]],
   [null, ["rock", 0xffffff], ["rock", 0xfff4e4], ["lacquer", 0xffffff], ["plaster", 0xfff6e6], ["rock", 0xffffff], ["plaster", 0xd4f0ea], ["plaster", 0xc4ecf0], ["lacquer", 0xffffff], ["plaster", 0xffeedc]],
+  [null,...Array.from({length:9},(_,i)=>[i%2?"night":"indigo",0xd4c7ff])],
 ][house];
 // How the light falls: tints for the sunny and the shaded side of things.
-export const LIGHT = [[[1, 1, 1], [1, 1, 1]], [[0.96, 1.0, 1.1], [0.98, 1.08, 1.22]], [[1.06, 1.03, 0.96], [0.98, 1.16, 1.14]]][house];
+export const LIGHT = [[[1, 1, 1], [1, 1, 1]], [[0.96, 1.0, 1.1], [0.98, 1.08, 1.22]], [[1.06, 1.03, 0.96], [0.98, 1.16, 1.14]],[[1.04,.98,1.2],[.98,1.16,1.48]]][house];

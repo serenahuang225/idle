@@ -800,12 +800,12 @@ export function troupe(scene) {
         pose(a, row, t);
         g.attributes.aRow.array[i] = row;
         const l = a.light ?? 1;
-        g.attributes.aTint.array.set([l, l * (a.shade || 1), l, a.outside ? 1 : 0], i * 4);
-        if (a.rank >= 5) for (const m of worn[a.kind] || []) if (a.rank >= m.rank) {
+        g.attributes.aTint.array.set([l, l * (a.shade || 1), l, globalThis.house===3&&!a.helper?2:a.outside ? 1 : 0], i * 4);
+        if (a.rank >= 5||a.costume) for (const m of worn[a.kind] || []) if (a.rank >= m.rank||m.rank===5) {
           m.visible = true;
           m.geometry.instanceCount = 1;
           m.geometry.attributes.aRow.array[0] = row;
-          m.geometry.attributes.aTint.array.set([l, l, l, a.outside ? 1 : 0]);
+          m.geometry.attributes.aTint.array.set([...[ [l,l,l],[1.35,.64,.65],[.42,2.45,2.3],[1.42,1.94,.56]][a.costume||0],a.outside?1:0]);
           m.geometry.attributes.aRow.needsUpdate = m.geometry.attributes.aTint.needsUpdate = true;
         }
         row++;

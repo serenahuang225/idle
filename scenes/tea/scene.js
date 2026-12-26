@@ -1,3 +1,4 @@
+import {furnishRoom,spots,curio} from "./atelier.mjs";
 // The whole tower: stacks the floors, moves the crowd, and handles touch.
 import * as T from "three";
 import { Kit } from "./kit.mjs";
@@ -20,6 +21,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b2440;touch-action:n
 canvas{display:block;touch-action:none}
 #over{position:fixed;inset:0;pointer-events:none;overflow:hidden;font-family:Averia,Georgia,serif;color:#4a2420}
 #over>*{position:absolute;left:0;top:0;will-change:transform}
+.marker{border:2px solid #572c22;background:#fff1cc;color:#8c2c25;border-radius:24px;pointer-events:auto;cursor:pointer;font: bold 17px Averia,serif;min-width:40px;height:40px;margin:-20px 0 0 -20px;box-shadow:0 3px #602f26}.marker.hot{background:#ffc857}.marker.find{font-size:19px;background:#ffdf96}
 .sign,.coin{transition:opacity .2s}.sign{pointer-events:auto;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .sign b{display:block;min-width:128px;margin:-34px 0 0 -84px;width:168px;box-sizing:border-box;padding:8px 12px 9px;text-align:center;background:#fff3d6;border:2.5px solid #4a2420;border-radius:5px;box-shadow:0 4px 0 #8f2a2a,0 8px 16px #0005;font-size:14px;line-height:1.25;font-weight:400}
 .sign strong{display:block;font-size:19px;color:#a5302b}
@@ -51,7 +53,7 @@ over.id = "over";
 document.body.append(over);
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 1, 420);
 shared.uTex.value = paintAll();
-const paint = painter(r), crowd = troupe(scene), puffs = steam(house ? 900 : 520), falling = house ? flurry(house, 700) : null;
+const paint = painter(r), crowd = troupe(scene), puffs = steam(house ? 900 : 520), falling = flurry(house,700);
 scene.add(puffs);
 if (falling) scene.add(falling);
 shared.uSnow.value = house === 1 ? 1 : 0;
@@ -110,8 +112,9 @@ const topAt = () => base[open] + (open < 10 ? BUILD : 0);
 const queue = [], skins = [], arms = [];
 // What a floor looks like depends on its stage and its side rooms.
 const sidesOf = (i) => data.sides?.[i] || [];
-const armLook = (i, s) => sidesOf(i).filter((a) => a.place * s > 0).map((a) => a.place + "=" + a.level).join();
-const lookOf = (i) => data.stages[i] + ":" + armLook(i, -1) + ":" + armLook(i, 1);
+const armLook = (i, s) => sidesOf(i).filter((a) => a.place * s > 0).map((a) => a.place + "=" + a.level+JSON.stringify(a.decor)).join();
+const custom=i=>JSON.stringify([data.interiors?.[i],house===3&&data.night,data.season,data.festive]);
+const lookOf = (i) => custom(i)+data.stages[i] + ":" + armLook(i, -1) + ":" + armLook(i, 1);
 // The bigger houses keep each wing apart, so only the one that changed is redrawn.
 function wing(i, s) {
   const look = armLook(i, s), old = (arms[i] ||= {})[s];
@@ -130,13 +133,14 @@ function furnish(i) {
   if (house) {
     wing(i, -1);
     wing(i, 1);
-    if (built[i]?.userData.stage === stage) {
+    if (built[i]?.userData.stage === stage && built[i].userData.custom===custom(i)) {
       built[i].userData.look = lookOf(i);
       staffRoom(i);
       return vapour();
     }
   }
-  const old = built[i], m = make((k, o) => rooms[i](k, stage, o, sidesOf(i), house), i);
+  const old = built[i], m = make((k,o)=>{rooms[i](k,stage,o,sidesOf(i),house);furnishRoom(k,i,data.interiors?.[i],data.night,data.season||0,false,data.festive)},i);
+  m.userData.custom=custom(i);
   m.userData.look = lookOf(i);
   m.userData.stage = stage;
   // Where the furniture is, and on the dock, the landing outside as well.
@@ -252,8 +256,8 @@ function staffRoom(i) {
 // Named helpers stand at the front of whichever room they were given.
 function hands() {
   for (const a of actors) if (a.helper) a.gone = true;
-  for (const { kind, room, rank } of data?.staff || [])
-    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank, act: "helper", ry: 0.2 }), built[room].userData.o.seats, (x, z) => space_at(maps[room], x, z) >= ROOM);
+  for (const { kind, room, rank, costume } of data?.staff || [])
+    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank,costume, act: "helper", ry: 0.2 }), built[room].userData.o.seats, (x, z) => space_at(maps[room], x, z) >= ROOM);
 }
 const LIFT = 5.5;
 function walkTo(floor, x, z, y) {
@@ -613,7 +617,10 @@ function stepOut(a, floor, y, any) {
 }
 // Teacup lift.
 const GAP = 2.8, DOWN = 0.95;
-const cupGeo = (() => { const k = new Kit(); gondola(k); return k.geometry(); })(), cupMat = toon();
+const cupGeo = (() => { const k = new Kit(); gondola(k);
+ if(house===3){
+ for(let i=0;i<7;i++){const a=i*6.283/7;k.ball(.9*Math.cos(a),.64,.9*Math.sin(a),.09,.12,.09,0x9fffff,{g:1})}
+ k.ring(0,.24,-.05,.92,.032,0xffe38e,{rx:.34,g:.82})}return k.geometry(); })(), cupMat = toon();
 cupMat.uniforms.uLamps.value[0].set(0, 0, 0, 0);
 const cups = Array.from({ length: 14 }, () => {
   const mesh = new T.Mesh(cupGeo, cupMat);
@@ -689,7 +696,7 @@ function sail(b, dt) {
 }
 const limit = () => Math.min(56, 6 + open * 5);
 // Now and then the whale comes down to the landing with a crowd on board.
-const COME = 9, STAY = 12, PARTY = 18, HOVER = [[-20.5, 5.6, 3.5], [-21, 5.2, 7], [-22, 5.2, 8]][house];
+const COME = 9, STAY = 12, PARTY = 18, HOVER = [[-20.5, 5.6, 3.5], [-21, 5.2, 7], [-22, 5.2, 8],[-22,5.2,8]][house];
 let visit = null, due = 22;
 function crowdIn(dt) {
   if (!visit) {
@@ -816,6 +823,10 @@ function pins_draw() {
       pins.delete(id);
       continue;
     }
+    if(id==="find"&&trinket){
+ const k=trinket.userData.kind
+ if(k===1||k===5){trinket.position.x=data.still?-1.5:Math.sin(time*.9)*2.45;p.x=trinket.position.x}
+ }
     if (p.move) p.move(p);
     if (p.at) [p.x, p.y, p.z] = [p.at.x, p.at.y + 1.5, p.at.z];
     if (p.follow) [p.x, p.y, p.z] = [p.follow.x, p.follow.y + 1.75, p.follow.z];
@@ -1041,9 +1052,28 @@ function treatAt(x, y) {
   return best;
 }
 const drop = '<svg viewBox="0 0 24 24"><path d="M12 2c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" fill="#5aa6c8" stroke="#4a2420" stroke-width="1.8"/></svg>';
+let trinket=null
 function overlay() {
+ if(trinket&&trinket.userData.kind!==data.find?.kind){toss(trinket);trinket=null}
   for (const [id, p] of pins) if (!p.until) p.live = 0;
-  if (open < 10 && data.next) {
+  if(data.editor){
+ const {room,slot,side,markers}=data.editor
+ const wing=side&&spans(room,Math.sign(side)).find(s=>s.place===side)
+ const m=wing?(wing.near+wing.far)/2:0,scale=wing?Math.abs(wing.far-wing.near)/9.25:1
+ if(markers)spots.forEach(([x,y,z],j)=>pin("slot"+j,"marker"+(slot===j?" hot":""),String(j+1),m+x*scale,base[room]+(y+.36)*scale,z*scale,()=>send({type:"slot",slot:j})))
+ }else if(data.find){
+ const {i,t,kind}=data.find
+ const x=kind%2?-2.7:2.7,y=base[i]
+ if(kind!==0&&!trinket){
+ trinket=make(k=>curio(k,kind))
+ trinket.userData.kind=kind
+ place(trinket,y+.04)
+ trinket.position.x=x
+ }
+ const p=pin("find","marker find",["Zz","!","✦","★","✦","?","✧"][kind],x,y+(kind===2?1:2.4),-.42,()=>send({type:"discover",t}))
+ p.follow=kind===0?actors.find(a=>a.helper&&!a.gone&&Math.abs(a.y-y)<1):null
+ }
+ if (open < 10 && data.next) {
     const n = data.next;
     pin("next", "sign " + (n.ready ? "ok" : "no"), `<b>${n.name}<strong>${n.price}</strong></b>`, 0, topY == null ? base[open] : works.userData.y, 0.4, () => send({ type: "build" })).move = (p) => { 
       p.around = 1;
@@ -1059,7 +1089,7 @@ function overlay() {
     // A small sign stands in for a leak that is too far off to make out.
     pin("e" + s.id, "bub far", `<i>${drop}</i>`, s.x, base[s.room] + 2.6, -0.4, () => lead_to("storm", s.room)).move = (p) => (p.hide = upclose(true) && !closed(s.room));
   }
-  for (const [id, p] of pins) if (!p.live && !p.until && !p.follow) {
+  for (const [id, p] of pins) if (!p.live && !p.until && (!p.follow||id==="find")) {
     p.el.remove();
     pins.delete(id);
   }
@@ -1229,8 +1259,14 @@ canvas.addEventListener("wheel", (e) => {
   }
 }, { passive: false });
 const ray = new T.Raycaster(), plane = new T.Plane();
+const projected=new T.Vector3(),body=new T.Vector3();
 function tap(x, y) {
   send({ type: "touch" });
+  if(data.editor)return
+ if(trinket&&data.find&&facing()>.7&&!shut){
+ const v=projected.copy(trinket.position);v.y+=data.find.kind===2?.16:.83;v.project(cam)
+ if(Math.hypot((v.x+1)*innerWidth/2-x,(1-v.y)*innerHeight/2-y)<26)return send({type:"discover",t:data.find.t})
+ }
   const treat = treatAt(x, y);
   if (treat) return treat.press();
   ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), cam);
@@ -1240,12 +1276,19 @@ function tap(x, y) {
   if (!hit) return;
   if (Math.abs((hit.x - px) * c - (hit.z - pz) * n) > SIDE + 0.6) return send({ type: "sky" });
   // Whoever is nearest the finger gives a little cheer.
-  let near = null, best = 0.9;
+  let near = null, best = 1;
   for (const a of actors) {
-    const d = Math.hypot(a.x - hit.x, a.y + 0.8 - hit.y);
-    if (front && d < best && !a.gone && (a.outside || !closed(a.y < base[1] - 0.3 ? 0 : 1))) [best, near] = [d, a];
+    const v=projected.set(a.x,a.y+1.02*(a.size||1),a.z).project(cam)
+ const radius=Math.max(12,Math.min(35,(a.size||1)*.55*innerHeight/(2*Math.tan(cam.fov*Math.PI/360)*cam.position.distanceTo(body.set(a.x,a.y,a.z)))))
+    const d=Math.hypot((1+v.x)*innerWidth/2-x,(1-v.y)*innerHeight/2-y)/radius
+    if (front && d < best && !a.gone&&!a.hidden && (a.outside || !closed(a.y < base[1] - 0.3 ? 0 : 1))) [best, near] = [d, a];
   }
-  if (near) near.joy = time + 1.1;
+  if (near) {
+ near.joy=time+1.1;
+ const id=kinds.indexOf(near.kind)
+ if(near.helper&&data.find?.kind===0&&Math.abs(near.y-base[data.find.i])<1)return send({type:"discover",t:data.find.t})
+ if(near!==star&&id>=0)return send({type:"person",id,room:near.floor??base.findLastIndex(y=>y<=near.y+.3)})
+ }
   if (near && near === star && upclose(true)) return send({ type: "vip" });
   const i = base.findIndex((b, j) => j < open && hit.y >= b - 0.3 && hit.y < base[j + 1] - 0.3);
   // Front rooms and side rooms sit next to each other, with the lift between.
@@ -1267,6 +1310,9 @@ function sky(dt) {
   for (const [n, [u, set]] of [[shared.uSun, SUNS], [shared.uShade, SHADES]].entries()) u.value.set(0, 0, 0), set.forEach((c, i) => u.value.addScaledVector(vec.set(...c), w[i])), u.value.multiply(vec.set(...LIGHT[n]));
   shared.uNight.value = 0.35 + 0.65 * w[1];
   const storm = data?.event?.kind === "storm" ? 1 : 0;
+ if(data.season===2)shared.uSun.value.multiply(vec.set(1.14,.94,.88))
+ if(data.season===0)shared.uShade.value.multiply(vec.set(1.09,.97,1.03))
+ shared.uSnow.value=house===1?1:house===0&&data.season===3?.42:0;
   shared.uStorm.value = ease(shared.uStorm.value, storm, dt, 1.2);
   shared.uSun.value.multiplyScalar(1 - 0.4 * shared.uStorm.value);
   const bolt = storm && !data.still && Math.sin(time * 0.83) > 0.985 ? 0.16 * Math.abs(Math.sin(time * 40)) : 0;
@@ -1450,7 +1496,8 @@ function loop(now) {
     if (a.guest && !a.boating && !(a.steps[0]?.ride != null)) a.y = ease(a.y, base[a.floor] + (a.lift || 0), dt, 9);
     a.outside = (a.boating && !a.steps[0]?.hop) || (a.floor === 1 && a.x < -4.7) ? 1 : 0;
     a.light = a.act === "watch" ? 0.86 : 1;
-    const joy = a.joy > time;
+    const joy = a.joy > time
+    if(a.helper&&data.find?.kind===0&&Math.abs(a.y-base[data.find.i])<1){a.want={sip:0};a.ry=.16*Math.sin(time*.9)}
     for (const p of POSES) a.now[p] = ease(a.now[p] || 0, joy ? +(p === "cheer") : (a.want[p] || 0) * (p === "walk" && !a.riding ? Math.min(1, Math.max(0, (a.pace ?? 0) - 0.15) * 3) : 1), dt, p === "sip" ? 4 : 8);
     if (a.face != null) {
       let turn = a.face - a.ry;
@@ -1487,9 +1534,10 @@ function loop(now) {
     if (!c.by) c.up = true;
     c.mesh.visible = !!c.by || (i === 0 && open > 3 && !cups.some((o) => o.by && o.up && Math.abs(o.y - c.y) < GAP));
     c.mesh.position.set(LIFT + (c.by ? 0.05 * Math.sin(time * 1.7) : 0), c.y, c.up ? -0.55 : DOWN);
+    if(house===3)c.mesh.rotation.y=data.still?0:time*.88;
     c.mesh.rotation.z = 0.04 * Math.sin(time * 1.9 + i);
   }
-  rope.visible = second.visible = open > 3;
+  rope.visible = second.visible = house!==3&&open > 3;
   rope.scale.y = second.scale.y = Math.max(1, topY - base[1] + 0.2);
   // The whale circles the tower, slower and higher than you expect.
   const w = time * 0.035 + 2.2;
@@ -1524,6 +1572,8 @@ function loop(now) {
   if (!inside) for (const a of actors) if (!a.outside) a.hidden = true;
   if (falling) {
     const f = foot(Math.min(2, Math.max(1, open - 1))), u = falling.material.uniforms;
+    u.uSeason.value=data.season??0
+    falling.geometry.instanceCount=data.still?0:house===1?(data.season===3?700:360):house===3?285:180
     u.uKeep.value.set(f.l - 0.4, f.r + 0.4, -DEEP[2] - 0.4, topY + 1);
     u.uEye.value.set(cam.position.x * 0.45, look.y, cam.position.z * 0.45);
   }

@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const html = JSON.parse(readFileSync("tea/room.js", "utf8").replace(/^export default |;\s*$/g, ""));
-const [minutes = 6, ...only] = process.argv.slice(2).map(Number), houses = only.length ? only : [0, 1, 2];
+const [minutes = 6, ...only] = process.argv.slice(2).map(Number), houses = only.length ? only : [0, 1, 2, 3];
 const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 const design = { stages: Array(10).fill(3), flow: 1.5, queue: 0.6, water: 0.5, leaf: 0.5, kinds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17], staff: [{ kind: 1, room: 1, rank: 5 }, { kind: 8, room: 3, rank: 5 }], pay: [], hour: 0, view: { room: 3, zoom: 1, command: 1 }, inset: { top: 0, bottom: 0 } };
 await Promise.all(houses.map(async (house) => {

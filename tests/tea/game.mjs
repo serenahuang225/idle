@@ -130,9 +130,9 @@ assert.equal(claim(belled, 0), belled);
 assert.deepEqual([...ORDER].sort((x, y) => x - y), goals.map((_, id) => id));
 // Every goal can be reached, each teahouse's own while you are there.
 const all = rooms.map(() => 100), finished = (h) => ({ cash: 1, earned: 1, levels: all, sides: places[h].sides.map(() => SIDE_MAX) });
-const full = { ...b, ...finished(0), houses: [null, finished(1), finished(2)], known: blends.map((_, n) => n), helpers: helpers.map((_, j) => helpers[j][3]), hearts: guests.map(() => 1e9), favors: guests.map(() => 1), shown: [0], bells: 9, honored: 99, events: 99, days: 99, counts: { served: 1e9, bought: 999, poured: 9, tipped: 99 }, trained: helpers.map(() => TRAIN_MAX) };
+const full = { ...b, ...finished(0), houses: [null, finished(1), finished(2),finished(3)], known: blends.map((_, n) => n), helpers: helpers.map((_, j) => helpers[j][3]), hearts: guests.map(() => 1e9), favors: guests.map(() => 1), shown: [0], bells: 9, honored: 99, events: 99, days: 99, counts: { served: 1e9, bought: 999, poured: 9, tipped: 99 }, trained: helpers.map(() => TRAIN_MAX) };
 let done = full;
-for (const h of [0, 1, 2]) { done = travel(done, h); for (const _ of goals) done = claim(done); assert.equal(goal(done), null, places[h].name); }
+for (const h of [0, 1, 2,3]) { done = travel(done, h); for (const _ of goals) done = claim(done); assert.equal(goal(done), null, places[h].name); }
 assert.equal(done.done.length, goals.length);
 
 // Later teahouses are bigger, share the same ten kinds of floor, and open one at a time.
@@ -158,7 +158,7 @@ assert.deepEqual([crew.helpers[2], moved.helpers[2]], [1, FLOORS + 1]);
 assert.ok(income(moved) > income(crew) && income(within(moved, 0)) < income(within(crew, 0)));
 // Reaching the top pays for good, and so does bringing every floor to 50.
 assert.equal(crowns(start), 0);
-assert.deepEqual([crowns(g), crowns({ ...g, levels: all }), crowns(full)], [1, 2, 6]);
+assert.deepEqual([crowns(g), crowns({ ...g, levels: all }), crowns(full)], [1, 2, 8]);
 assert.ok(boost({ ...g, levels: g.levels.map(() => 50) }) > boost({ ...g, levels: g.levels.map(() => 49) }) * 1.3);
 
 // Hearts: the fourth waits for a favor, the fifth gives a keepsake to display.
@@ -211,7 +211,7 @@ assert.deepEqual([sky.counts.tipped - tips0, sky.whale], [18, null]);
 assert.equal(greet(sky), sky);
 const gone = { ...land({ ...b, stamp: 5e9, nextWhale: 0 }), stamp: 5e9 + 60000 };
 assert.equal(greet(gone), gone);
-console.log("Rules hold");
+
 
 // Goals and tips lead somewhere real, and every tip goes away once it is done or closed.
 const menus = ["floors", "tea", "helpers", "guests", "bell", "today", "travel", "whale", "rating"], { tips, tip, close: shutTip } = (await import("../../tea/tips.js")).default;
@@ -295,3 +295,34 @@ assert.equal(tip(veteran), null);
   const tall = { ...restore({ ...initial, levels: Array(10).fill(60) }), stars: 4.5, line: 0.5 }, lodge = travel(tall, 1);
   assert.deepEqual([lodge.stars, lodge.line, travel(lodge, 0).stars], [3, 0, 4.5]);
 }
+
+// A completed home still boosts a lodge while the player is at home.
+{
+  const tower = restore({ ...initial, levels: Array(10).fill(50) });
+  const lodge = travel(tower, 1), returned = travel(lodge, 0);
+  assert.equal(crowns(within(returned, 1)), 2);
+  const paid = advance(returned, returned.stamp + 30000);
+  assert.ok(Math.abs(paid.houses[1].cash - lodge.cash - 30 * income(lodge)) < 1e-6);
+}
+{
+  const g = restore({ ...initial, levels: [12,16,12,12], line: 0.8, stamp: 1e9 });
+  assert.equal(game.overrun(ring(g)), game.overrun(g));
+  assert.ok(game.overrun(g));
+  const delayed = advance(ring(g), g.stamp + 45000, true);
+  let ticking = ring(g);
+  for (let i = 0; i < 45; i++) ticking = advance(ticking, ticking.stamp + 1000, true);
+  assert.ok(Math.abs(delayed.line - ticking.line) < 1e-6);
+  assert.ok(Math.abs(delayed.stars - ticking.stars) < 1e-6);
+  const until = g.stamp + 3000;
+  const live = { ...g, vip: { kind: game.HONORED[0], want: -1, until }, event: { until, spots: [{ id: 7 }] }, whale: { until, left: 1 }, nextWhale: until };
+  const expired = { ...live, stamp: until };
+  assert.equal(serve(expired), expired);
+  assert.equal(answer(expired, 7), expired);
+  for (const stamp of [until, g.stamp - 90000]) {
+    const resumed = advance(live, stamp);
+    assert.deepEqual([resumed.vip, resumed.event, resumed.whale], [null, null, null]);
+  }
+  const broken = restore({ ...g, daily: { day: game.dayOf(g.stamp), list: [{ kind: "map", need: 1, from: 0 }] } });
+  assert.deepEqual(requests(broken), []);
+}
+console.log("Rules hold");
