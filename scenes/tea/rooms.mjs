@@ -438,7 +438,7 @@ function baths(k, s, o) {
   loft(k, o, 3.95, h, { seed: 6 });
   if (s >= 6) golden(k, h, 3.6);
 }
-function music(k, s, o) {
+function music(k, s, o, custom) {
   const h = H[8];
   shell(k, h, { back: null, side: "lacquer", sideUv: [3, 2], sideColor: 0xd8a0b0, ceil: "coffer", ceilUv: [2, 1.5] });
   k.panel(0, 0, Z, 2 * X, h, C.white, { t: "night", uv: [2, 1] });
@@ -465,7 +465,7 @@ function music(k, s, o) {
   // Paper parasols opening overhead.
   const sol = (x, y, z, r, c, c2) => k.with({ move: SWING, pivot: [x, h, z] }, () => { for (let i = 0; i < 12; i++) k.surface((u, v) => { const a = ((i + u) / 12) * tau; return [x + Math.sin(a) * r * v, y - 0.34 * r * v, z + Math.cos(a) * r * v]; }, 2, 2, i % 2 ? c : c2, { two: 1, g: 0.22, id: 0.4 + (i % 2) * 0.1 }); k.cyl(x, y - 0.9 * r, z, 0.025, 0.9 * r, C.dark); });
   [[-2.6, 4.35, -2.1, 0.85, 0xe8663a, C.cream], [2.6, 4.5, -2.0, 0.95, 0x3a8a88, C.cream], [0, 4.75, -1.3, 0.75, 0xe3b04e, 0xc2412f], [-0.9, 4.4, -3.1, 0.6, 0x9a7acb, C.cream], [3.6, 3.9, -3.2, 0.55, 0xf2a7a0, C.cream], [-3.8, 3.8, -3.2, 0.55, 0x86aa52, C.cream]].slice(0, 3 + s).forEach((a) => sol(...a));
-  for (let i = 0; i < 6 + Math.min(4, s * 2); i++) { const x = -3.1 + (i % 5) * 1.55, z = i < 5 ? -2.5 : -1.1; cushion(k, x, z, [C.teal, 0xd98a3c, C.plum, C.red, C.indigo][i % 5]); o.seats.push({ x, z, ry: Math.PI - 0.6 + (i % 3) * 0.6 }); }
+  for (let i = 0; i < 6 + Math.min(4, s * 2); i++) { if(custom && (i%5===0 || i%5===4))continue; const x = -3.1 + (i % 5) * 1.55, z = i < 5 ? -2.5 : -1.1; cushion(k, x, z, [C.teal, 0xd98a3c, C.plum, C.red, C.indigo][i % 5]); o.seats.push({ x, z, ry: Math.PI - 0.6 + (i % 3) * 0.6 }); }
   for (const a of [-1, 1]) { k.cyl(a * 3.3, 0.59, -4.3, 0.05, 1.0, C.dark); k.cyl(a * 3.3, 1.55, -4.3, 0.17, 0.42, 0xffd890, { g: 1, t: "paper" }); o.lamps.push([a * 3.2, 1.8, -4, 0.8]); }
   if (s >= 3) for (let i = 0; i < 6; i++) lantern(k, { lamps: [] }, -3.75 + i * 1.5, h - 1.05, -0.5, 0.15, i % 2 ? 0xff9a6a : 0xffd890, 1.2, h - 0.45);
   if (s >= 5) for (let i = 0; i < 8; i++) k.cut(-3.5 + i, 2.9 + 0.3 * Math.sin(i), -3.4, [[0, 0.16], [0.05, 0.05], [0.16, 0.04], [0.08, -0.04], [0.1, -0.15], [0, -0.09], [-0.1, -0.15], [-0.08, -0.04], [-0.16, 0.04], [-0.05, 0.05]], 0.03, C.gold, { g: 0.8, smooth: false, move: SWING, pivot: [-3.5 + i, h, -3.4] });
@@ -516,10 +516,10 @@ function attic(k, s, o) {
   loft(k, o, 4.6, h, { bare: 1, seed: 2, stairs: 1 });
   k.panel(0, 4.6, Z + 0.03, 2 * X, h - 5, C.white, { t: "books", uv: [4, 1] });
 }
-export const rooms = [cellar, dock, pantry, hall, salon, kitchen, garden, baths, music, attic].map((fn, i) => (k, s, o, sides, alone) => {
+export const rooms = [cellar, dock, pantry, hall, salon, kitchen, garden, baths, music, attic].map((fn, i) => (k, s, o, sides, alone, custom=false) => {
   // Rooms open run-down, and the first three milestones each repair a little.
   const from = k.p.length / 3, lamps = o.lamps.length, w = wear(s);
-  fn(k, s, o);
+  fn(k, s, o, custom);
   dress(k, s, o, i, H[i]);
   ruin(k, o, i, H[i], w);
   age(k, o, from, lamps, w);

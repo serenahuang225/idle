@@ -6,7 +6,7 @@ const carried = (a) => a.gone || a.boating || a.riding;
 // People who hold their place: others walk around them.
 // Someone waiting for the lift stands still, but steps aside when nudged.
 const yields = (a) => a.hold === "line";
-export const settled = (a) => a.act === "watch" || a.act === "helper" || !!a.seat || !!a.hold || (!a.guest && a.act !== "serve" && a.act !== "carry");
+export const settled = (a) => a.act === "watch" || (a.act === "helper" && (!a.helper || !a.steps.length)) || !!a.seat || !!a.hold || (!a.guest && !a.helper && a.act !== "serve" && a.act !== "carry");
 export const touching = (a, b, part = 1) => Math.abs(a.y - b.y) < 1.1 && Math.hypot(a.x - b.x, a.z - b.z) < (girth(a.kind) + girth(b.kind)) * part;
 // How far apart two people keep. Someone sitting tucks in to let others by.
 export const apart = (a, b) => (girth(a.kind) + girth(b.kind)) * (a.seat || b.seat ? 0.8 : 1);

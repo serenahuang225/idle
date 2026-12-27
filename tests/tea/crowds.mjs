@@ -8,6 +8,10 @@ const html = JSON.parse(readFileSync("tea/room.js", "utf8").replace(/^export def
 const [minutes = 6, ...only] = process.argv.slice(2).map(Number), houses = only.length ? only : [0, 1, 2, 3];
 const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 const design = { stages: Array(10).fill(3), flow: 1.5, queue: 0.6, water: 0.5, leaf: 0.5, kinds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17], staff: [{ kind: 1, room: 1, rank: 5 }, { kind: 8, room: 3, rank: 5 }], pay: [], hour: 0, view: { room: 3, zoom: 1, command: 1 }, inset: { top: 0, bottom: 0 } };
+const decorated=process.env.DECORATED==="1";
+if(decorated)design.interiors=design.stages.map((_,i)=>i===3?
+ {items:[1,2],poses:[{x:-2.9,z:-1,angle:0},{x:1.6,z:-1,angle:0}]}:i===4?
+ {items:[1,106,2],poses:[{x:-2.9,z:-1,angle:0},{x:2.9,z:-1,angle:30},{x:0,z:-2,angle:45}]}:null);
 await Promise.all(houses.map(async (house) => {
   const p = await b.newPage({ viewport: { width: 240, height: 300 } }), errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
@@ -26,10 +30,10 @@ await Promise.all(houses.map(async (house) => {
     Object.assign(window, { held: [], since: new Map(), moved: {} });
   });
   await p.waitForTimeout(100);
-  let rides = 0, close = 0;
+  let rides = 0, close = 0;const visits=new Set();
   for (let m = 1; m <= minutes; m++) {
     const now = await p.evaluate(async () => {
-      const rode = new Set(), out = { rides: 0, line: 0, stuck: [], close: 0 };
+      const rode = new Set(), out = { interactions:[], rides: 0, line: 0, stuck: [], close: 0 };
       for (let i = 0; i < 1800; i++) {
         const list = held;
         held = [];
@@ -39,6 +43,13 @@ await Promise.all(houses.map(async (house) => {
           const waiting = {};
           for (const a of tower.actors) {
             const s = a.steps?.[0];
+            if(a.seat?.custom&&!a.gone){
+              if(a.seat.by!==a)throw Error("Double booking");
+              if(a.seat.chair&&a.now.sit>.8||!a.seat.chair&&a.now.work>.6){
+                const event=(a.helper?"helper":"guest")+(a.seat.chair?" sits":" works");
+                if(!out.interactions.includes(event))out.interactions.push(event);
+              }
+            }
             if (!a.guest || a.off || !s) continue;
             if (!since.has(s)) since.set(s, clock);
             if (s.cup && !s.told) { s.told = 1; out.rides++; moved[a.floor] = clock; }
@@ -56,6 +67,7 @@ await Promise.all(houses.map(async (house) => {
       }
       return out;
     });
+    now.interactions.forEach(v=>visits.add(v));
     const where = "house " + house + ", minute " + m;
     assert.deepEqual(now.stuck, [], where);
     assert.ok(now.line < 45, where + ": a lift line stood still for " + now.line.toFixed(0) + "s");
@@ -65,6 +77,10 @@ await Promise.all(houses.map(async (house) => {
     close += now.close / minutes;
   }
   assert.deepEqual(errors, []);
+  if(decorated){
+    console.log(house,[...visits]);
+    for(const action of ["guest sits","helper sits","helper works"])assert.ok(visits.has(action),house+": "+action);
+  }
   console.log("House " + house + ": " + Math.round(rides / minutes) + " rides a minute, " + close.toFixed(2) + " overlaps");
 }));
 await b.close();

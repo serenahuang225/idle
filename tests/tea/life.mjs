@@ -60,3 +60,40 @@ for (const item of [1, 2, 3, 4, 5, 6, 7, 32]) {
   assert.ok(k.p.length && k.p.every(Number.isFinite));
 }
 console.log("Decorating, guest visits, special brews, timed rewards and all four local activities hold");
+const legacyRoom = craft.restore({ homes: [{ rooms: [{ items: [1, 2, 3, 0, 2, 1] }] }] }).homes[0].rooms[0];
+assert.equal(legacyRoom.poses[2].mount, 1);
+assert.equal(legacyRoom.poses[4].z, -3.6);
+const many = {
+  items: Array.from({ length: 17 }, (_, j) => 100 + (j % 12)),
+  poses: Array(17).fill({ x: 0.123, y: 2.41, z: -1.22, angle: 75 }),
+};
+const arranged = restore(JSON.parse(JSON.stringify(craft.arrange(home, 0, many))));
+const design = craft.local(arranged).rooms[0];
+assert.equal(design.items.length, 16);
+assert.equal(design.poses[15].angle, 75);
+assert.equal(design.poses[7].x, 0.123);
+assert.equal(craft.pose({ x: 999, z: -20 }, 0, true).z, -4);
+assert.equal(craft.pose({ x: 999, z: -20 }, 0, true).x, 3.9);
+assert.equal(new Set(craft.collections.flat()).size, 48);
+const { furniture } = await import("../../scenes/tea/furniture.mjs");
+for (const [house, collection] of craft.collections.entries())
+  for (const [index, name] of collection.entries()) {
+    const k = new Kit();
+    furniture(k, house, index, 0x663355, [0xff2266, 0x449999, 0xcc9900]);
+    assert.ok(k.p.length && k.p.every(Number.isFinite), name);
+  }
+// Moving an earlier item must not change another chair's access when saved.
+const { plans, resolve } = await import("../../scenes/tea/layout.mjs");
+const { drawPiece } = await import("../../scenes/tea/atelier.mjs");
+const draft = { items: [1, 2, 106], poses: [16, 1, 2].map((rank) => ({ rank, x: 0, z: -1.2, angle: 30 })) };
+const plan = plans.get("1:0"),
+  first = resolve(plan, draft, drawPiece);
+assert.equal(first.missing.length, 0);
+const saved = craft.local(restore(JSON.parse(JSON.stringify(craft.arrange(home, 0, { ...draft, poses: first.poses })))))
+  .rooms[0];
+const rebuilt = resolve(plan, saved, drawPiece);
+assert.deepEqual(rebuilt.poses.slice(0, 3), first.poses);
+assert.deepEqual(
+  rebuilt.placed.map((t) => t.approach),
+  first.placed.map((t) => t.approach),
+);

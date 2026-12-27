@@ -1,4 +1,5 @@
-import {furnishRoom,spots,curio} from "./atelier.mjs";
+import {plans,resolve} from "./layout.mjs";
+import {furnishRoom,piece,curio,drawPiece} from "./atelier.mjs";
 // The whole tower: stacks the floors, moves the crowd, and handles touch.
 import * as T from "three";
 import { Kit } from "./kit.mjs";
@@ -21,6 +22,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b2440;touch-action:n
 canvas{display:block;touch-action:none}
 #over{position:fixed;inset:0;pointer-events:none;overflow:hidden;font-family:Averia,Georgia,serif;color:#4a2420}
 #over>*{position:absolute;left:0;top:0;will-change:transform}
+.selection{width:54px;height:54px;border:2px dashed #ffe7a4;border-radius:50%;box-shadow:0 0 0 1px #743e29,0 0 9px #ffc35b;margin:-28px 0 0 -28px;pointer-events:none}
 .marker{border:2px solid #572c22;background:#fff1cc;color:#8c2c25;border-radius:24px;pointer-events:auto;cursor:pointer;font: bold 17px Averia,serif;min-width:40px;height:40px;margin:-20px 0 0 -20px;box-shadow:0 3px #602f26}.marker.hot{background:#ffc857}.marker.find{font-size:19px;background:#ffdf96}
 .sign,.coin{transition:opacity .2s}.sign{pointer-events:auto;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .sign b{display:block;min-width:128px;margin:-34px 0 0 -84px;width:168px;box-sizing:border-box;padding:8px 12px 9px;text-align:center;background:#fff3d6;border:2.5px solid #4a2420;border-radius:5px;box-shadow:0 4px 0 #8f2a2a,0 8px 16px #0005;font-size:14px;line-height:1.25;font-weight:400}
@@ -139,12 +141,12 @@ function furnish(i) {
       return vapour();
     }
   }
-  const old = built[i], m = make((k,o)=>{rooms[i](k,stage,o,sidesOf(i),house);furnishRoom(k,i,data.interiors?.[i],data.night,data.season||0,false,data.festive)},i);
+  const old = built[i], m = make((k,o)=>{rooms[i](k,stage,o,sidesOf(i),house,data.interiors?.[i]?.editing||data.interiors?.[i]?.items?.some(Boolean));furnishRoom(k,i,data.interiors?.[i],data.night,data.season||0,false,data.festive,o)},i);
   m.userData.custom=custom(i);
   m.userData.look = lookOf(i);
   m.userData.stage = stage;
   // Where the furniture is, and on the dock, the landing outside as well.
-  maps[i] = chart(i === 1 ? [[m.userData.kit, 0], [land, 6.78]] : [[m.userData.kit, 0]], i === 1 ? -10.9 : -4.45, i === 1);
+  maps[i] = chart(i === 1 ? [[m.userData.kit, 0], [land, 6.78]] : [[m.userData.kit, 0]], i === 1 ? -10.9 : -4.45, i === 1,m.userData.o.objects);
   waits[i] = null;
   m.userData.kit = null;
   for (const s of skins[i] || []) s.material.uniforms.uFade.value = 1 - 0.09 * wear(stage);
@@ -229,7 +231,8 @@ function join(kind, x, y, z, more) {
 }
 const leave = (a) => {
   a.gone = true;
-  if (a.seat) a.seat.by = null;
+  if(a.next?.by===a)a.next.by=null;
+  if (a.seat?.by===a) a.seat.by = null;
   if (a.line) a.line.by = null;
 };
 const guests = kinds.slice(STAFF);
@@ -249,15 +252,43 @@ function staffRoom(i) {
     const a = join(kind, p.x, y + (p.y || 0), p.z, { ry: p.ry, crew: i, size: SIZE * 0.95, cup: n % 2, act: "watch" });
     if (actors.some((b) => b !== a && !b.gone && !b.helper && settled(b) && touching(a, b))) actors.pop();
   });
-  for (const s of o.seats) s.by = null;
-  for (const a of actors) if (a.floor === i && a.seat && !o.seats.includes(a.seat)) a.gone = true;
+  for(const a of actors){
+    if(a.gone)continue;
+    if(a.next?.custom && a.next.room===i && !o.objects?.includes(a.next)){
+      // An edit can remove a reserved chair while its guest is still in the lift.
+      a.steps=a.steps.filter(s=>s.target!==a.next&&s.sit!==a.next);
+      a.next=null;a.seat=null;a.cup=a.lift=0;
+    }
+    if(a.floor===i && a.steps[0]?.way)a.steps[0].key=null;
+  }
+  for(const s of o.seats)if(s.by?.gone)s.by=null;
+  for(const item of o.objects||[])item.room=i;
+  for(const segment of [built[i],...Object.values(arms[i]||{})]){
+    const groups=new Map();
+    for(const item of segment.userData.o.wingObjects||[]){
+      if(!groups.has(item.plan))groups.set(item.plan,[]);
+      groups.get(item.plan).push(item);
+    }
+    for(const [plan,items] of groups){
+      const {mid,scale}=plan;
+      const [x,z]=items[0].approach;
+      join(guests[data.kinds?.[0]??1],mid+x*scale,y,z*scale,
+        {crew:i,act:"watch",size:SIZE*scale,wing:{plan,items,at:0,until:time+1}});
+    }
+  }
+  for (const a of actors) if (a.floor === i && a.seat && !o.seats.includes(a.seat) && !o.objects?.includes(a.seat)) a.gone = true;
   hands();
 }
-// Named helpers stand at the front of whichever room they were given.
+// Helpers return to their station between visits.
 function hands() {
-  for (const a of actors) if (a.helper) a.gone = true;
+  for (const a of actors) if (a.helper) leave(a);
   for (const { kind, room, rank, costume } of data?.staff || [])
-    if (built[room]) clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank,costume, act: "helper", ry: 0.2 }), built[room].userData.o.seats, (x, z) => space_at(maps[room], x, z) >= ROOM);
+    if (built[room]){
+      const a=clear(actors, join(kinds[kind], -1.45 + (kind % 4) * 0.95, base[room], -0.7 - (kind % 2) * 0.4, { helper: 1, rank,costume, floor:room,act: "helper", ry: 0.2 }), built[room].userData.o.seats, (x, z) => space_at(maps[room], x, z) >= ROOM);
+      [a.x,a.z]=nearby(maps[room],a.x,a.z);
+      a.station=[a.x,a.z];
+      a.visitAt=time+1+a.seed*2;
+    }
 }
 const LIFT = 5.5;
 function walkTo(floor, x, z, y) {
@@ -265,6 +296,7 @@ function walkTo(floor, x, z, y) {
 }
 // Baths are climbed into from the closest edge.
 function toSeat(floor, s) {
+  if(s.custom)return [{...walkTo(floor,...s.approach),target:s}];
   const deep = s.soak && maps[floor] && space_at(maps[floor], s.x, s.z) < 0.2;
   return [walkTo(floor, ...(deep ? nearby(maps[floor], s.x, s.z) : [s.x, s.z]))];
 }
@@ -308,7 +340,7 @@ function lineSpot(floor, n) {
 const lines = [], LINE = 4;
 const long = (i) => (lines[i]?.length || 0) >= (i === 1 ? LINE + 2 : LINE);
 function lineUp() {
-  for (let i = 1; i < open; i++) {
+  for (let i = 0; i < open; i++) {
     const waiting = (a) => !a.gone && a.floor === i && a.steps[0]?.ride != null && !a.steps[0].cup, off = (a) => Math.hypot(a.x - 4.6, a.z + 0.6);
     const list = (lines[i] = (lines[i] || []).filter(waiting));
     for (const a of actors) if (a.guest && waiting(a) && !list.includes(a)) list.push(a);
@@ -317,8 +349,11 @@ function lineUp() {
 }
 // Big guests need the places beside them empty.
 const free = (i, big) => {
-  const all = built[i]?.userData.o.seats || [];
-  return all.filter((s) => !s.by && !all.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
+  const o=built[i]?.userData.o;
+  const all=i>=3?(o?.seats||[]):[];
+  const choices=o?.objects?.length?[...all.filter(s=>!s.custom),...o.objects]:all;
+  const staffed=o?.objects?.length&&data.staff?.some(h=>h.room===i);
+  return choices.filter((s) => !s.by && (!staffed||!s.custom||s.chair||s.serviced) && !choices.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
 };
 // How many guests are on their feet in the entry hall.
 const DOCK = 13;
@@ -334,7 +369,7 @@ function huff(a) {
 function plan(a) {
   const steps = [], options = [], big = cast[a.kind].big;
   // A floor whose lift line is long gets no more guests until it clears.
-  if (a.floor !== 1 || !long(1)) for (let i = 3; i < open; i++) if (!long(i) && free(i, big).length) options.push(i);
+  if (a.floor !== 1 || !long(1)) for (let i = 0; i < open; i++) if (!long(i) && free(i, big).length) options.push(i);
   const outside = a.floor === 1 && a.x < -4.7;
   a.wait = null;
   // The whale's guests wait on the landing until there is room inside, and
@@ -356,11 +391,11 @@ function plan(a) {
     }
     steps.push(walkTo(1, 0, -6.4), { end: 1 });
   } else {
-    const seats = free(to, big), s = seats[Math.floor(rand() * seats.length)];
+    const seats = free(to, big), s = seats.find(t=>t.custom&&t.chair)||seats.find(t=>t.custom)||seats[Math.floor(rand() * seats.length)];
     s.by = a;
     a.next = s;
     if (a.floor !== to) steps.push(...exitSeat(a), { ride: to });
-    steps.push(...toSeat(to, s), { sit: s, rest: 9 + rand() * 14 });
+    steps.push(...toSeat(to, s), { sit: s, rest: s.custom ? (s.chair?6:3)+rand()*3 : 9 + rand() * 14 });
   }
   a.steps = steps;
 }
@@ -424,15 +459,67 @@ function vanish(a, dt) {
   a.size = o.size * (1 - k ** (up ? 4 : 2));
   if (k === 1) a.gone = true;
 }
+// Side chambers are separate from the lift. A resident visits the reachable
+// pieces in their chamber, using local coordinates at the wing's scale.
+function visitWing(a,dt){
+ const w=a.wing,{items,plan}=w,{scale,mid}=plan,t=items[w.at];
+ const x=(a.x-mid)/scale,z=a.z/scale;
+ if(w.way?.length){
+   const [tx,tz]=w.way[0],d=Math.hypot(tx-x,tz-z);
+   a.face=Math.atan2(tx-x,tz-z);
+   const f=Math.min(1,dt*1.3/Math.max(d,.001));
+   a.x+=(tx-x)*f*scale;a.z+=(tz-z)*f*scale;a.want={walk:1};
+   if(d<.06)w.way.shift();
+   w.until=time+1;
+   return;
+ }
+ if(!w.rest&&time>=w.until){
+   w.rest=true;w.until=time+6;
+   a.seat=t;t.by=a;
+ }
+ const sit=w.rest&&t.chair;
+ a.face=sit?t.ry:Math.atan2(t.x-x,t.z-z);
+ a.want=sit?{sit:1,sip:Math.sin(time)>0?1:0}:w.rest?{cheer:.6}:{};
+ a.cup=!!sit;
+ a.x=ease(a.x,mid+(sit?t.x:t.approach[0])*scale,dt);
+ a.z=ease(a.z,(sit?t.z:t.approach[1])*scale,dt);
+ a.y=ease(a.y,base[a.crew]+(sit?t.lift*scale:0),dt);
+ if(w.rest&&time>=w.until){
+   t.by=null;a.seat=null;w.rest=false;w.until=time+2;
+   const next=(w.at+1)%items.length;
+   if(next!==w.at){
+     const way=route(plan.walk,...t.approach,...items[next].approach);
+     let [u,v]=t.approach;
+     const clear=way.every(([x,z])=>{
+       const n=Math.ceil(Math.hypot(x-u,z-v)/.08);
+       for(let i=1;i<=n;i++)if(space_at(plan.walk,u+(x-u)*i/n,v+(z-v)*i/n)<.12)return false;
+       u=x;v=z;return true;
+     });
+     if(clear){w.at=next;w.way=[t.approach,...way]}
+   }
+ }
+}
 function act(a, dt) {
   const w = a.want;
-  if (a.act === "helper") {
+  if (a.act === "helper" && !a.steps.length) {
+    if(a.helper && time>=a.visitAt){
+      const options=(built[a.floor]?.userData.o.objects||[]).filter(t=>!t.by);
+      a.visitAt=time+3;
+      if(options.length){
+        const target=options.find(t=>t.chair&&!t.serviced)||options.find(t=>!t.chair&&!t.serviced)||options[(a.rounds||0)%options.length];
+        a.rounds=(a.rounds||0)+1;
+        target.by=a;a.next=target;
+        a.steps=[...toSeat(a.floor,target),{sit:target,rest:3.5},{...walkTo(a.floor,...a.station),back:true},{rest:4,pose:{work:1}}];
+        return;
+      }
+    }
     const c = (time * 0.13 + a.seed) % 1;
     a.want = c < 0.12 ? { cheer: 1 } : c < 0.2 ? { bow: 1 } : c > 0.6 ? { work: 0.7 } : {};
     return;
   }
+  if(a.wing)return visitWing(a,dt);
   if (a.act === "watch") {
-    a.want = { sip: (time * 0.11 + a.seed * 3) % 1 < 0.16 ? 1 : 0, cheer: data?.event?.kind === "festival" ? 1 : 0 };
+    a.want = { sit:a.seat?1:0,sip: (time * 0.11 + a.seed * 3) % 1 < 0.16 ? 1 : 0, cheer: data?.event?.kind === "festival" ? 1 : 0 };
     return;
   }
   if (a.act === "serve" || a.act === "carry") {
@@ -453,7 +540,7 @@ function act(a, dt) {
       }
       a.steps = [walkTo(null, tx, tz), { rest: 1.2 + rand() * 2.2, pose: a.act === "serve" && a.out ? { bow: 0.8, tray: 1 } : { tray: a.act === "serve" ? 1 : 0 } }];
     }
-  } else if (!a.guest) return;
+  } else if (!a.guest&&!a.helper) return;
   const s = a.steps[0];
   w.walk = 0;
   if (!s) return a.guest && plan(a);
@@ -462,6 +549,15 @@ function act(a, dt) {
   if (s.go) {
     const d = Math.hypot(s.go[0] - a.x, s.go[1] - a.z), v = a.speed * hurry(a) * (a.act === "serve" ? 0.8 : 1);
     if (s.floor != null) a.floor = s.floor;
+    if(s.back && time-(s.born??=time)>10)return void a.steps.shift();
+    if(s.target){
+      if(s.target.by!==a||time-(s.born??=time)>12){
+        if(s.target.by===a)s.target.by=null;
+        a.next=null;a.steps.splice(0,2);return;
+      }
+      if(d<.2)return void a.steps.shift();
+      stroll(a,s,...s.go,v,dt);a.want={walk:1};return;
+    }
     // Corners can be cut, and close enough counts when somebody else is there.
     const corner = a.steps[1]?.go || a.steps[1]?.ride != null;
     if (d < (corner ? (a.bumped ? 0.8 : 0.25) : a.bumped ? 0.55 : 0.06) || taken(actors, a, ...s.go)) return void a.steps.shift();
@@ -474,12 +570,16 @@ function act(a, dt) {
       s.at = time;
       if (s.sit) {
         a.seat = s.sit;
-        a.cup = !s.sit.soak;
-        a.lift = (s.sit.y || 0.12);
+        if(a.helper)s.sit.serviced=true;
+        a.cup = !s.sit.soak&&(!s.sit.custom||s.sit.chair);
+        a.lift = s.sit.custom?(s.sit.chair?s.sit.lift:0):(s.sit.y||.12);
       } else if (s.tea) a.cup = 1;
     }
     const p = time - s.at;
-    if (s.sit) {
+    if(s.sit?.custom&&!s.sit.chair){
+      a.face=Math.atan2(s.sit.x-a.x,s.sit.z-a.z);
+      a.want=a.helper?{work:1,bow:.2}:s.sit.id===2||s.sit.id===105?{bow:.65}:{cheer:.65};
+    }else if (s.sit) {
       a.face = s.sit.ry;
       a.x = ease(a.x, s.sit.x, dt);
       a.z = ease(a.z, s.sit.z, dt);
@@ -490,14 +590,15 @@ function act(a, dt) {
     if (s.tea) a.want.sip = (p * 0.22 + a.seed) % 1 < 0.4 ? 1 : 0;
     if (s.stand) a.hold = true;
     // Nobody gets up while the line for the lift is long.
-    if (p > s.rest && a.seat && long(a.floor)) s.rest = p + 1 + rand();
+    if (p > s.rest && a.seat && !a.helper && long(a.floor)) s.rest = p + 1 + rand();
     if (p > s.rest) {
       a.hold = false;
-      const deep = a.seat?.soak && nearby(maps[a.floor], a.x, a.z);
+      const deep = a.seat?.chair?a.seat.approach:a.seat?.soak && nearby(maps[a.floor], a.x, a.z);
       if (a.seat) {
         a.seat.by = null;
+        a.next=null;
         a.seat = null;
-        if (rand() < 0.75) coin(a.x, base[a.floor] + 1.9, a.z, a.floor);
+        if (!a.helper&&rand() < 0.75) coin(a.x, base[a.floor] + 1.9, a.z, a.floor);
       }
       a.cup = 0;
       a.lift = 0;
@@ -1057,10 +1158,8 @@ function overlay() {
  if(trinket&&trinket.userData.kind!==data.find?.kind){toss(trinket);trinket=null}
   for (const [id, p] of pins) if (!p.until) p.live = 0;
   if(data.editor){
- const {room,slot,side,markers}=data.editor
- const wing=side&&spans(room,Math.sign(side)).find(s=>s.place===side)
- const m=wing?(wing.near+wing.far)/2:0,scale=wing?Math.abs(wing.far-wing.near)/9.25:1
- if(markers)spots.forEach(([x,y,z],j)=>pin("slot"+j,"marker"+(slot===j?" hot":""),String(j+1),m+x*scale,base[room]+(y+.36)*scale,z*scale,()=>send({type:"slot",slot:j})))
+    const m=pieces[data.editor.slot];
+    if(m)pin("selected","selection","",m.position.x,m.position.y+.8*m.scale.x,m.position.z);
  }else if(data.find){
  const {i,t,kind}=data.find
  const x=kind%2?-2.7:2.7,y=base[i]
@@ -1195,8 +1294,83 @@ function aim(dt) {
   // The sea sinks away as you climb.
   s.uHorizon.value = 12.5 - 9 * Math.min(1, Math.max(0, (look.y - 3) / 50)) - (1 - look.zoom) * 2;
 }
+// Keep the draft separate from the baked room. Pointer moves only transform a mesh.
+const pieces=[];
+let drag=null,layoutKey=null;
+function syncPieces(editor){
+  if(drag && (!editor||editor.index!==drag.index||editor.items[drag.slot]!==drag.id))drag=null;
+  const {room,side,items=[],slot}=editor||{};
+  let poses=[];
+  if(!editor)layoutKey=null;
+  else{
+    if(built[room]?.userData.look!==lookOf(room))return;
+    const plan=plans.get(room+":"+side);
+    if(!plan)return;
+    const key=JSON.stringify([items,editor.poses,editor.finish,slot]);
+    if(layoutKey===editor.index+key)return;
+    layoutKey=editor.index+key;
+    const result=resolve(plan,editor,drawPiece);
+    poses=result.poses;
+    send({type:"layout",room:editor.index,key,poses,missing:result.missing});
+  }
+  const wing=side&&spans(room,Math.sign(side)).find(s=>s.place===side);
+  const center=wing?(wing.near+wing.far)/2:0,scale=wing?Math.abs(wing.far-wing.near)/9.25:1;
+  for(let n=0;n<Math.max(items.length,pieces.length);n++){
+    const id=items[n],p=poses[n];
+    let m=pieces[n];
+    if(!id||!p){toss(m);pieces[n]=null;continue}
+    const key=[editor.index,id,data.season].join("/");
+    if(m?.userData.key!==key){
+      toss(m);
+      m=pieces[n]=make(k=>piece(k,id,n,data.season));
+      m.userData.key=key;
+      m.userData.kit=null;
+    }
+    if(drag?.mesh===m)continue;
+    m.scale.setScalar(scale);
+    m.position.set(center+p.x*scale,base[room]+p.y*scale,p.z*scale);
+    m.rotation.y=p.angle*Math.PI/180;
+  }
+  pieces.length=items.length;
+}
+function onPlane(e,z){
+  ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cam);
+  return ray.ray.intersectPlane(plane.setComponents(0,0,1,-z),new T.Vector3());
+}
+function grab(e){
+  const ed=data?.editor;
+  if(!ed||fingers.size||drag)return false;
+  onPlane(e,0);
+  let mesh=ray.intersectObjects(pieces.filter(Boolean),false)[0]?.object;
+  let best=32;
+  if(!mesh)for(const m of pieces){
+    if(!m)continue;
+    const q=vec.copy(m.position);q.y+=.8*m.scale.x;q.project(cam);
+    const d=Math.hypot((1+q.x)*innerWidth/2-e.clientX,(1-q.y)*innerHeight/2-e.clientY);
+    if(d<best){mesh=m;best=d}
+  }
+  if(!mesh)return false;
+  spin=flick=0;
+  const slot=pieces.indexOf(mesh),start=onPlane(e,mesh.position.z);
+  if(!start)return false;
+  drag={id:ed.items[slot],pointer:e.pointerId,mesh,start,slot,index:ed.index,origin:mesh.position.clone(),pose:ed.poses[slot]};
+  send({type:"piece",room:ed.index,slot});
+  return true;
+}
+function shiftPiece(e){
+  const {mesh,start,origin,pose}=drag,s=mesh.scale.x;
+  const v=onPlane(e,origin.z);
+  if(!v)return;
+  v.sub(start);
+  const ed=data.editor;
+  const x=Math.max(-3.9,Math.min(3.9,pose.x+v.x/s));
+  const z=Math.max(ed.side?-4:-6,Math.min(-.2,pose.z-v.y/(s*.42)));
+  mesh.position.set(origin.x+(x-pose.x)*s,origin.y,origin.z+(z-pose.z)*s);
+  drag.next={...pose,x,z};
+}
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture?.(e.pointerId);
+  if(grab(e)||drag)return;
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   held = { t: performance.now() };
   spin = 0;
@@ -1204,6 +1378,7 @@ canvas.addEventListener("pointerdown", (e) => {
   flick = 0;
 });
 canvas.addEventListener("pointermove", (e) => {
+  if(drag?.pointer===e.pointerId)return shiftPiece(e);
   const f = fingers.get(e.pointerId);
   if (!f) return;
   const dx = e.clientX - f.x, dy = e.clientY - f.y;
@@ -1237,6 +1412,13 @@ canvas.addEventListener("pointermove", (e) => {
   spin = spin * 0.6 + (round / dt) * 0.4;
 });
 function release(e) {
+  if(drag?.pointer===e.pointerId){
+    const {index,slot,next,mesh,origin}=drag;
+    drag=null;
+    if(next&&e.type==="pointerup"){layoutKey=null;mesh.position.copy(origin);send({type:"piece",room:index,slot,pose:next});}
+    else mesh.position.copy(origin);
+    return;
+  }
   const f = fingers.get(e.pointerId);
   if (!f) return;
   fingers.delete(e.pointerId);
@@ -1337,6 +1519,7 @@ resize();
 window.pulse = (d) => {
   const first = !data, was = data;
   data = d;
+  syncPieces(d.editor);
   shared.uCalm.value = d.still ? 1 : 0;
   over.classList.toggle("still", !!d.still);
   over.style.display = d.photo ? "none" : "";
@@ -1444,6 +1627,7 @@ function loop(now) {
     const [i, s, fresh] = queue.shift(), isNew = !built[i];
     if (lookOf(i) === s) {
       furnish(i);
+      if(data.editor?.room===i)syncPieces(data.editor);
       if (fresh && isNew) for (const m of [built[i], ...Object.values(arms[i] || {})]) m.userData.grow = 0;
     }
     if (!queue.length) {
@@ -1493,24 +1677,25 @@ function loop(now) {
     if (a.off) vanish(a, dt);
     else if (a.fall) drift(a, dt);
     else if (!a.boating || a.steps[0]?.hop) act(a, data.still ? dt * 0.6 : dt);
-    if (a.guest && !a.boating && !(a.steps[0]?.ride != null)) a.y = ease(a.y, base[a.floor] + (a.lift || 0), dt, 9);
+    if ((a.guest||a.helper) && !a.boating && !(a.steps[0]?.ride != null)) a.y = ease(a.y, base[a.floor] + (a.lift || 0), dt, 9);
     a.outside = (a.boating && !a.steps[0]?.hop) || (a.floor === 1 && a.x < -4.7) ? 1 : 0;
     a.light = a.act === "watch" ? 0.86 : 1;
     const joy = a.joy > time
-    if(a.helper&&data.find?.kind===0&&Math.abs(a.y-base[data.find.i])<1){a.want={sip:0};a.ry=.16*Math.sin(time*.9)}
+    if(a.helper&&!a.steps.length&&data.find?.kind===0&&Math.abs(a.y-base[data.find.i])<1){a.want={sip:0};a.ry=.16*Math.sin(time*.9)}
     for (const p of POSES) a.now[p] = ease(a.now[p] || 0, joy ? +(p === "cheer") : (a.want[p] || 0) * (p === "walk" && !a.riding ? Math.min(1, Math.max(0, (a.pace ?? 0) - 0.15) * 3) : 1), dt, p === "sip" ? 4 : 8);
     if (a.face != null) {
       let turn = a.face - a.ry;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       a.ry += turn * (1 - Math.exp(-dt * 8));
     }
-    a.hidden = Math.abs(a.y - look.y) > 16 / look.zoom + 3;
+    a.hidden = Math.abs(a.y - look.y) > 16 / look.zoom + 3 ||
+      (data.editor&&data.editor.room===(a.floor??a.crew) && (data.editor.side ? !!a.wing : Math.abs(a.x)<4.6));
   }
   space(actors, dt);
   // Whatever moved them, nobody ends up inside the furniture.
   for (const a of actors) {
     const map = maps[a.floor ?? a.crew];
-    if (!map || !a.was || a.gone || a.boating || a.riding || a.fall || a.seat || (!a.guest && a.act !== "serve" && a.act !== "carry")) continue;
+    if (!map || !a.was || a.gone || a.boating || a.riding || a.fall || a.seat || (!a.guest && !a.helper && a.act !== "serve" && a.act !== "carry")) continue;
     const [x, z] = bump(map, { x: a.was[0], z: a.was[1] }, a.x, a.z);
     a.x = x;
     a.z = z;

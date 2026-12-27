@@ -4,31 +4,37 @@ import { CLOTH, SWING, LEAF, FIRE } from "./kit.mjs";
 const CELL = 0.1, X0 = -11, Z0 = -7, W = 160, D = 71, SOFT = new Set([CLOTH, SWING, LEAF, FIRE]);
 const at = (x, z) => [Math.floor((x - X0) / CELL), Math.floor((z - Z0) / CELL)];
 const spot = (c, r) => [X0 + (c + 0.5) * CELL, Z0 + (r + 0.5) * CELL];
+export const cellCenter=i=>spot(i%W,Math.floor(i/W));
 export const ROOM = 0.3;
 // Marks the cells under every triangle between the knee and the shoulder.
 // Rugs, cushions, curtains and hanging lamps don't count.
-function mark(solid, kit, y, right) {
+function mark(solid, kit, y, right, fixtures) {
+  const low=fixtures?.14:.3, high=fixtures?1.62:1.1;
   const { p, ix, move } = kit;
   for (let i = 0; i < ix.length; i += 3) {
     const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
     if (SOFT.has(move[ix[i] * 4])) continue;
     const ya = p[a + 1] - y, yb = p[b + 1] - y, yc = p[c + 1] - y;
-    if (Math.max(ya, yb, yc) < 0.3 || Math.min(ya, yb, yc) > 1.1) continue;
+    if (Math.max(ya, yb, yc) < low || Math.min(ya, yb, yc) > high) continue;
     const lo = Math.min(p[a], p[b], p[c]), hi = Math.max(p[a], p[b], p[c]);
     if (hi < X0 || lo > right || Math.max(p[a + 2], p[b + 2], p[c + 2]) < Z0 || Math.min(p[a + 2], p[b + 2], p[c + 2]) > 0) continue;
     const size = Math.max(Math.hypot(p[a] - p[b], ya - yb, p[a + 2] - p[b + 2]), Math.hypot(p[a] - p[c], ya - yc, p[a + 2] - p[c + 2])), n = Math.min(200, Math.ceil(size / 0.07));
     for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
       const f = u / n, g = v / n, e = 1 - f - g, yy = ya * e + yb * f + yc * g;
-      if (yy < 0.3 || yy > 1.1) continue;
+      if (yy < low || yy > high) continue;
       const x = p[a] * e + p[b] * f + p[c] * g, [q, r] = at(x, p[a + 2] * e + p[b + 2] * f + p[c + 2] * g);
       if (x < right && q >= 0 && q < W && r >= 0 && r < D) solid[r * W + q] = 1;
     }
   }
 }
 // `kits` is a list of [shapes, height of the floor in those shapes].
-export function ground(kits, left, door) {
+export function ground(kits, left, door, objects=[],fixtures=false) {
   const solid = new Uint8Array(W * D), far = new Float32Array(W * D);
-  for (const [kit, y] of kits) mark(solid, kit, y, 4.4);
+  for (const [kit, y] of kits) mark(solid, kit, y, 4.4,fixtures);
+  for(const {box} of objects){
+    const [l,b]=at(box.l,box.b),[h,f]=at(box.r,box.f);
+    for(let r=b;r<=f;r++)for(let c=l;c<=h;c++)solid[r*W+c]=1;
+  }
   for (let r = 0; r < D; r++) for (let c = 0; c < W; c++) {
     const [x] = spot(c, r);
     if (x < left || x > 4.95 || (x < -4.7 && r < 22)) solid[r * W + c] = 1;

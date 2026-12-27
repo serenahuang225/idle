@@ -91,7 +91,7 @@ export function wings(k, o, i, H, sides = [], only = 0) {
     for (const { place, near, far, last } of row) {
       const { level = 3, kind = -1 } = sides.find((s) => s?.place === place) || {}, w0 = wear(level), from = k.p.length / 3, lit = o.lamps.length;
       const decor=sides.find(s=>s.place===place)?.decor;
-      if(decor) k.at((near+far)/2,0,0,0,Math.abs(far-near)/9.25,()=>furnishRoom(k,i,decor,false,0,true))
+
       const w = Math.abs(far - near), mid = (near + far) / 2, step = Math.abs(place) - 1;
       for (let s = 0; s < storeys; s++) {
         const y = s * h, n = i * 7 + s * 3 + (side > 0 ? 2 : 0) + step * 11, rooms = w > 4.4 ? 2 : 1, cw = w / rooms;
@@ -134,6 +134,10 @@ export function wings(k, o, i, H, sides = [], only = 0) {
       // Banners hung from the outer eaves.
       if (last && level && i % 2 === 0) cloth(k, far + side * 0.45, H - 0.75, 0.55, 0.62, Math.min(3.4, H * 0.5), pick(["noren", "waves", "indigo"], i), C.white, { uv: [1, 2] });
       age(k, o, from, lit, w0);
+      if(decor){
+        const scale=w/9.25;
+        k.at(mid,0,0,0,scale,()=>furnishRoom(k,i,decor,false,0,true,false,o,{mid,scale,from,place}));
+      }
     }
     // Bridges cross to the right wing behind the teacup lift.
     if (side > 0) {

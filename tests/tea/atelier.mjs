@@ -48,9 +48,27 @@ try {
   await press("Floors");
   await press("Decorate");
   await press("Star lilies");
-  await press("2 Right nook");
+  await snap("placing");
+  const frame = p.frames()[1];
+  await frame.waitForFunction(() => window.tower.pins("selection").length > 0);
+  const [x, y] = await frame.evaluate(() => window.tower.pins("selection")[0]);
+  const mobile = await p.context().newCDPSession(p);
+  const touch = (type, touchPoints) => mobile.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", [{ x, y: y + 22 }]);
+  for (let i = 1; i <= 10; i++) await touch("touchMove", [{ x: x + i * 6, y: y + 22 - i * 7 }]);
+  await touch("touchEnd", []);
+  await press("↷ 15°");
+  await press("Farther");
   await press("Cloud cushion");
-  await press("Lights");
+  await press("Eclipse gate");
+  for (const tab of ["Wall", "Floor", "Eaves", "Lights"]) {
+    await press(tab);
+    const sample = p.getByRole("button", {name:"Aurora",exact:true});
+    assert.equal(await sample.innerText(), "");
+    await sample.locator("img").first().waitFor({state:"attached"});
+    await p.waitForFunction(()=>[...document.images].some(img=>img.src.includes("samples-3")&&img.naturalWidth===1024));
+    if(tab==="Wall")await snap("wall-samples");
+  }
   await press("Aurora");
   await snap("decorating");
   await press("Save");
@@ -71,6 +89,10 @@ try {
   await p.waitForFunction(() => JSON.parse(localStorage.steep1).life.outfits[0] === 2);
   const r = await p.evaluate(() => JSON.parse(localStorage.steep1).life.homes[3]);
   assert.deepEqual(r.rooms[1].items.slice(0, 2), [2, 1]);
+  assert.equal(r.rooms[1].items[2], 100);
+  const pose = r.rooms[1].poses[0];
+  assert.equal(pose.angle, 15);
+  assert.ok(pose.y <= 0.01 && pose.z < -1, JSON.stringify(pose));
   assert.equal(r.step, 1);
   assert.deepEqual(errors, []);
   console.log("Inn, decoration, travel activities, recipes and outfits work");

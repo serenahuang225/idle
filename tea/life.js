@@ -36,7 +36,105 @@ const themes = [
 ];
 const seasons = ["Spring", "Summer", "Autumn", "Winter"],
   ingredients = ["Cherry dew", "Peach", "Chestnut", "Ginger"];
-const slots = ["Left nook", "Right nook", "Left hook", "Right hook", "Gallery left", "Gallery right"];
+const capacity = 16;
+const collections = [
+  [
+    "Moon gate",
+    "Bamboo grove",
+    "Tea trolley",
+    "Silk parasol",
+    "Lacquer chest",
+    "Plum bonsai",
+    "Drum stool",
+    "Pagoda shrine",
+    "Scroll rack",
+    "Koi pool",
+    "Dim sum tower",
+    "Paper fan",
+  ],
+  [
+    "Stone hearth",
+    "Snow pine",
+    "Cocoa cart",
+    "Pair of skis",
+    "Log pile",
+    "Ice spires",
+    "Fleece bench",
+    "Cuckoo clock",
+    "Snowman",
+    "Copper bath",
+    "Sled",
+    "Cabin lantern",
+  ],
+  [
+    "Ship wheel",
+    "Reef coral",
+    "Pearl oyster",
+    "Surfboard",
+    "Pirate chest",
+    "Coconut palm",
+    "Deck chair",
+    "Lighthouse",
+    "Sailboat",
+    "Tide pool",
+    "Buoy stack",
+    "Anchor",
+  ],
+  [
+    "Eclipse gate",
+    "Star crystals",
+    "Potion desk",
+    "Comet harp",
+    "Spell library",
+    "Dream tree",
+    "Cloud throne",
+    "Star telescope",
+    "Floating books",
+    "Scrying pool",
+    "Planet mobile",
+    "Spirit mirror",
+  ],
+];
+const legacy = [
+  [-3.55, 0.25, -0.59],
+  [3.55, 0.25, -0.59],
+  [-2.38, 4.1, -0.2],
+  [2.38, 4.1, -0.2],
+  [-2.2, 1.5, -3.6],
+  [2.2, 1.5, -3.6],
+];
+function pose(v, n, side) {
+  const [x, y, z] = legacy[n] || [0, 0.07, -1];
+  const clamp = (a, l, h, d) => (Number.isFinite(a) ? Math.min(h, Math.max(l, a)) : d);
+  return {
+    x: clamp(v?.x, -3.9, 3.9, x),
+    y: clamp(v?.y, -0.5, 15, y),
+    z: clamp(v?.z, side ? -4 : -6, -0.2, z),
+    angle: clamp(v?.angle, -360, 360, x < 0 ? 17 : -17),
+    rank: Number.isInteger(v?.rank) ? integer(v.rank, capacity) : n,
+    mount: v ? integer(v.mount, 2) : n < 2 || n >= 6 ? 0 : n < 4 ? 1 : 2,
+  };
+}
+function layout(r, side) {
+  const length = Math.min(capacity, Math.max(6, Array.isArray(r.items) ? r.items.length : 0));
+  const items = Array.from({ length }, (_, n) => {
+    const id = integer(r.items?.[n], 111);
+    return id >= 100 || id <= 6 + keepsakes.length ? id : 0;
+  });
+  return {
+    items,
+    poses: items.map((id, n) => (id ? pose(r.poses?.[n], n, side) : null)),
+  };
+}
+function arrange(g, i, r) {
+  const h = local(g),
+    old = h.rooms[i];
+  if (!old || !(i >= 10 ? g.sides[i - 10] : g.levels[i])) return g;
+  const next = layout(r, i >= 10);
+  if (next.items.some((id, n) => id !== old.items[n] && !unlocked(g, id))) return g;
+  return update(g, { rooms: put(h.rooms, i, { ...old, ...next }) });
+}
+
 const surprises = [
   "Wake a sleepy helper",
   "Catch the pastry thief",
@@ -64,8 +162,16 @@ function surprise(g) {
   if (kind === 0 && !g.helpers.some((at) => at != null && at >= 0 && Math.floor(at / 10) === g.house)) kind = 2;
   if (kind === 4 && !night(g)) kind = 3;
   const i =
-    kind === 0 ? g.helpers.find((at) => at != null && at >= 0 && Math.floor(at / 10) === g.house) % 10 : 1 + (t % (n - 1));
-  return { kind, i, t, title: kind === 6 ? "Meet the " + rarities[g.house] : surprises[kind], done: local(g).last === t };
+    kind === 0
+      ? g.helpers.find((at) => at != null && at >= 0 && Math.floor(at / 10) === g.house) % 10
+      : 1 + (t % (n - 1));
+  return {
+    kind,
+    i,
+    t,
+    title: kind === 6 ? "Meet the " + rarities[g.house] : surprises[kind],
+    done: local(g).last === t,
+  };
 }
 const local = (g) => g.life.homes[g.house];
 const actions = [
@@ -96,7 +202,7 @@ function restore(raw = {}) {
       const r = h.rooms?.[i] || {};
       return {
         ...Object.fromEntries(types.map((k) => [k, integer(r[k], 3)])),
-        items: slots.map((_, n) => integer(r.items?.[n], 6 + keepsakes.length)),
+        ...layout(r, i >= 10),
       };
     });
     return {
@@ -131,7 +237,7 @@ const put = (a, i, v) => a.map((old, k) => (i === k ? v : old));
 const write = (g, delta) => ({ ...g, life: { ...g.life, ...delta } });
 const update = (g, delta) => write(g, { homes: put(g.life.homes, g.house, { ...local(g), ...delta }) });
 function unlocked(g, id) {
-  if (id <= 3) return true;
+  if (id <= 3 || (id >= 100 && id < 112)) return true;
   if (id > 6) return g.shown.includes(id - 7);
   return (
     !!(g.life.purchases[g.house] & (1 << (id - 4))) ||
@@ -146,7 +252,8 @@ function decorate(g, i, key, value) {
     r = h.rooms[i];
   let changed;
   if (types.includes(key) && value <= 3) changed = { ...r, [key]: value };
-  else if (Number.isInteger(key) && slots[key] && unlocked(g, value)) changed = { ...r, items: put(r.items, key, value) };
+  else if (Number.isInteger(key) && key >= 0 && key < capacity && unlocked(g, value))
+    changed = { ...r, items: put(r.items, key, value) };
   else return g;
   return update(g, { rooms: put(h.rooms, i, changed) });
 }
@@ -179,7 +286,10 @@ function meet(g, k) {
   const b = birthday(g, k) && l.birthdays[k] !== day(g),
     favorite = g.tea === guests[k][3];
   const next = write(
-    { ...g, hearts: put(g.hearts, k, g.hearts[k] + (b ? 25 : favorite ? 12 : 4)) },
+    {
+      ...g,
+      hearts: put(g.hearts, k, g.hearts[k] + (b ? 25 : favorite ? 12 : 4)),
+    },
     {
       visits: put(l.visits, k, l.visits[k] + 1),
       met: put(l.met, k, g.stamp + 60000),
@@ -200,7 +310,11 @@ function discover(g, t) {
   const a = surprise(g);
   if (a.done || t !== a.t) return g;
   return reward(
-    update(g, { last: t, rare: local(g).rare + +(a.kind === 6), bonus: Math.max(g.stamp + 30000, local(g).bonus) }),
+    update(g, {
+      last: t,
+      rare: local(g).rare + +(a.kind === 6),
+      bonus: Math.max(g.stamp + 30000, local(g).bonus),
+    }),
     a.kind === 6 ? 45 : 12,
     a.kind === 6 ? 3 : 1,
   );
@@ -211,7 +325,12 @@ function activity(g) {
   if (why) return g.house === 1 && h.step === 2 && !heat(g) ? update(g, { step: 1 }) : g;
   if (h.step === 2)
     return reward(
-      update(g, { step: 0, cool: g.stamp + 120000, rounds: h.rounds + 1, bonus: Math.max(g.stamp + 60000, h.bonus) }),
+      update(g, {
+        step: 0,
+        cool: g.stamp + 120000,
+        rounds: h.rounds + 1,
+        bonus: Math.max(g.stamp + 60000, h.bonus),
+      }),
       45,
       3,
     );
@@ -233,7 +352,11 @@ function brew(g, id, temp, ingredient, name) {
     title = typeof name === "string" ? name.trim().slice(0, 22) : "";
   return reward(
     update(
-      { ...g, tea: id, counts: { ...g.counts, poured: g.counts.poured + +(g.tea !== id) } },
+      {
+        ...g,
+        tea: id,
+        counts: { ...g.counts, poured: g.counts.poured + +(g.tea !== id) },
+      },
       {
         name: title || theme(g).signature,
         recipe: id + 1,
@@ -251,22 +374,14 @@ function feast(g) {
   if (!holiday(g) || local(g).holiday === day(g)) return g;
   return reward(update(g, { holiday: day(g), bonus: g.stamp + 90000 }), 90, 5);
 }
-function selectSpot(draft, slot) {
-  const { moving, r } = draft;
-  const next = { ...draft, moving: null, slot, locked: 0, markers: true };
-  if (moving != null) {
-    const items = r.items.slice();
-    [items[slot], items[moving]] = [items[moving], items[slot]];
-    next.r = { ...r, items };
-    next.markers = false;
-  }
-  return next;
-}
 module.exports = {
-  selectSpot,
+  arrange,
+  collections,
+  capacity,
+  pose,
   themes,
   theme,
-  slots,
+
   types,
   season,
   seasons,

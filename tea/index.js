@@ -118,7 +118,7 @@ function Game() {
   }
   function edit(i){
    const wing=i>=10?sides[i-10]:null;
-   change({room:i,slot:0,r:life.local(g).rooms[i],unlock:[],locked:0})
+   change({room:i,slot:life.local(g).rooms[i].items.findIndex(Boolean),r:life.local(g).rooms[i],unlock:[],locked:0})
    open(null);stage("design");look(wing?wing[1]:i,1,wing?{side:wing[2]}:{})
   }
   function leaveStudio(){change(null);stage(null)}
@@ -126,7 +126,7 @@ function Game() {
    run(x=>{
     let s=draft.unlock.reduce((v,id)=>life.purchase(v,id),x)
     for(const k of life.types)s=life.decorate(s,draft.room,k,draft.r[k])
-    draft.r.items.forEach((id,j)=>{s=life.decorate(s,draft.room,j,id)})
+    s=life.arrange(s,draft.room,draft.r)
     return s
    },"build")
    leaveStudio()
@@ -393,7 +393,23 @@ function Game() {
     if (msg.type === "photo") return developed(msg);
     // The player dragged the view to another room.
     if (msg.type === "here") return move((v) => ({ ...v, at: { room: msg.room, side: msg.side } }));
-    if(scene==="design"&&msg.type==="slot"&&life.slots[msg.slot]){change(d=>life.selectSpot(d,msg.slot));return}
+    if(scene==="design"&&msg.type==="layout"){
+      change(d=>{
+       if(!d||msg.room!==d.room||msg.key!==JSON.stringify([d.r.items,d.r.poses,d.r.floor,d.slot]))return d
+       const poses=d.r.poses.map((p,i)=>msg.poses[i]||p)
+       const r={...d.r,poses}
+       return {...d,r,checked:JSON.stringify([r.items,r.poses,r.floor]),missing:msg.missing}
+      })
+      return
+    }
+    if(scene==="design"&&msg.type==="piece"){
+      change(d=>{
+        if(!d||msg.room!==d.room||!Number.isInteger(msg.slot)||!d.r.items[msg.slot])return d
+        const poses=d.r.poses.slice()
+        if(msg.pose)poses[msg.slot]=life.pose({...msg.pose,rank:life.capacity},msg.slot,d.room>=10)
+        return {...d,slot:msg.slot,locked:0,r:{...d.r,poses}}
+      });return
+    }
     if (scene) return;
     if(msg.type==="discover"){
       const a=life.surprise(g)
@@ -463,13 +479,14 @@ function Game() {
   const clear = aside ? { top: 0, bottom: rail && base + rail + 8, left: span + 24, right: 0 } : land ? { top: 0, bottom: base + bar + 16 + (rail && rail + 24), left: column + 24, right: knobs.width + 24 }
     : { top: top + tall, bottom: under + sheet + (perch && perch + 10 + lift), left: 0, right: stack ? knobs.width + 18 : 0 };
   const editing=scene==="design"&&draft,find=life.surprise(g),home=life.local(g)
+  const preview=editing?{...draft.r,items:[],poses:[],editing:true}:null
   const design = {
-    interiors:home.rooms.slice(0,10).map((r,i)=>editing&&i===draft.room?draft.r:r),
-    season:life.season(g),festive:life.holiday(g),night:life.night(g),editor:editing?{room:draft.room<10?draft.room:sides[draft.room-10][1],side:draft.room<10?0:sides[draft.room-10][2],slot:draft.slot,markers:draft.markers!==false}:null,
+    interiors:home.rooms.slice(0,10).map((r,i)=>editing&&i===draft.room?preview:r),
+    season:life.season(g),festive:life.holiday(g),night:life.night(g),editor:editing?{room:draft.room<10?draft.room:sides[draft.room-10][1],side:draft.room<10?0:sides[draft.room-10][2],slot:draft.slot,index:draft.room,finish:draft.r.floor,items:draft.r.items,poses:draft.r.poses}:null,
     find:!scene&&!panel&&!find.done&&!view.all&&!view.shut?find:null,
     clear,
     stages: g.levels.map((l) => (l ? game.stage(l) : -1)),
-    sides: rooms.map((_, i) => sides.flatMap((s, k) => (s[1] === i ? [{ place: s[2], level: g.sides[k], kind: s[3],decor:g.sides[k]?(editing&&draft.room===k+10?draft.r:home.rooms[k+10]):null }] : []))),
+    sides: rooms.map((_, i) => sides.flatMap((s, k) => (s[1] === i ? [{ place: s[2], level: g.sides[k], kind: s[3],decor:g.sides[k]?(editing&&draft.room===k+10?preview:home.rooms[k+10]):null }] : []))),
     flow: game.flow(g), queue: game.backlog(g, 1), water: game.backlog(g, 0), leaf: game.backlog(g, 2),
     // Guests who live nearby come more often.
     kinds: game.visitors(g).filter((k) => !game.HONORED.includes(k)).flatMap((k) => (g.house && guests[k][5] === g.house ? [k, k, k] : [k])),
@@ -623,7 +640,7 @@ function Game() {
       {land && !scene && <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", right: 16, bottom: base + bar + 16 }}>{floats}</V>}
       {land && rail > 0 && <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", left: panel ? column + 24 : 100, right: 100, bottom: base + bar + 30, alignItems: "center" }}>{arrows}</V>}
       {aside && rail > 0 && <V pointerEvents="box-none" aria-hidden={covered} style={{ position: "absolute", right: 12, bottom: base }}>{arrows}</V>}
-      {editing&&<Studio top={top} base={base} g={draft.unlock.reduce((s,id)=>life.purchase(s,id),g)} draft={draft} change={change} save={storeRoom} cancel={leaveStudio}/>}
+      {editing&&<Studio top={top} base={base} g={g} draft={draft} change={change} save={storeRoom} cancel={leaveStudio}/>}
       {scene==="quiet"&&<V style={{position:"absolute",right:12,top,opacity:.75}}><Button quiet title="Return" press={()=>stage(null)}/></V>}
       {scene === "photo" && <V style={fill} pointerEvents="box-none" aria-hidden={busy}><PhotoMode memories={memories} shut={view.shut} act={photo} note={note} /></V>}
       {scene === "book" && <Book memories={memories} still={still} play={play} close={() => stage(null)} camera={() => stage("photo")} />}
