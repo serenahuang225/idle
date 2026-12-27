@@ -353,7 +353,7 @@ const free = (i, big) => {
   const all=i>=3?(o?.seats||[]):[];
   const choices=o?.objects?.length?[...all.filter(s=>!s.custom),...o.objects]:all;
   const staffed=o?.objects?.length&&data.staff?.some(h=>h.room===i);
-  return choices.filter((s) => !s.by && (!staffed||!s.custom||s.chair||s.serviced) && !choices.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
+  return choices.filter((s) => !s.by && !actors.some(a=>!a.gone && a.helper && a.floor===i && Math.hypot(a.x-s.x,a.z-s.z)<.9) && (!staffed||!s.custom||s.chair||s.serviced) && !choices.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
 };
 // How many guests are on their feet in the entry hall.
 const DOCK = 13;
@@ -403,16 +403,16 @@ function exitSeat(a) {
   return [];
 }
 // Everyone standing still on this floor, and how close this walker can pass.
-const standing = (a) => actors.flatMap((b) => (b !== a && !b.gone && !b.riding && !b.boating && settled(b) && Math.abs(b.y - a.y) < 1 ? [{ x: b.x, z: b.z, r: apart(a, b) - 0.06 }] : []));
+const standing = (a, blocked) => actors.flatMap((b) => (b !== a && !b.gone && !b.riding && !b.boating && (settled(b) || (blocked && b.pace<.25)) && Math.abs(b.y - a.y) < 1 ? [{ x: b.x, z: b.z, r: apart(a, b) - 0.06 }] : []));
 // One stride towards a spot. Returns how long it has been since they got closer.
 function stroll(a, s, x, z, v, dt) {
   // Plan a way around the furniture, and again if the crowd pushed them off it.
   const map = maps[a.floor ?? a.crew], key = x + "," + z, lost = s.way?.length && Math.hypot(s.way[0][0] - a.x, s.way[0][1] - a.z) > (s.leg || 0) + 0.7;
   // Held up for a while: look again, because the people in the way have changed.
-  const again = s.key === key && time - (s.since ?? time) > 1.8 && time - (s.routed || 0) > 2.5;
+  const again = s.key === key && time - (s.since ?? time) > 1.1 && time - (s.routed || 0) > 1.65;
   if (map && (s.key !== key || lost || again)) {
     s.late = again ? time - s.since + (s.late || 0) : 0;
-    Object.assign(s, { key, way: route(map, a.x, a.z, x, z, standing(a), -0.05 - wide(a.kind)), best: 99, leg: null, routed: time });
+    Object.assign(s, { key, way: route(map, a.x, a.z, x, z, standing(a,again), -0.05 - wide(a.kind)), best: 99, leg: null, routed: time });
   }
   while (s.way?.length > 1 && Math.hypot(s.way[0][0] - a.x, s.way[0][1] - a.z) < 0.3) { s.way.shift(); s.best = 99; s.leg = null; }
   const last = !s.way || s.way.length < 2;
@@ -421,15 +421,15 @@ function stroll(a, s, x, z, v, dt) {
   s.leg ??= d;
   if (!(d > (s.best ?? 99) - 0.05)) { if (s.best !== 99) s.late = 0; Object.assign(s, { best: d, since: time }); }
   const late = time - s.since + (s.late || 0);
-  // Held up: try the other side, and squeeze past if that doesn't help.
+  // Held up: try approaching on the other side.
   if (late > 0.9 && time - Math.max(s.since, s.tried || 0) > 0.9) {
     s.tried = time;
     a.side = -(a.side || 1);
     a.turnaway = -(a.turnaway || 1);
   }
-  a.tight = Math.min(a.tight || 1, 1 - 0.16 * Math.min(1, Math.max(0, (late - 1.5) / 2)) - 0.34 * Math.min(1, Math.max(0, (late - 4) / 3)));
+  a.detour=late>.45;
   // Behind somebody going the same way, match their pace instead of weaving.
-  const way = steer(actors, a, x, z, dt), m = Math.min(d, v * dt * (a.behind ? 0.55 : 1));
+  const way = steer(actors, a, x, z, dt, (px,pz)=>!map || space_at(map,px,pz)>=.2), m = Math.min(d, v * dt * a.throttle);
   a.x += Math.sin(way) * m;
   a.z += Math.cos(way) * m;
   if (a.pace > 0.3 || late < 0.3) a.face = way;
@@ -567,6 +567,24 @@ function act(a, dt) {
   else if (s.end) leave(a);
   else if (s.rest != null) {
     if (!s.at) {
+      // A reservation is not permission to cross another guest to sit down.
+      // Wait for a clear approach. Release it if the aisle stays blocked.
+      if (s.sit && (!s.sit.custom || s.sit.chair)) {
+        const chair=s.sit, dx=chair.x-a.x, dz=chair.z-a.z;
+        const blocked=actors.some(b=>{
+          if(b===a||b.gone||b.boating||b.riding||Math.abs(a.y-b.y)>=1.1)return false;
+          const t=Math.max(0,Math.min(1,((b.x-a.x)*dx+(b.z-a.z)*dz)/(dx*dx+dz*dz||1)));
+          return Math.hypot(a.x+t*dx-b.x,a.z+t*dz-b.z)<apart(a,b)*.84;
+        });
+        if(blocked){
+          a.want={};a.face=Math.atan2(dx,dz);
+          if(time-(s.waiting??=time)>3){
+            if(chair.by===a)chair.by=null;
+            a.next=null;a.steps.shift();
+          }
+          return;
+        }
+      }
       s.at = time;
       if (s.sit) {
         a.seat = s.sit;
@@ -624,12 +642,14 @@ function act(a, dt) {
       a.line = ahead;
     }
     const d = Math.hypot(s.line.x - a.x, s.line.z - a.z);
-    a.hold = d <= (a.hold ? 0.35 : 0.07) && "line";
+    // Approach the counter from either side if the exact queue mark is occupied.
+    const served = !n && d < .85 && time - s.at > 1.2;
+    a.hold = (served || d <= (a.hold ? 0.44 : 0.19)) && "line";
     if (!a.hold) {
       if (s.to !== s.line) Object.assign(s, { to: s.line, best: 99, at: time, born: time });
       stroll(a, s, s.line.x, s.line.z, a.speed * hurry(a), dt);
       a.want = { walk: 1 };
-      if (d > 0.6) s.at = time;
+      if (d > 0.85) s.at = time;
     } else {
       a.face = 2.4;
       a.want = { bow: n === 0 && time - s.at < 0.9 ? 1 : 0 };
@@ -653,7 +673,7 @@ function ride(a, s, dt) {
     // The person nearest the lift goes first, once the landing is clear.
     const n = Math.max(0, lines[a.floor]?.indexOf(a) ?? 0), up = base[s.ride] > a.y, cup = cups.find((c) => !c.by);
     const clear = !n && cup && !cups.some((c) => c.by && c.up === up && Math.abs(c.y - a.y) < GAP) && !actors.some((o) => o !== a && !o.gone && o.riding && Math.abs(o.y - a.y) < 1 && o.x < LIFT - 0.05);
-    const [lx, lz] = lineSpot(a.floor, n), off = Math.hypot(lx - a.x, lz - a.z);
+    const [lx, lz] = !n && clear ? [4.55,-.75] : lineSpot(a.floor, n), off = Math.hypot(lx - a.x, lz - a.z);
     a.hold = off < (a.hold ? 0.4 : 0.12) && "line";
     if (!a.hold) {
       stroll(a, s, lx, lz, a.speed * hurry(a), dt);
@@ -675,7 +695,7 @@ function ride(a, s, dt) {
     const k = Math.min(1, s.t / s.last);
     a.x = s.x + (LIFT - s.x) * k;
     a.z = s.z + (lane - s.z) * k;
-    a.y = s.from + 0.2 * k + Math.sin(k * Math.PI) * (0.25 + s.last * 0.6);
+    a.y = s.from + 0.2 * k + Math.sin(k * Math.PI) * (0.4 + s.last * 1.05);
     a.face = Math.PI / 2;
     c.y = s.from;
     a.want = { walk: k < 1 ? 0.6 : 0 };
@@ -698,7 +718,7 @@ function ride(a, s, dt) {
     const [ox, oz] = s.out, far = Math.hypot(ox - LIFT, oz - lane), k = Math.min(1, s.off / (0.4 + 0.17 * far));
     a.x = LIFT + (ox - LIFT) * k;
     a.z = lane + (oz - lane) * k;
-    a.y = to + 0.2 * (1 - k) + Math.sin(k * Math.PI) * (0.25 + 0.14 * far);
+    a.y = to + 0.2 * (1 - k) + Math.sin(k * Math.PI) * (0.48 + 0.38 * far);
     a.face = Math.atan2(ox - LIFT, oz - lane);
     a.want = { walk: 0.6 };
     if (k === 1) {
@@ -713,6 +733,8 @@ function ride(a, s, dt) {
 // The first free place beside the lift. `any` settles for the closest.
 const HOP = 2.9, OUT = [[4.5, -0.6], [4.4, -1.6], [3.5, -0.75], [4.4, -2.6], [3.5, -1.7], [2.6, -0.75]];
 function stepOut(a, floor, y, any) {
+  // Board and disembark in turn rather than crossing at the lip of the cup.
+  if(actors.some(b=>b!==a&&b.riding&&!b.gone&&b.x<LIFT-.05&&Math.abs(b.y-y)<1.35))return null;
   const map = maps[floor], fits = OUT.filter(([x, z]) => z < -0.05 - wide(a.kind) + 0.2 && (!map || space_at(map, x, z) >= 0.2));
   return fits.find(([x, z]) => !actors.some((o) => o !== a && !o.gone && !o.boating && Math.abs(o.y - y) < 1 && Math.hypot((o.steps[0]?.out?.[0] ?? o.x) - x, (o.steps[0]?.out?.[1] ?? o.z) - z) < apart(a, o))) || (any && (fits[0] || OUT[0])) || null;
 }
@@ -1673,7 +1695,6 @@ function loop(now) {
       continue;
     }
     a.was = [a.x, a.z];
-    a.tight = Math.min(1, (a.tight || 1) + dt * 0.3);
     if (a.off) vanish(a, dt);
     else if (a.fall) drift(a, dt);
     else if (!a.boating || a.steps[0]?.hop) act(a, data.still ? dt * 0.6 : dt);
@@ -1691,17 +1712,16 @@ function loop(now) {
     a.hidden = Math.abs(a.y - look.y) > 16 / look.zoom + 3 ||
       (data.editor&&data.editor.room===(a.floor??a.crew) && (data.editor.side ? !!a.wing : Math.abs(a.x)<4.6));
   }
-  space(actors, dt);
-  // Whatever moved them, nobody ends up inside the furniture.
-  for (const a of actors) {
+  // Check the furniture after each adjustment, so a wall cannot push someone back into a neighbor.
+  space(actors, dt, (a,pass)=>{
     const map = maps[a.floor ?? a.crew];
-    if (!map || !a.was || a.gone || a.boating || a.riding || a.fall || a.seat || (!a.guest && !a.helper && a.act !== "serve" && a.act !== "carry")) continue;
+    if (!map || !a.was || a.gone || a.boating || a.riding || a.fall || a.seat || (!a.guest && !a.helper && a.act !== "serve" && a.act !== "carry")) return;
     const [x, z] = bump(map, { x: a.was[0], z: a.was[1] }, a.x, a.z);
     a.x = x;
     a.z = z;
     // Anyone left standing too close is eased out.
-    if (space_at(map, x, z) < 0.05) { const [fx, fz] = nearby(map, x, z, 0.14), d = Math.hypot(fx - x, fz - z) || 1, m = Math.min(d, dt * 1.4); a.x += ((fx - x) / d) * m; a.z += ((fz - z) / d) * m; }
-  }
+    if (!pass && space_at(map, x, z) < 0.05) { const [fx, fz] = nearby(map, x, z, 0.14), d = Math.hypot(fx - x, fz - z) || 1, m = Math.min(d, dt * 1.4); a.x += ((fx - x) / d) * m; a.z += ((fz - z) / d) * m; }
+  });
   // Legs move only as far as the body really went.
   for (const a of actors) {
     if (a.riding || a.boating || a.fall || !a.was) continue;
@@ -1780,6 +1800,14 @@ function loop(now) {
     }
   }
 }
-window.tower = { leaks: () => leaks.filter((l) => l.group.visible && !l.mended).map((l) => { vec.set(l.x, base[l.room] + 0.4, l.z).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }), star: () => star && [star.x, star.y + 1, star.z], pins: (cls) => [...pins.values()].filter((p) => p.cls === cls && p.el.style.visibility !== "hidden").map((p) => [p.sx, p.sy - 22]), get zoom() { return look.zoom; }, lights: () => treats.map((t) => [t.sx, t.sy]), inside() { return actors.filter((a) => !a.gone && !a.boating && !a.riding && !a.fall && !a.seat && a.want.walk && maps[a.floor ?? a.crew] && space_at(maps[a.floor ?? a.crew], a.x, a.z) < 0.05).map((a) => [a.kind, a.floor ?? a.crew, +a.x.toFixed(2), +a.z.toFixed(2)]); }, map: (i) => picture(maps[i], actors.filter((a) => (a.floor ?? a.crew) === i && Math.abs(a.y - base[i]) < 1)), crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
+window.tower = { groundContacts(part) {
+    const pairs=[];
+    const floor=actors.filter(a=>!a.gone&&!a.boating&&!a.riding).sort((a,b)=>a.y-b.y);
+    for(let i=0;i<floor.length;i++)for(let j=i+1;j<floor.length&&floor[j].y-floor[i].y<1.1;j++){
+      const a=floor[i],b=floor[j];
+      if(touching(a,b,part))pairs.push([a.seed,b.seed].sort().join(":"));
+    }
+    return pairs;
+  }, leaks: () => leaks.filter((l) => l.group.visible && !l.mended).map((l) => { vec.set(l.x, base[l.room] + 0.4, l.z).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }), star: () => star && [star.x, star.y + 1, star.z], pins: (cls) => [...pins.values()].filter((p) => p.cls === cls && p.el.style.visibility !== "hidden").map((p) => [p.sx, p.sy - 22]), get zoom() { return look.zoom; }, lights: () => treats.map((t) => [t.sx, t.sy]), inside() { return actors.filter((a) => !a.gone && !a.boating && !a.riding && !a.fall && !a.seat && a.want.walk && maps[a.floor ?? a.crew] && space_at(maps[a.floor ?? a.crew], a.x, a.z) < 0.05).map((a) => [a.kind, a.floor ?? a.crew, +a.x.toFixed(2), +a.z.toFixed(2)]); }, map: (i) => picture(maps[i], actors.filter((a) => (a.floor ?? a.crew) === i && Math.abs(a.y - base[i]) < 1)), crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
 requestAnimationFrame(loop);
 send({ type: "ready" });
