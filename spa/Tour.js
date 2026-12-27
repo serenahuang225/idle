@@ -2,24 +2,29 @@ import React, { useEffect, useState } from "react";
 import { View as V } from "react-native";
 import Scene from "./Scene";
 import { B, Button, Glass, Place, T, mid, pine, cream, row, soft, useBack } from "./ui";
-const { advance, initial, names, resorts, restore, services, supplies } =
+const { advance, initial, names, resorts, restore, services } =
   require("./game");
 const { levels: tiers, upgrades } = require("./transformations");
 
+const upgradesBuilt = (level) => {
+  const n = tiers.filter((t) => level >= t).length;
+  return n ? n + " of 7 looks built" : "Just opened";
+};
 // Resorts the player has opened, plus a preview of the next one.
-export default function Tour({ exit, highest, start = 0, still, safe }) {
+export default function Tour({ exit, highest, start = 0, guest, still, safe }) {
   const count = Math.min(resorts.length, highest + 2);
   useBack(() => {
     exit();
     return true;
   });
+  // `guest` is a friend's spa from a postcard, shown as they built it.
   const [demo, setDemo] = useState(() => {
+    if (guest) return guest;
     const now = Date.now();
     const g = restore({
       ...initial,
       place: start,
       staff: [0, 1, 3, 2, 4],
-      capacity: supplies.map(() => 12),
       levels: services.map((_, j) => [50, 5, 20, 10, 30, 40, 2][j % 7]),
       stamp: now - 47000,
     });
@@ -39,7 +44,7 @@ export default function Tour({ exit, highest, start = 0, still, safe }) {
     move("all");
   }
   const j = demo.selected;
-  const preview = demo.levels.map(() => (stage ? tiers[stage - 1] : 1));
+  const preview = guest ? demo.levels : demo.levels.map(() => (stage ? tiers[stage - 1] : 1));
   const inset = { top: safe.top + 110, bottom: safe.bottom + 140 };
   const arrow = { width: 46, height: 44 };
   return (
@@ -52,6 +57,11 @@ export default function Tour({ exit, highest, start = 0, still, safe }) {
               tick: demo.tick,
               active: demo.active,
               levels: preview,
+              positions: demo.positions,
+              decor: demo.decor,
+              hats: demo.hats,
+              moons: demo.moons[demo.place],
+              lit: true,
               walkers: demo.walkers,
               staff: demo.staff,
               selected: j,
@@ -81,15 +91,15 @@ export default function Tour({ exit, highest, start = 0, still, safe }) {
             style={{ width: "100%", maxWidth: 440, gap: 8 }}
           >
             <Glass style={{ ...row, height: 47, borderRadius: 24 }}>
-              <B label="Previous resort" press={() => travel(-1)} style={arrow}>
+              {!guest && <B label="Previous resort" press={() => travel(-1)} style={arrow}>
                 <T n={22}>‹</T>
-              </B>
+              </B>}
               <T bold style={{ flex: 1, textAlign: "center" }}>
-                {resorts[demo.place][0]}
+                {(guest ? "Visiting " : "") + resorts[demo.place][0]}
               </T>
-              <B label="Next resort" press={() => travel(1)} style={arrow}>
+              {!guest && <B label="Next resort" press={() => travel(1)} style={arrow}>
                 <T n={22}>›</T>
-              </B>
+              </B>}
             </Glass>
             <Glass style={{ alignSelf: "flex-end", borderRadius: 22 }}>
               <B press={exit} style={{ height: 41, paddingHorizontal: 16 }}>
@@ -100,7 +110,7 @@ export default function Tour({ exit, highest, start = 0, still, safe }) {
           <Glass
             style={{ width: "100%", maxWidth: 440, padding: 10, gap: 9 }}
           >
-            <V style={{ ...row, gap: 3 }}>
+            {!guest && <V style={{ ...row, gap: 3 }}>
               {[1, ...tiers].map((n, k) => (
                 <B
                   key={n}
@@ -120,7 +130,7 @@ export default function Tour({ exit, highest, start = 0, still, safe }) {
                   </T>
                 </B>
               ))}
-            </V>
+            </V>}
             <V style={row}>
               <B
                 press={() => move("focus")}
@@ -130,7 +140,7 @@ export default function Tour({ exit, highest, start = 0, still, safe }) {
                   {names(demo, j)} • Lv. {preview[j]}
                 </T>
                 <T c={soft} n={13}>
-                  {stage
+                  {guest ? upgradesBuilt(preview[j]) : stage
                     ? upgrades(j, demo.place)[stage - 1]
                     : "Original station"}
                 </T>
@@ -138,7 +148,10 @@ export default function Tour({ exit, highest, start = 0, still, safe }) {
               <Button
                 title="Next →"
                 press={() => {
-                  pick((j + 1) % services.length);
+                  // Friends may not have built every station.
+                  let k = (j + 1) % services.length;
+                  while (!preview[k]) k = (k + 1) % services.length;
+                  pick(k);
                   move("focus");
                 }}
               />

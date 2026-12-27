@@ -11,11 +11,11 @@ const live = (g, n) => {
   return g;
 };
 
-// Visitors come by while someone is watching, and wait for a while.
-let g = live(start({ levels: open(6) }), 45);
+// Visitors come after the first few stars, while someone is watching, and wait for a while.
+let g = live(start({ levels: open(6), stars: 4 }), 45);
 assert.ok(g.visitor);
 assert.equal(live(g, 41).visitor, null);
-assert.equal(advance(start({ levels: open(6) }), now + 9e5).visitor, null);
+assert.equal(advance(start({ levels: open(6), stars: 4 }), now + 9e5).visitor, null);
 const wants = { kind: 2, at: 0, want: 3, until: 1e6 };
 g = { ...g, visitor: wants, seen: [0] };
 assert.equal(game.greet(g, 0), g);
@@ -63,7 +63,7 @@ assert.equal(game.addOrnament({ ...g, cash: 0 }, 0).decor.length, 0);
 // Crew learn on the job, travel along, and like to work side by side.
 g = live(start({ levels: open(3) }), 60);
 assert.ok(g.crewXp[0] > 0);
-const slow = (x) => game.speed({ ...x, stock: x.stock.map(() => 0) }, 0);
+const slow = (x) => game.speed({ ...x}, 0);
 const expert = { ...g, crewXp: g.crewXp.map(() => training[1]) };
 assert.equal(game.crewLevel(expert, 0), 3);
 assert.ok(slow(expert) > slow(g));
@@ -92,11 +92,11 @@ for (let place = 0; place < 8; place++) {
   assert.ok(g.event, events[place].name);
   if (events[place].slow)
     assert.ok(game.speed(g, 2) < game.speed({ ...g, event: null }, 2));
-  const before = { ...g, stock: g.stock.map(() => 0) };
+  const before = { ...g };
   let x = before;
   while (x.event) x = game.collect(x, 0);
   assert.ok(
-    x.cash > before.cash || x.buff || x.stock.every(Boolean),
+    x.cash > before.cash || x.buff,
     events[place].name,
   );
   assert.equal(live({ ...g, nextVisitor: 1e9 }, 61).event, null);
@@ -105,11 +105,12 @@ for (let place = 0; place < 8; place++) {
 
 // Every other offer can be finished, and pays a star and some hearts.
 for (let round = 0; round < 10; round++) {
-  g = game.choose(start({ round, cash: 1e12, levels: open(10) }), 1);
+  g = game.choose(start({ round, stars: round, cash: 1e12, levels: open(10) }), 1);
   assert.ok(deal(g).alt);
   assert.equal(game.claim(g), g);
   for (let n = 0; n < 1200 && !deal(g).ready; n++) {
     g = advance(g, g.stamp + 1000);
+    if (g.asks.length) g = game.care(g, g.asks[0], 2);
     if (g.visitor) g = game.greet(g, g.visitor.want < 0 ? g.visitor.at : g.visitor.want);
     if (n % 9 === 0) g = buy(g, n % 10);
   }
@@ -133,12 +134,14 @@ g = start({ place: 7, highest: 7, levels: services.map(() => 10), stars: 40 });
 assert.deepEqual(game.meritsAt(g, 7), [true, true, true, false, false]);
 assert.equal(game.grandRating(g), 3);
 assert.ok(game.bonuses(g, 5).grand > 0);
-// Looking after guests and events is worth doing, but never required.
+// Greeting visitors and clearing events is worth doing, but never required.
 function play(attentive) {
-  let x = start({ levels: open(8, 8), staff: [0, 1, -1, -1, -1], capacity: [4, 4, 4, 4, 4, 4] });
+  let x = start({ stars: 4, levels: open(8, 8), staff: [0, 1, -1, -1, -1] });
   for (let n = 0; n < 1800; n++) {
     x = advance(x, x.stamp + 1000);
-    if (!attentive || n % 6) continue;
+    if (n % 6) continue;
+    if (x.asks.length) x = game.care(x, x.asks[0], 2);
+    if (!attentive) continue;
     if (x.visitor) x = game.greet(x, x.visitor.want < 0 ? x.visitor.at : x.visitor.want);
     if (x.event) x = game.collect(x, 0);
   }
@@ -147,4 +150,19 @@ function play(attentive) {
 const gain = play(true) / play(false);
 console.log("Attentive play earns " + gain.toFixed(2) + "x");
 assert.ok(gain > 1.1 && gain < 1.6);
+// Caring for a guest pays by how well it went, and only when they asked.
+g = start({ levels: open(4) });
+g = live(g, 20);
+assert.ok(g.asks.length > 0 && g.asks.length <= 3);
+const [asking] = g.asks;
+const paid = [1, 2, 3].map((score) => game.care(g, asking, score).cash - g.cash);
+assert.ok(paid[0] > 0 && paid[1] > paid[0] && paid[2] > paid[1]);
+assert.equal(game.care(g, asking, 4), g);
+assert.equal(game.care(game.care(g, asking, 2), asking, 2).cared, g.cared + 1);
+assert.equal(game.care(g, 9, 3), g);
+// Harder puzzles are remembered, and pay coins.
+after = game.reward(g, 0, 3, "towels");
+assert.equal(after.skills.towels, 1);
+assert.ok(after.cash > g.cash);
+assert.deepEqual(game.reward(g, 0, 1, "towels").skills, {});
 console.log("Guests, crew, events, offers and gifts all pay off.");

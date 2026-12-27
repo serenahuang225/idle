@@ -115,4 +115,63 @@ const chord = (seconds, notes, gap) => {
 };
 wav("spa/sounds/sparkle.wav", chord(1.1, [84, 88, 91, 96], 0.07));
 wav("spa/sounds/cheer.wav", chord(2.2, [72, 76, 79, 84, 88, 91], 0.11));
+// The sounds of the place. Each loops, and the map sets how loud each one is
+// from what is on screen: water, wind, birds by day, crickets by night, steam.
+const loop = (name, seconds, fn) => {
+  const buf = new Float64Array(Math.round(seconds * RATE));
+  fn(buf);
+  // Fade the end into the start so the loop has no seam.
+  const n = Math.round(RATE * 0.8);
+  const out = buf.slice(0, buf.length - n);
+  for (let i = 0; i < n; i++) {
+    const k = i / n;
+    out[i] = buf[i] * Math.sqrt(k) + buf[out.length + i] * Math.sqrt(1 - k);
+  }
+  const file = join(dir, name + ".wav");
+  wav(file, out);
+  execFileSync("afconvert", ["-f", "m4af", "-d", "aac", "-b", "48000", file, "spa/sounds/" + name + ".m4a"]);
+};
+const noise = (buf, fast, slow, level) => {
+  let a = 0,
+    b = 0;
+  for (let i = 0; i < buf.length; i++) {
+    a += (rand() - a) * fast;
+    b += (a - b) * slow;
+    buf[i] += (a - b) * level(i / RATE);
+  }
+};
+// A short tone that bends, for drops, birds and crickets.
+const peep = (buf, at, length, from, to, level) => {
+  let ph = 0;
+  const start = Math.floor(at * RATE);
+  for (let i = 0; i < length * RATE && start + i < buf.length; i++) {
+    const u = i / (length * RATE);
+    ph += (tau * (from + (to - from) * u)) / RATE;
+    buf[start + i] += Math.sin(ph) * Math.sin(Math.PI * u) ** 1.5 * level;
+  }
+};
+const some = () => (rand() + 1) / 2;
+seed = 4001;
+loop("water", 14.8, (buf) => {
+  noise(buf, 0.22, 0.03, (t) => 0.42 + 0.12 * Math.sin(t * 1.7) * Math.sin(t * 0.61));
+  for (let k = 0; k < 150; k++) {
+    const f = 380 + some() * 900;
+    peep(buf, some() * 14.6, 0.05 + some() * 0.07, f, f * (1.3 + some() * 0.5), 0.05 + some() * 0.07);
+  }
+});
+loop("wind", 16.8, (buf) => noise(buf, 0.035, 0.004, (t) => 1.5 * (0.55 + 0.3 * Math.sin(t * 0.75) + 0.15 * Math.sin(t * 1.9))));
+loop("birds", 18.8, (buf) => {
+  for (let k = 0; k < 11; k++) {
+    const at = k * 1.65 + some() * 0.9,
+      f = 2100 + some() * 1500,
+      n = 2 + Math.floor(some() * 4),
+      far = 0.05 + some() * 0.1;
+    for (let j = 0; j < n; j++) peep(buf, at + j * 0.13, 0.09, f * (1 + 0.08 * (j % 2)), f * (1.22 - 0.1 * (j % 3)), far);
+  }
+});
+loop("crickets", 12.8, (buf) => {
+  for (const [f, gap, level] of [[4100, 0.62, 0.075], [3700, 0.81, 0.05], [4500, 1.07, 0.035]])
+    for (let at = 0; at < 12.5; at += gap) for (let j = 0; j < 4; j++) peep(buf, at + j * 0.048, 0.04, f, f * 1.01, level);
+});
+loop("steam", 10.8, (buf) => noise(buf, 0.85, 0.35, (t) => 0.2 + 0.09 * Math.sin(t * 1.16)));
 rmSync(dir, { recursive: true });

@@ -19,12 +19,10 @@ for (const key of Object.keys(g))
       label = key + " = " + JSON.stringify(value);
     const later = advance(x, x.stamp + 60000);
     assert.ok(later.cash > x.cash, label);
-    assert.ok(later.stock.every(Number.isFinite), label);
     assert.ok(later.active[later.selected], label);
     assert.ok(later.levels[0] >= 1, label);
     assert.equal(later.staff.length, 5, label);
   }
-assert.equal(restore({ ...copy(g), capacity: [2] }).stock.length, 6);
 
 // A clock moved back does not freeze the game, and tapping still works.
 const ahead = restore({ ...initial, stamp: 1e9 });
@@ -101,10 +99,16 @@ for (let place = 0; place < 8; place++) {
 }
 assert.equal(game.nudge(room, 9, 1, 0), room);
 
-// Tips follow a new player and stop once the basics are done.
-const start = restore({ ...initial, stamp: 0 });
-assert.match(game.guideStep(start), /Soothe/);
-assert.match(game.guideStep({ ...start, cash: 120 }), /Cedar Sauna/);
-assert.equal(game.guideStep({ ...start, stars: 1 }), null);
-assert.equal(game.guideStep({ ...start, guide: false }), null);
+// Layouts from when the world was smaller spread out once, and only once.
+{
+  const { WIDE } = await import("../../spa/trails.mjs");
+  const old = { ...game.initial, levels: game.services.map((_, i) => Number(i < 6)), decor: [{ kind: 1, x: -20, z: 10 }] };
+  delete old.land;
+  const now = game.restore(old);
+  assert.equal(now.land, WIDE);
+  assert.deepEqual(now.decor, [{ kind: 1, x: -20 * WIDE, z: 10 * WIDE }]);
+  const again = game.restore(JSON.parse(JSON.stringify(now)));
+  assert.deepEqual(again.decor, now.decor);
+  assert.deepEqual(again.positions, now.positions);
+}
 console.log("Saves load, recover and survive clock changes.");

@@ -1,5 +1,15 @@
 import React, { createContext, useContext, useEffect, useRef } from "react";
-import { View as V, Text, Pressable, Platform, BackHandler } from "react-native";
+import {
+  View as V,
+  Text,
+  Pressable,
+  Platform,
+  BackHandler,
+  Image,
+  ScrollView,
+  KeyboardAvoidingView,
+} from "react-native";
+import icons from "./icons";
 
 export const pine = "#15483d",
   soft = "#2b574b",
@@ -46,6 +56,18 @@ export function Glass({ style, ...rest }) {
     />
   );
 }
+// Pictures are named in spa/icons.js.
+export function Icon({ name, size = 24, dim, style }) {
+  return (
+    <Image
+      source={icons[name]}
+      accessible={false}
+      resizeMode="contain"
+      style={[{ width: size, height: size, opacity: dim ? 0.35 : 1 }, style]}
+    />
+  );
+}
+export const stationIcon = (g, i) => (i === 18 ? "h" + g.place : "s" + i);
 const units = ["", "k", "m", "b", "t", "qa", "qi", "sx", "sp", "oc"];
 export const fmt = (n) => {
   if (n < 10000) return n.toLocaleString("en-US");
@@ -65,9 +87,9 @@ export const timeAway = (seconds) => {
 export function T({ children, n = 16, c = pine, bold, style, ...rest }) {
   return (
     <Text
-      {...rest}
       adjustsFontSizeToFit
       numberOfLines={1}
+      {...rest}
       style={[
         {
           fontFamily: bold ? "Bold" : n >= 16 ? "Medium" : "Regular",
@@ -135,13 +157,14 @@ export function B({
   );
 }
 // Gold marks the main action. `quiet` buttons sit on the glass.
-export function Button({ title, sub, on = true, quiet, press, style, label }) {
+export function Button({ title, sub, icon, on = true, quiet, press, style, label, ...rest }) {
   const c = on ? pine : "#4f6359";
   return (
     <B
       press={press}
       disabled={!on}
       label={label}
+      {...rest}
       style={[
         pill,
         {
@@ -154,9 +177,12 @@ export function Button({ title, sub, on = true, quiet, press, style, label }) {
         style,
       ]}
     >
-      <T c={c} bold={!quiet}>
-        {title}
-      </T>
+      <V style={{ ...row, gap: 5, maxWidth: "100%" }}>
+        {icon && <Icon name={icon} size={20} />}
+        <T c={c} bold={!quiet} style={{ flexShrink: 1 }}>
+          {title}
+        </T>
+      </V>
       {sub != null && (
         <T n={12} c={c}>
           {sub}
@@ -220,7 +246,7 @@ export function Row({ icon, name, sub, end, press, on, progress }) {
             backgroundColor: "#ffffffa8",
           }}
         >
-          <Text style={{ fontSize: 22 }}>{icon}</Text>
+          <Icon name={icon} size={32} />
         </V>
         <V style={{ flex: 1, gap: 2 }}>
           <T>{name}</T>
@@ -234,9 +260,105 @@ export function Row({ icon, name, sub, end, press, on, progress }) {
     </V>
   );
 }
-export function Dialog({ title, children }) {
+// Tiles slide sideways on phones and wrap on wide screens.
+export function Strip({ wide, tall, children }) {
+  return (
+    <ScrollView
+      horizontal={!wide}
+      showsHorizontalScrollIndicator={false}
+      style={{ flexGrow: 0, maxHeight: wide ? tall : undefined }}
+      contentContainerStyle={{
+        flexDirection: "row",
+        flexWrap: wide ? "wrap" : "nowrap",
+        justifyContent: wide ? "center" : undefined,
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingBottom: 2,
+      }}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+export function Tile({ icon, name, sub, on, dim, progress, press, end, width = 126 }) {
   return (
     <V
+      style={{
+        width,
+        padding: 8,
+        gap: 6,
+        borderRadius: 22,
+        backgroundColor: on ? "#98dfbd80" : "#ffffff80",
+        justifyContent: "space-between",
+      }}
+    >
+      <Pressable
+        accessibilityRole={press ? "button" : undefined}
+        accessibilityLabel={press ? name + ", " + sub : undefined}
+        disabled={!press}
+        onPress={press}
+        style={{ ...mid, gap: 2 }}
+      >
+        <Icon name={icon} size={46} dim={dim} />
+        <T n={14} bold>
+          {name}
+        </T>
+        {sub != null && (
+          <T n={12} c={soft}>
+            {sub}
+          </T>
+        )}
+        {progress != null && (
+          <Bar value={progress} style={{ width: "100%", marginTop: 2 }} />
+        )}
+      </Pressable>
+      {end}
+    </V>
+  );
+}
+// A page over the map, with a title and a way out.
+export function Page({ title, safe, close, children, clear }) {
+  return (
+    <V
+      role="dialog"
+      aria-modal
+      accessibilityViewIsModal
+      aria-label={title}
+      pointerEvents="box-none"
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 4,
+        paddingTop: safe.top + 10,
+        backgroundColor: clear ? "transparent" : "#fdf3e2",
+      }}
+    >
+      <V
+        pointerEvents="box-none"
+        style={{ ...row, paddingHorizontal: 14, justifyContent: "space-between" }}
+      >
+        <Glass style={{ ...mid, height: 44, borderRadius: 22, paddingHorizontal: 16, flexShrink: 1 }}>
+          <T bold n={18} accessibilityRole="header">
+            {title}
+          </T>
+        </Glass>
+        <Glass style={{ borderRadius: 22 }}>
+          <B label={"Close " + title} press={close} style={{ height: 41, paddingHorizontal: 16 }}>
+            <T>Close</T>
+          </B>
+        </Glass>
+      </V>
+      {children}
+    </V>
+  );
+}
+export function Dialog({ title, children }) {
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       accessibilityViewIsModal
       aria-modal
       role="dialog"
@@ -264,7 +386,7 @@ export function Dialog({ title, children }) {
         </T>
         {children}
       </Glass>
-    </V>
+    </KeyboardAvoidingView>
   );
 }
 // Android's back button. Return true from `handle` when it closed something.
