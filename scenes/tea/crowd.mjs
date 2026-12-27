@@ -176,7 +176,7 @@ export function steer(actors, a, x, z, dt, fits) {
   return around(a.side);
 }
 export function space(actors, dt, constrain) {
-  const near = actors.filter((a) => !a.gone && (!a.boating || a.steps[0]?.hop || a.off));
+  const near = actors.filter((a) => !a.gone && (!a.boating || a.crossing || a.steps[0]?.hop || a.off));
   // Sorting by height means only people on the same floor are compared.
   near.sort((a, b) => a.y - b.y);
   for (const a of near) a.bumped = 0;
@@ -192,6 +192,24 @@ export function space(actors, dt, constrain) {
         if (constrain && (!pass || a.bumped)) constrain(a, pass);
       }
     if (pass && !moved) break;
+  }
+}
+// The last word each frame. When there is no room to separate two people, they
+// stay where they were instead of being squeezed into each other.
+export function halt(actors, part = 0.74) {
+  const near = actors.filter((a) => !a.gone && !a.boating && !a.riding && a.was).sort((a, b) => a.y - b.y);
+  for (let pass = 0, moved = true; moved && pass < 8; pass++) {
+    moved = false;
+    for (let i = 0; i < near.length; i++)
+      for (let j = i + 1; j < near.length && near[j].y - near[i].y < 1.1; j++) {
+        const a = near[i],
+          b = near[j];
+        if (!touching(a, b, part)) continue;
+        if (Math.hypot(a.x - b.x, a.z - b.z) >= Math.hypot(a.was[0] - b.was[0], a.was[1] - b.was[1]) - 1e-6) continue;
+        [a.x, a.z] = a.was;
+        [b.x, b.z] = b.was;
+        moved = true;
+      }
   }
 }
 // Finds a free place close to where someone was meant to stand.

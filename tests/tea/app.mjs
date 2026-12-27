@@ -51,7 +51,9 @@ const parts = [
   },
   async function menus() {
     const { p, press, read, frame } = await start(now);
-    assert.equal(await p.getByRole("button", { name: /^(Goal:|Collect [0-9])/ }).count(), 6); // three goals, all done
+    const goals = p.getByRole("button", { name: /^(Goal:|Collect [0-9])/ });
+    await goals.nth(5).waitFor();
+    assert.equal(await goals.count(), 6); // three goals, all done
     await press(/^Collect .* for Earn 3 hearts/);
     await press("Tea");
     await press("Green leaf");

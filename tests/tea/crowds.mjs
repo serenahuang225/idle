@@ -33,13 +33,18 @@ await Promise.all(houses.map(async (house) => {
   let rides = 0, close = 0, ground = 0, longest=0;const visits=new Set();
   for (let m = 1; m <= minutes; m++) {
     const now = await p.evaluate(async () => {
-      const out = { ground:0, longest:0, interactions:[], rides: 0, line: 0, stuck: [], close: 0 };
+      const out = { transport:0, transfers:[],ground:0, longest:0, interactions:[], rides: 0, line: 0, stuck: [], close: 0 };
       for (let i = 0; i < 1800; i++) {
         const list = held;
         held = [];
         clock += 33.4;
         for (const f of list) f(clock);
-          const pairs=tower.groundContacts(.7);
+        const conflicts=tower.transportContacts(.7);
+        for(const pair of conflicts){
+          out.transport++;
+          if(out.transfers.length<4)out.transfers.push(pair.map(a=>[a.kind,a.crossing||(a.vessel?"boat":a.riding?(a.steps[0].out?"out":"cup"):a.fall?"whale":a.act||"walker"),a.x.toFixed(1),a.y.toFixed(1),a.z.toFixed(1)]));
+        }
+        const pairs=tower.groundContacts(.7);
           if(pairs.length&&!out.example){
             const ids=pairs[0].split(":").map(Number);
             out.example=tower.actors.filter(a=>ids.includes(a.seed)).map(a=>[a.kind,a.floor??a.crew,a.act||Object.keys(a.steps[0]||{})[0],a.seat?.x,a.x,a.z,a.was]);
@@ -89,6 +94,8 @@ await Promise.all(houses.map(async (house) => {
     assert.ok(now.close < 2, where + ": " + now.close.toFixed(1) + " pairs overlap");
     assert.ok(now.longest<=1,where+": sustained ground overlap for "+now.longest+" frames");
     assert.ok(now.ground<=2,where+": "+now.ground+" ground contact frames");
+    // Brushing past someone stepping off the lift or a boat is fine, staying there isn't.
+    assert.ok(now.transport<120,where+": "+now.transport+" frames of lift or boat overlap "+JSON.stringify(now.transfers));
     if (m > 2) assert.ok(now.rides > 20, where + ": only " + now.rides + " rides");
     if(now.example)console.log(where,JSON.stringify(now.example));
     ground+=now.ground;longest=Math.max(longest,now.longest);
