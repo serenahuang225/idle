@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Image, ScrollView, View as V, TextInput, useWindowDimensions } from "react-native";
-import { B, Button, Face, Paper, T, red, teal, ink, shade, row, fmt, timeAway } from "./ui";
+import { B, Button, Face, Icon, Paper, T, red, teal, ink, paper, shade, soft, row, fmt, timeAway } from "./ui";
+import { Keep } from "./icons";
 const game = require("./game");
 const life = require("./life");
 const { guests, helpers, keepsakes, blends, pairs, leaves } = require("./content");
@@ -10,84 +11,84 @@ const sheets = [
   require("./samples-2.png"),
   require("./samples-3.png"),
 ];
-function Samples({ house, tab, items, list, value, onPick, available }) {
-  const { width } = useWindowDimensions();
-  const size = Math.min(62, Math.floor((width - 68) / 4));
+// Folders are colored like manila card, each a little different.
+const folders = [
+  ["Objects", "#f0d9a2"],
+  ["Wall", "#e9c993"],
+  ["Floor", "#dfc79a"],
+  ["Lights", "#f3d487"],
+  ["Eaves", "#e3bf95"],
+];
+// The decorating folder sits below the room, or beside it when the screen is wide.
+export function studioSize(width, height, top = 0, base = 0) {
+  const side = width > height;
+  return side
+    ? { side, width: Math.min(380, width * 0.46), height: height - top - base - 12 }
+    : { side, width: Math.min(width - 12, 640), height: Math.min(310, Math.max(278, Math.round((height - top - base) * 0.42))) };
+}
+// One picture from the sheet of catalog photos.
+function Sample({ house, tile, size }) {
   const rows = Math.ceil((30 + keepsakes.length) / 8);
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 6, paddingHorizontal: 3 }}
+    <V pointerEvents="none" style={{ width: size, height: size, overflow: "hidden" }}>
+      <Image
+        source={sheets[house]}
+        resizeMode="stretch"
+        accessible={false}
+        style={{
+          position: "absolute",
+          width: size * 8,
+          height: size * rows,
+          left: -(tile % 8) * size,
+          top: -Math.floor(tile / 8) * size,
+        }}
+      />
+    </V>
+  );
+}
+const tileOf = (id) => (id >= 100 ? id - 82 : id > 6 ? id + 23 : id + 11);
+// An object's picture. Keepsakes share a stand, so each also shows what it is.
+function Thing({ house, id, size }) {
+  return (
+    <V>
+      <Sample house={house} tile={tileOf(id)} size={size} />
+      {id > 6 && id < 100 && (
+        <V style={{ position: "absolute", right: 0, bottom: 0 }}>
+          <Keep kind={keepsakes[id - 7][2]} size={size * 0.52} />
+        </V>
+      )}
+    </V>
+  );
+}
+function Card({ label, name, on, press, width, tag, children }) {
+  return (
+    <B
+      label={label || name}
+      aria-selected={on}
+      press={press}
+      style={{
+        width,
+        justifyContent: "flex-start",
+        borderRadius: 8,
+        borderWidth: on ? 2.5 : 1.5,
+        borderColor: on ? red : "#b98a5c",
+        backgroundColor: on ? "#ffe2a1" : paper,
+        padding: on ? 2 : 3,
+        minHeight: width + 18,
+      }}
     >
-      {list.map((label, i) => {
-        const id = items[i];
-        const tile = tab ? (tab - 1) * 3 + i - 1 : id >= 100 ? id - 82 : id > 6 ? id + 23 : id + 11;
-        const selected = value === i,
-          locked = !tab && !available(id);
-        return (
-          <B
-            key={i}
-            label={label}
-            aria-selected={selected}
-            press={() => onPick(i)}
-            style={{
-              borderRadius: 10,
-              overflow: "hidden",
-              width: size + 6,
-              height: size + 6,
-              borderWidth: selected ? 3 : 1.5,
-              borderColor: selected ? red : "#af7959",
-              backgroundColor: selected ? "#ffe2a1" : shade,
-            }}
-          >
-            {tab && i === 0 ? (
-              <T bold n={13}>
-                Original
-              </T>
-            ) : (
-              <V pointerEvents="none" style={{ width: size, height: size, overflow: "hidden", borderRadius: 6 }}>
-                <Image
-                  source={sheets[house]}
-                  resizeMode="stretch"
-                  accessible={false}
-                  style={{
-                    position: "absolute",
-                    width: size * 8,
-                    height: size * rows,
-                    left: -(tile % 8) * size,
-                    top: -Math.floor(tile / 8) * size,
-                  }}
-                />
-              </V>
-            )}
-            {selected && (
-              <V
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  right: 0,
-                  backgroundColor: red,
-                  borderBottomLeftRadius: 9,
-                  paddingHorizontal: 4,
-                }}
-              >
-                <T bold n={12} c="#fff6de">
-                  ✓
-                </T>
-              </V>
-            )}
-            {locked && (
-              <V style={{ position: "absolute", bottom: 0, width: "100%", backgroundColor: ink }}>
-                <T n={11} bold c="#fff6de">
-                  3 stamps
-                </T>
-              </V>
-            )}
-          </B>
-        );
-      })}
-    </ScrollView>
+      {children}
+      <T n={12} bold={on} lines={2} style={{ textAlign: "center", lineHeight: 14 }}>
+        {name}
+      </T>
+      {!!tag && (
+        <V style={{ position: "absolute", top: 0, right: 0, backgroundColor: ink, borderBottomLeftRadius: 7, borderTopRightRadius: 6, paddingHorizontal: 5 }}>
+          <T n={11} bold c="#fff6de">
+            {tag}
+          </T>
+        </V>
+      )}
+    </B>
   );
 }
 function Strip({ list, value, onPick }) {
@@ -123,61 +124,78 @@ function Strip({ list, value, onPick }) {
 }
 export function Studio({ g, draft, change, save, cancel, top, base }) {
   const { width, height } = useWindowDimensions(),
-    land = width > height;
-  const [tab, select] = useState(0);
-  const { room, slot, r } = draft,
+    size = studioSize(width, height, top, base);
+  const { room, slot, r, tab, swap, locked } = draft,
     theme = life.theme(g),
-    key = life.types[tab - 1];
-  const collection = life.collections[g.house];
+    key = life.types[tab - 1],
+    collection = life.collections[g.house];
   const items = [1, 2, 3, ...collection.map((_, j) => 100 + j), 4, 5, 6, ...g.shown.map((k) => 7 + k)];
   const name = (id) => (id >= 100 ? collection[id - 100] : id > 6 ? keepsakes[id - 7][0] : theme.objects[id - 1]);
   const available = (id) => life.unlocked(g, id) || draft.unlock.includes(id);
   const active = r.items.flatMap((id, i) => (id ? [i] : []));
-  const selected = r.poses[slot];
-  const space = active.length < life.capacity;
-  const add = (id, buy = false) => {
-    if (!space) return;
+  const chosen = r.items[slot],
+    pose = r.poses[slot],
+    space = active.length < life.capacity,
+    stuck = draft.missing?.includes(slot);
+  const stamps = g.life.tokens - draft.unlock.length * 3;
+  const picking = !tab && (!chosen || swap);
+  // Cards fill the folder in even columns.
+  const inner = size.width - 24,
+    columns = Math.max(3, Math.floor((inner + 6) / 76)),
+    card = Math.floor((inner - 6 * (columns - 1)) / columns),
+    finish = Math.min(110, Math.floor((inner - 18) / 4));
+  const show = (more) => change({ ...draft, swap: false, locked: 0, ...more });
+  // Puts an object in the room, or in the chosen piece's place when swapping.
+  function pick(id, buy = false) {
     if (!buy && !available(id)) return change({ ...draft, locked: id });
     const ids = r.items.slice(),
       poses = r.poses.slice();
-    let j = ids.indexOf(0);
-    if (j < 0) j = ids.length;
+    let j = slot;
+    if (!swap) {
+      if (!space) return;
+      j = ids.indexOf(0);
+      if (j < 0) j = ids.length;
+      poses[j] = { x: 0, y: 0.08, z: -1.4, angle: 0, mount: 0 };
+    }
     ids[j] = id;
-    poses[j] = {
-      x: (((j * 2) % 5) - 2) * 1.48,
-      y: 0.08,
-      z: -0.78 - Math.floor(j / 5) * 1.05,
-      angle: 0,
-      mount: 0,
-      rank: life.capacity,
-    };
-    change({
-      ...draft,
-      slot: j,
-      locked: 0,
-      unlock: buy ? [...draft.unlock, id] : draft.unlock,
-      r: { ...r, items: ids, poses },
-    });
-  };
-  function adjust(delta) {
+    poses[j] = { ...poses[j], rank: life.capacity };
+    const unlock = (buy ? [...draft.unlock, id] : draft.unlock).filter((k) => ids.includes(k));
+    show({ slot: j, unlock, r: { ...r, items: ids, poses } });
+  }
+  function move(delta) {
+    const poses = r.poses.slice();
+    poses[slot] = life.pose({ ...pose, ...delta, rank: life.capacity }, slot, room >= 10);
+    if (delta.angle == null) poses[slot].push = [Math.sign((delta.x ?? pose.x) - pose.x), Math.sign((delta.z ?? pose.z) - pose.z)];
+    show({ r: { ...r, poses } });
+  }
+  function putAway() {
     const poses = r.poses.slice(),
       ids = r.items.slice();
-    if (delta) poses[slot] = life.pose({ ...selected, ...delta, rank: life.capacity }, slot, room >= 10);
-    else {
-      ids[slot] = 0;
-      poses[slot] = null;
-    }
-    change({
-      ...draft,
-      unlock: draft.unlock.filter((id) => ids.includes(id)),
-      locked: 0,
-      slot: delta ? slot : ids.findIndex(Boolean),
-      r: { ...r, poses, items: ids },
-    });
+    ids[slot] = 0;
+    poses[slot] = null;
+    show({ slot: -1, unlock: draft.unlock.filter((id) => ids.includes(id)), r: { ...r, poses, items: ids } });
   }
-  const pick = (n) => (tab ? change({ ...draft, r: { ...r, [key]: n } }) : add(items[n]));
-  const stamps = g.life.tokens - draft.unlock.length * 3;
-  const locked = draft.locked;
+  const ready = !active.length || (draft.checked === JSON.stringify([r.items, r.poses, r.floor]) && !draft.missing?.length);
+  const color = folders[tab][1];
+  const help = locked
+    ? ["Greet one guest three times", "Finish a day’s requests", "Complete a festival or local activity"][locked - 4] +
+      " to earn the " + name(locked) + ", or use stamps."
+    : tab
+      ? "Tap one to try it. Nothing is kept until you save."
+      : draft.missing?.length
+        ? "The " + name(r.items[draft.missing[0]]) + " doesn’t fit. Put something away or move it."
+        : swap
+          ? "Pick what goes here instead of the " + name(chosen) + "."
+          : chosen
+            ? "Tap the floor or drag it. Drop it on another object to trade places."
+            : space
+              ? "Tap an object to put it in the room."
+              : "This room is full. Put something away to add more.";
+  const step = (label, icon, press) => (
+    <B key={label} label={label} press={press} style={{ flex: 1, minHeight: 44, borderRadius: 7, borderWidth: 1.5, borderColor: "#b98a5c", backgroundColor: paper }}>
+      <Icon name={icon} size={20} />
+    </B>
+  );
   return (
     <V
       pointerEvents="box-none"
@@ -185,130 +203,134 @@ export function Studio({ g, draft, change, save, cancel, top, base }) {
         position: "absolute",
         top,
         bottom: base,
-        left: 8,
-        right: 8,
+        left: size.side ? 8 : 0,
+        right: size.side ? undefined : 0,
+        width: size.side ? size.width : undefined,
+        alignItems: "center",
         justifyContent: "space-between",
+        gap: 8,
       }}
     >
-      <Paper style={{ ...row, padding: 6 }}>
+      <Paper style={{ ...row, padding: 6, width: size.width }}>
         <Button quiet title="Cancel" press={cancel} />
         <V style={{ flex: 1 }}>
           <T bold n={15} lines={1}>
             {(room < 10 ? game.place(g).rooms[room] : game.place(g).sides[room - 10])[0]}
           </T>
-          <T n={12}>
-            {stamps} stamps · {active.length}/{life.capacity} pieces
+          <T n={12} lines={1}>
+            {active.length} of {life.capacity} objects · {stamps} stamps
           </T>
         </V>
-        <Button
-          title="Save"
-          on={
-            !active.length || (draft.checked === JSON.stringify([r.items, r.poses, r.floor]) && !draft.missing?.length)
-          }
-          press={save}
-        />
+        <Button title="Save" on={ready} press={save} />
       </Paper>
-      <Paper style={{ padding: 7, gap: 6, maxHeight: land ? height * 0.57 : 291 }}>
-        <ScrollView contentContainerStyle={{ gap: 6 }}>
-          <Strip
-            list={["Objects", "Wall", "Floor", "Lights", "Eaves"]}
-            value={tab}
-            onPick={(i) => {
-              select(i);
-              change({ ...draft, moving: null, markers: i === 0, locked: 0 });
-            }}
-          />
-          <Samples
-            house={g.house}
-            items={items}
-            tab={tab}
-            available={available}
-            key={tab}
-            list={
-              tab ? ["Original", ...theme.palette] : items.map((id) => name(id) + (available(id) ? "" : " · 3 stamps"))
-            }
-            value={tab ? r[key] : items.indexOf(r.items[slot])}
-            onPick={pick}
-          />
-          {!tab && selected && !locked && (
-            <>
-              <V style={{ ...row, justifyContent: "space-between" }}>
-                <B
-                  label="Next piece"
-                  press={() =>
-                    change({
-                      ...draft,
-                      slot: active[(active.indexOf(slot) + 1) % active.length],
-                    })
-                  }
-                  style={{
-                    flex: 1,
-                    minHeight: 34,
-                    backgroundColor: shade,
-                    borderRadius: 7,
-                  }}
-                >
-                  <T n={14} bold lines={1}>
-                    {draft.missing?.includes(slot) ? "Unplaced · " : ""}
-                    {name(r.items[slot])} · {Math.round(selected.angle)}° ›
-                  </T>
+      <V style={{ width: size.width, height: size.side ? undefined : size.height, flex: size.side ? 1 : undefined }}>
+        <V role="tablist" style={{ flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 8, height: 40, zIndex: 1, marginBottom: -2 }}>
+          {folders.map(([title, back], i) => (
+            <B
+              key={title}
+              role="tab"
+              label={title}
+              aria-selected={tab === i}
+              press={() => show({ tab: i, slot: -1 })}
+              style={{
+                flex: title.length + 3,
+                height: tab === i ? 40 : 34,
+                marginLeft: i ? -3 : 0,
+                zIndex: tab === i ? 9 : 5 - i,
+                borderWidth: 2,
+                borderColor: ink,
+                borderBottomWidth: tab === i ? 0 : 2,
+                borderTopLeftRadius: 11,
+                borderTopRightRadius: 11,
+                backgroundColor: back,
+              }}
+            >
+              <T n={14} bold={tab === i} c={tab === i ? red : ink} lines={1}>
+                {title}
+              </T>
+            </B>
+          ))}
+        </V>
+        <V
+          style={{
+            flex: 1,
+            borderWidth: 2,
+            borderColor: ink,
+            borderRadius: 9,
+            backgroundColor: color,
+            boxShadow: "0 4px 0 #7a2622, 0 10px 22px #1b0f2466",
+            padding: 10,
+            paddingBottom: 6,
+            gap: 7,
+          }}
+        >
+          {!tab && active.length > 0 && !swap && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 5 }}>
+              <B label="Add an object" aria-selected={!chosen} press={() => show({ slot: -1 })}
+                style={{ height: 44, paddingHorizontal: 11, borderRadius: 7, borderWidth: chosen ? 1.5 : 2.5, borderColor: chosen ? "#b98a5c" : red, backgroundColor: chosen ? paper : "#ffe2a1" }}>
+                <T n={14} bold c={red}>+ Add</T>
+              </B>
+              {active.map((i) => (
+                <B key={i} label={"Choose the " + name(r.items[i]) + (draft.missing?.includes(i) ? ", which doesn’t fit" : "")} aria-selected={slot === i} press={() => show({ slot: i })}
+                  style={{ width: 44, height: 44, overflow: "hidden", borderRadius: 7, borderWidth: slot === i ? 2.5 : 1.5, borderColor: slot === i ? red : "#b98a5c", backgroundColor: draft.missing?.includes(i) ? "#f0a596" : slot === i ? "#ffe2a1" : paper }}>
+                  <Thing house={g.house} id={r.items[i]} size={38} />
                 </B>
-                <B label="Remove piece" press={() => adjust(null)} style={{ minHeight: 34, paddingHorizontal: 9 }}>
-                  <T n={14} c={red} bold>
-                    Remove
-                  </T>
-                </B>
+              ))}
+            </ScrollView>
+          )}
+          {!tab && !picking && (
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 7 }}>
+              <V style={row}>
+                <V style={{ borderRadius: 8, borderWidth: 1.5, borderColor: "#b98a5c", backgroundColor: paper }}>
+                  <Thing house={g.house} id={chosen} size={62} />
+                </V>
+                <V style={{ flex: 1, gap: 5 }}>
+                  <T bold n={16} lines={1}>{name(chosen)}</T>
+                  <V style={{ ...row, gap: 6 }}>
+                    <Button quiet title="Swap" label={"Swap the " + name(chosen)} press={() => change({ ...draft, swap: true, locked: 0 })} style={{ flex: 1, minHeight: 40 }} />
+                    <Button quiet title="Put away" label={"Put away the " + name(chosen)} press={putAway} style={{ flex: 1, minHeight: 40 }} />
+                  </V>
+                </V>
               </V>
-              <V style={{ ...row, gap: 4 }}>
-                {["↶ 15°", "↷ 15°", "Nearer", "Farther"].map((label, i) => (
-                  <B
-                    key={label}
-                    label={label}
-                    style={{
-                      flex: 1,
-                      minHeight: 39,
-                      borderRadius: 7,
-                      backgroundColor: shade,
-                    }}
-                    press={() =>
-                      adjust(
-                        i < 2
-                          ? { angle: (selected.angle + (i ? 15 : -15)) % 360 }
-                          : { z: selected.z + (i === 2 ? 0.4 : -0.4) },
-                      )
-                    }
-                  >
-                    <T n={13} bold c={red}>
-                      {label}
-                    </T>
+              {!stuck && (
+                <V style={{ ...row, gap: 5 }}>
+                  {step("Move left", "back", () => move({ x: pose.x - 0.4 }))}
+                  {step("Move right", "next", () => move({ x: pose.x + 0.4 }))}
+                  {step("Move back", "up", () => move({ z: pose.z - 0.4 }))}
+                  {step("Move forward", "down", () => move({ z: pose.z + 0.4 }))}
+                  <B label="Turn" press={() => move({ angle: (pose.angle + 45) % 360 })} style={{ ...row, flex: 1.6, gap: 4, minHeight: 44, borderRadius: 7, borderWidth: 1.5, borderColor: "#b98a5c", backgroundColor: paper }}>
+                    <V style={row}><Icon name="turn" size={20} /><T n={14} bold>Turn</T></V>
                   </B>
-                ))}
-              </V>
-            </>
+                </V>
+              )}
+            </ScrollView>
           )}
-          {locked ? (
-            <T n={13} c={red}>
-              {
-                ["Greet one guest three times", "Finish a day’s requests", "Complete a festival or local activity"][
-                  locked - 4
-                ]
-              }{" "}
-              to earn this, or use stamps.
-            </T>
-          ) : (
-            <T n={13} c={teal}>
-              {draft.missing?.length
-                ? "No clear space. Remove a piece or move nearby furniture."
-                : !space
-                  ? "Room full. Remove a piece to add another."
-                  : tab
-                    ? "Preview a finish, then save to keep it."
-                    : "Drag to move · Pieces snap to clear floor space."}
-            </T>
+          {(picking || tab > 0) && (
+            <ScrollView key={tab + ":" + !!swap} style={{ flex: 1 }} contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingBottom: 4 }}>
+              {tab
+                ? ["Original", ...theme.palette].map((title, i) => (
+                    <Card key={i} name={title} on={r[key] === i} press={() => show({ r: { ...r, [key]: i } })} width={finish}>
+                      {i ? (
+                        <V style={{ borderRadius: 5, overflow: "hidden" }}><Sample house={g.house} tile={(tab - 1) * 3 + i - 1} size={finish - 8} /></V>
+                      ) : (
+                        <V style={{ height: finish - 8, width: finish - 8, borderRadius: 5, borderWidth: 1.5, borderStyle: "dashed", borderColor: soft }} />
+                      )}
+                    </Card>
+                  ))
+                : items.map((id) => (
+                    <Card key={id} name={name(id)} label={(swap ? "Swap for " : "Add ") + name(id) + (available(id) ? "" : ", 3 stamps")} on={swap ? id === chosen : locked === id} tag={!available(id) && "3 stamps"} press={() => pick(id)} width={card}>
+                      <Thing house={g.house} id={id} size={card - 14} />
+                    </Card>
+                  ))}
+            </ScrollView>
           )}
-          {locked > 0 && <Button title="Unlock for 3 stamps" on={stamps >= 3} press={() => add(locked, true)} />}
-        </ScrollView>
-      </Paper>
+          <V style={row}>
+            <T n={13} c={locked || (!tab && draft.missing?.length) ? red : ink} style={{ flex: 1 }}>{help}</T>
+            {swap && !locked && <Button quiet title="Keep it" press={() => show()} style={{ minHeight: 36 }} />}
+            {locked > 0 && <Button title="Use 3 stamps" on={stamps >= 3} press={() => pick(locked, true)} style={{ minHeight: 40 }} />}
+          </V>
+        </V>
+      </V>
     </V>
   );
 }

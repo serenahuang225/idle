@@ -97,3 +97,15 @@ assert.deepEqual(
   rebuilt.placed.map((t) => t.approach),
   first.placed.map((t) => t.approach),
 );
+// Two pieces trade places and keep the way they face.
+const pair = { items: [1, 2], poses: [{ x: -2, z: -1, angle: 45 }, { x: 2, z: -3, angle: 90 }] };
+const traded = craft.trade(pair, 0, 1);
+assert.deepEqual(traded.poses.map((p) => [p.x, p.z, p.angle]), [[2, -3, 45], [-2, -1, 90]]);
+assert.equal(pair.poses[0].x, -2);
+// An arrow button moves a piece its own way, past whatever stands there.
+{
+  const items = [1, 1], poses = [{ x: 0, z: -1.4, angle: 0, rank: 0 }, { x: 2, z: -1.4, angle: 0, rank: 1 }];
+  const at = resolve(plan, { items, poses }, drawPiece).poses;
+  const next = resolve(plan, { items, poses: [{ ...at[0], rank: 0 }, { ...at[1], x: at[0].x + 0.4, z: at[0].z, rank: 16, push: [-1, 0] }] }, drawPiece).poses[1];
+  assert.ok(next && next.x < at[0].x, "it passed the other piece: " + JSON.stringify([at, next]));
+}

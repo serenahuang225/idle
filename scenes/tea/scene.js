@@ -23,6 +23,8 @@ canvas{display:block;touch-action:none}
 #over{position:fixed;inset:0;pointer-events:none;overflow:hidden;font-family:Averia,Georgia,serif;color:#4a2420}
 #over>*{position:absolute;left:0;top:0;will-change:transform}
 .selection{width:54px;height:54px;border:2px dashed #ffe7a4;border-radius:50%;box-shadow:0 0 0 1px #743e29,0 0 9px #ffc35b;margin:-28px 0 0 -28px;pointer-events:none}
+.plots{width:100%;height:100%;pointer-events:none}.plots polygon{fill:#fff3d61f;stroke:#ffe7a499;stroke-width:1.5;stroke-dasharray:4 4;stroke-linejoin:round}.plots .land{fill:#7fe0a866;stroke:#d9ffe6;stroke-width:3;stroke-dasharray:none}.plots .trade{fill:#ffc85777;stroke:#fff0b8;stroke-width:3;stroke-dasharray:none}
+.swap b{position:absolute;transform:translate(-50%,-64px);white-space:nowrap;padding:3px 10px 4px;background:#fff3d6;border:2px solid #4a2420;border-radius:6px;font-size:14px;color:#a5302b}
 .marker{border:2px solid #572c22;background:#fff1cc;color:#8c2c25;border-radius:24px;pointer-events:auto;cursor:pointer;font: bold 17px Averia,serif;min-width:40px;height:40px;margin:-20px 0 0 -20px;box-shadow:0 3px #602f26}.marker.hot{background:#ffc857}.marker.find{font-size:19px;background:#ffdf96}
 .sign,.coin{transition:opacity .2s}.sign{pointer-events:auto;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .sign b{display:block;min-width:128px;margin:-34px 0 0 -84px;width:168px;box-sizing:border-box;padding:8px 12px 9px;text-align:center;background:#fff3d6;border:2.5px solid #4a2420;border-radius:5px;box-shadow:0 4px 0 #8f2a2a,0 8px 16px #0005;font-size:14px;line-height:1.25;font-weight:400}
@@ -1325,9 +1327,10 @@ let trinket=null
 function overlay() {
  if(trinket&&trinket.userData.kind!==data.find?.kind){toss(trinket);trinket=null}
   for (const [id, p] of pins) if (!p.until) p.live = 0;
+  plot();
   if(data.editor){
     const m=pieces[data.editor.slot];
-    if(m)pin("selected","selection","",m.position.x,m.position.y+.8*m.scale.x,m.position.z);
+    if(m&&!data.editor.quiet&&!drag?.next)pin("selected","selection","",m.position.x,m.position.y+.8*m.scale.x,m.position.z);
  }else if(data.find){
  const {i,t,kind}=data.find
  const x=kind%2?-2.7:2.7,y=base[i]
@@ -1377,7 +1380,7 @@ const look = { y: 6, x: 0, zoom: 1, yaw: 0.17 }, goal = { ...look };
 const FRONT = 0.17, lap = Math.PI * 2;
 let fitted = null, spin = 0, turns = 0, zooms = 0, flick = 0, command = -1, held = null, moved = 0;
 const fingers = new Map();
-const free0 = () => Math.max(260, innerHeight - (data?.inset?.top || 0) - (data?.inset?.bottom || 0));
+const free0 = () => Math.max(data?.editor ? 180 : 260, innerHeight - (data?.inset?.top || 0) - (data?.inset?.bottom || 0));
 function distance() {
   const half = Math.tan((cam.fov * Math.PI) / 360), wide = 7 / (half * ((innerWidth - across) / innerHeight)), tall = (free0() < innerHeight ? innerHeight / free0() : 1) * (8.5 / half);
   return Math.min(70, Math.max(wide, tall * 0.8)) + 1.5;
@@ -1464,12 +1467,56 @@ function aim(dt) {
 }
 // Keep the draft separate from the baked room. Pointer moves only transform a mesh.
 const pieces=[];
-let drag=null,layoutKey=null;
+let drag=null,layoutKey=null,laid=[];
+const plots=document.createElementNS("http://www.w3.org/2000/svg","svg");
+plots.setAttribute("class","plots");
+over.append(plots);
+// Where a room's own coordinates sit in the tower. Side rooms are scaled to fit.
+function area({room,side}){
+  const wing=side&&spans(room,Math.sign(side)).find(s=>s.place===side);
+  return {center:wing?(wing.near+wing.far)/2:0,scale:wing?Math.abs(wing.far-wing.near)/9.25:1,y:base[room]};
+}
+// The spot on the room's floor under a finger. Above the floor's far edge counts as the back.
+function floorAt(px,py,ed){
+  const {center,scale,y}=area(ed),back=ed.side?-4:-6;
+  ray.setFromCamera({x:2*px/innerWidth-1,y:1-2*py/innerHeight},cam);
+  const {origin:o,direction:d}=ray.ray,far=back*scale;
+  let t=(y-o.y)/d.y;
+  if(!(t>0)||o.z+d.z*t<far)t=(far-o.z)/d.z;
+  return {x:(o.x+d.x*t-center)/scale,z:(o.z+d.z*t)/scale,above:o.y+d.y*t-y};
+}
+const inRoom=(p,ed)=>({x:Math.max(-3.9,Math.min(3.9,p.x)),z:Math.max(ed.side?-4:-6,Math.min(-.2,p.z))});
+// The piece under the one being held. The floor is thin on screen, so a few pixels
+// above or below its own patch still count, however small the room is drawn.
+function beneath(px,py,x,ed){
+  const back=floorAt(px,py-7,ed).z,front=floorAt(px,py+7,ed).z,z=(back+front)/2;
+  return laid.filter(t=>t.n!==drag.slot&&x>t.box.l-.2&&x<t.box.r+.2&&t.box.f>back&&t.box.b<front)
+    .sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];
+}
+// Outlines on the floor: every piece while one is held, and where that one will land.
+function plot(){
+  const ed=data.editor,list=[];
+  if(ed&&!ed.quiet){
+    const {center,scale,y}=area(ed);
+    const add=(b,cls)=>list.push('<polygon class="'+cls+'" points="'+[[b.l,b.b],[b.r,b.b],[b.r,b.f],[b.l,b.f]].map(([x,z])=>{
+      vec.set(center+x*scale,y+.03,z*scale).project(cam);
+      return ((1+vec.x)*innerWidth/2).toFixed(1)+","+((1-vec.y)*innerHeight/2).toFixed(1);
+    }).join(" ")+'"/>');
+    if(drag?.next)for(const t of laid)if(t.n!==drag.slot)add(t.box,t===drag.trade?"trade":"");
+    const spot=drag?.next?!drag.trade&&drag.land:laid.find(t=>t.n===ed.slot);
+    if(spot)add(spot.box,"land");
+    if(drag?.trade)pin("swap","swap","<b>Trade places</b>",center+drag.trade.x*scale,y+1,drag.trade.z*scale);
+  }
+  const note=pins.get("swap");
+  if(note&&!drag?.trade){note.el.remove();pins.delete("swap")}
+  const html=list.join("");
+  if(plots.last!==html)plots.innerHTML=plots.last=html;
+}
 function syncPieces(editor){
   if(drag && (!editor||editor.index!==drag.index||editor.items[drag.slot]!==drag.id))drag=null;
   const {room,side,items=[],slot}=editor||{};
   let poses=[];
-  if(!editor)layoutKey=null;
+  if(!editor){layoutKey=null;laid=[]}
   else{
     if(built[room]?.userData.look!==lookOf(room))return;
     const plan=plans.get(room+":"+side);
@@ -1479,10 +1526,10 @@ function syncPieces(editor){
     layoutKey=editor.index+key;
     const result=resolve(plan,editor,drawPiece);
     poses=result.poses;
+    laid=result.placed;
     send({type:"layout",room:editor.index,key,poses,missing:result.missing});
   }
-  const wing=side&&spans(room,Math.sign(side)).find(s=>s.place===side);
-  const center=wing?(wing.near+wing.far)/2:0,scale=wing?Math.abs(wing.far-wing.near)/9.25:1;
+  const {center,scale}=editor?area(editor):{};
   for(let n=0;n<Math.max(items.length,pieces.length);n++){
     const id=items[n],p=poses[n];
     let m=pieces[n];
@@ -1501,15 +1548,13 @@ function syncPieces(editor){
   }
   pieces.length=items.length;
 }
-function onPlane(e,z){
-  ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cam);
-  return ray.ray.intersectPlane(plane.setComponents(0,0,1,-z),new T.Vector3());
-}
 function grab(e){
   const ed=data?.editor;
-  if(!ed||fingers.size||drag)return false;
-  onPlane(e,0);
-  let mesh=ray.intersectObjects(pieces.filter(Boolean),false)[0]?.object;
+  if(!ed||ed.quiet||fingers.size||drag)return false;
+  ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},cam);
+  // The chosen piece wins when several overlap on screen.
+  const hits=ray.intersectObjects(pieces.filter(Boolean),false).map(h=>h.object),mine=pieces[ed.slot];
+  let mesh=hits.includes(mine)?mine:hits[0];
   let best=32;
   if(!mesh)for(const m of pieces){
     if(!m)continue;
@@ -1519,22 +1564,38 @@ function grab(e){
   }
   if(!mesh)return false;
   spin=flick=0;
-  const slot=pieces.indexOf(mesh),start=onPlane(e,mesh.position.z);
-  if(!start)return false;
-  drag={id:ed.items[slot],pointer:e.pointerId,mesh,start,slot,index:ed.index,origin:mesh.position.clone(),pose:ed.poses[slot]};
+  const slot=pieces.indexOf(mesh),pose=ed.poses[slot];
+  // Held by its foot, however high up it was touched, so it stays under the finger.
+  vec.copy(mesh.position).project(cam);
+  drag={id:ed.items[slot],pointer:e.pointerId,mesh,slot,index:ed.index,origin:mesh.position.clone(),pose,
+    dx:(1+vec.x)*innerWidth/2-e.clientX,dy:(1-vec.y)*innerHeight/2-e.clientY,from:[e.clientX,e.clientY],at:0};
   send({type:"piece",room:ed.index,slot});
   return true;
 }
 function shiftPiece(e){
-  const {mesh,start,origin,pose}=drag,s=mesh.scale.x;
-  const v=onPlane(e,origin.z);
-  if(!v)return;
-  v.sub(start);
-  const ed=data.editor;
-  const x=Math.max(-3.9,Math.min(3.9,pose.x+v.x/s));
-  const z=Math.max(ed.side?-4:-6,Math.min(-.2,pose.z-v.y/(s*.42)));
-  mesh.position.set(origin.x+(x-pose.x)*s,origin.y,origin.z+(z-pose.z)*s);
+  // A small wobble during a tap is not a move.
+  if(!drag.next&&Math.hypot(e.clientX-drag.from[0],e.clientY-drag.from[1])<6)return;
+  const ed=data.editor,{mesh,pose}=drag,{center,scale}=area(ed);
+  const {x,z}=inRoom(floorAt(e.clientX+drag.dx,e.clientY+drag.dy,ed),ed);
+  mesh.position.set(center+x*scale,drag.origin.y+.12*scale,z*scale);
   drag.next={...pose,x,z};
+  drag.trade=beneath(e.clientX+drag.dx,e.clientY+drag.dy,x,ed);
+  if(drag.trade||performance.now()-drag.at<90)return;
+  // The same rules as the drop, so the outline shows exactly where it will land.
+  const plan=plans.get(ed.room+":"+ed.side);
+  if(!plan)return;
+  const poses=ed.poses.slice();
+  poses[drag.slot]={...drag.next,rank:99};
+  drag.land=resolve(plan,{...ed,poses},drawPiece).placed.find(t=>t.n===drag.slot);
+  drag.at=performance.now();
+}
+// Tapping the floor sends the chosen piece there.
+function placeAt(px,py){
+  const ed=data.editor,pose=ed.poses?.[ed.slot];
+  if(ed.quiet||!pose||!ed.items[ed.slot])return;
+  const p=floorAt(px,py,ed);
+  if(Math.abs(p.x)>4.6||p.z>.5||p.above>2.5)return;
+  send({type:"piece",room:ed.index,slot:ed.slot,pose:{...pose,...inRoom(p,ed)}});
 }
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture?.(e.pointerId);
@@ -1581,10 +1642,11 @@ canvas.addEventListener("pointermove", (e) => {
 });
 function release(e) {
   if(drag?.pointer===e.pointerId){
-    const {index,slot,next,mesh,origin}=drag;
+    const {index,slot,next,mesh,origin,trade}=drag;
     drag=null;
-    if(next&&e.type==="pointerup"){layoutKey=null;mesh.position.copy(origin);send({type:"piece",room:index,slot,pose:next});}
-    else mesh.position.copy(origin);
+    layoutKey=null;
+    mesh.position.copy(origin);
+    if(next&&e.type==="pointerup")send(trade?{type:"trade",room:index,slot,other:trade.n}:{type:"piece",room:index,slot,pose:next});
     return;
   }
   const f = fingers.get(e.pointerId);
@@ -1612,7 +1674,7 @@ const ray = new T.Raycaster(), plane = new T.Plane();
 const projected=new T.Vector3(),body=new T.Vector3();
 function tap(x, y) {
   send({ type: "touch" });
-  if(data.editor)return
+  if(data.editor)return placeAt(x,y)
  if(trinket&&data.find&&facing()>.7&&!shut){
  const v=projected.copy(trinket.position);v.y+=data.find.kind===2?.16:.83;v.project(cam)
  if(Math.hypot((v.x+1)*innerWidth/2-x,(1-v.y)*innerHeight/2-y)<26)return send({type:"discover",t:data.find.t})
@@ -1935,6 +1997,7 @@ function loop(now) {
   r.info.reset();
   paint.render(scene, cam);
   triangles = r.info.render.triangles;
+  if(data?.editor||plots.last)plot();
   pins_draw();
   // Slower phones get a slightly softer picture instead of a choppy one.
   if (time > 4 && !queue.length) {

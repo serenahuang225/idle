@@ -24,6 +24,9 @@ try {
     cash: 1e20,
     helpers: [31],
     known: [0, 1, 2],
+    hearts: Array(40).fill(1e6),
+    favors: Array(40).fill(1),
+    shown: [0, 3],
     tea: 0,
     sound: false,
     music: false,
@@ -35,7 +38,7 @@ try {
     if (!localStorage.steep1) localStorage.steep1 = JSON.stringify({ ...g, stamp: Date.now() });
   }, g);
   p.setDefaultTimeout(14500);
-  await p.goto("http://localhost:8083");
+  await p.goto("http://localhost:8083", { timeout: 60000 });
   const press = (name) => p.getByRole("button", { name, exact: true }).first().tap();
   const snap = async (name) => {
     await p.waitForTimeout(1550);
@@ -47,24 +50,58 @@ try {
   await snap("spirit");
   await press("Floors");
   await press("Decorate");
-  await press("Star lilies");
+  // Every object shows its picture and its name.
+  for (const card of await p.getByRole("button", { name: /^Add (?!an object)/ }).all()) {
+    assert.ok((await card.innerText()).length > 2);
+    assert.ok(await card.locator("img").count());
+  }
+  assert.ok(await p.getByRole("button", { name: "Add Half a bench", exact: true }).locator("svg").count(), "keepsakes show what they are");
+  await press("Add Star lilies");
   await snap("placing");
   const frame = p.frames()[1];
-  await frame.waitForFunction(() => window.tower.pins("selection").length > 0);
-  const [x, y] = await frame.evaluate(() => window.tower.pins("selection")[0]);
+  const marker = async () => {
+    await p.waitForTimeout(700);
+    await frame.waitForFunction(() => window.tower.pins("selection").length > 0);
+    return frame.evaluate(() => window.tower.pins("selection")[0]);
+  };
+  const [x, y] = await marker();
   const mobile = await p.context().newCDPSession(p);
   const touch = (type, touchPoints) => mobile.send("Input.dispatchTouchEvent", { type, touchPoints });
   await touch("touchStart", [{ x, y: y + 22 }]);
   for (let i = 1; i <= 10; i++) await touch("touchMove", [{ x: x + i * 6, y: y + 22 - i * 7 }]);
   await touch("touchEnd", []);
-  await press("↷ 15°");
-  await press("Farther");
-  await press("Cloud cushion");
-  await press("Eclipse gate");
+  await press("Turn");
+  await press("Move back");
+  // Tapping the floor sends the chosen piece there.
+  const before = await marker();
+  await p.touchscreen.tap(before[0] - 90, before[1] + 40);
+  const after = await marker();
+  assert.ok(after[0] < before[0] - 25, "a tap moves the piece: " + before + " to " + after);
+  await press("Add an object");
+  await press("Add Cloud cushion");
+  // Dropped on another piece, the two trade places.
+  const cushion = await marker();
+  await press("Choose the Star lilies");
+  const lilies = await marker();
+  await touch("touchStart", [{ x: lilies[0], y: lilies[1] + 22 }]);
+  for (let i = 1; i <= 10; i++) await touch("touchMove", [{ x: lilies[0] + ((cushion[0] - lilies[0]) * i) / 10, y: lilies[1] + 22 + ((cushion[1] - lilies[1]) * i) / 10 }]);
+  await frame.waitForFunction(() => window.tower.pins("swap").length === 1);
+  await snap("trading");
+  await touch("touchEnd", []);
+  const traded = await marker();
+  assert.ok(Math.abs(traded[0] - cushion[0]) < 30, "the lilies took the cushion's place: " + cushion + " and " + traded);
+  await press("Choose the Cloud cushion");
+  assert.ok(Math.abs((await marker())[0] - lilies[0]) < 30, "the cushion took the lilies' place");
+  // Swapping changes the object and keeps its place.
+  await press("Swap the Cloud cushion");
+  await press("Swap for Eclipse gate");
+  await press("Add an object");
+  await press("Add Cloud cushion");
+  await press("Put away the Cloud cushion");
   for (const tab of ["Wall", "Floor", "Eaves", "Lights"]) {
-    await press(tab);
+    await p.getByRole("tab", { name: tab, exact: true }).tap();
     const sample = p.getByRole("button", {name:"Aurora",exact:true});
-    assert.equal(await sample.innerText(), "");
+    assert.equal(await sample.innerText(), "Aurora");
     await sample.locator("img").first().waitFor({state:"attached"});
     await p.waitForFunction(()=>[...document.images].some(img=>img.src.includes("samples-3")&&img.naturalWidth===1024));
     if(tab==="Wall")await snap("wall-samples");
@@ -73,7 +110,7 @@ try {
   await snap("decorating");
   await press("Save");
   await p.waitForFunction(() => JSON.parse(localStorage.steep1).life.homes[3].rooms[1].lights === 3);
-  await p.reload();
+  await p.reload({ timeout: 60000 });
   await press("Local activities");
   await press("Feed the koi");
   await press("Close Shooting stars");
@@ -88,11 +125,10 @@ try {
   await press("Sea glass");
   await p.waitForFunction(() => JSON.parse(localStorage.steep1).life.outfits[0] === 2);
   const r = await p.evaluate(() => JSON.parse(localStorage.steep1).life.homes[3]);
-  assert.deepEqual(r.rooms[1].items.slice(0, 2), [2, 1]);
-  assert.equal(r.rooms[1].items[2], 100);
+  assert.deepEqual(r.rooms[1].items.filter(Boolean), [2, 100]);
   const pose = r.rooms[1].poses[0];
-  assert.equal(pose.angle, 15);
-  assert.ok(pose.y <= 0.01 && pose.z < -1, JSON.stringify(pose));
+  assert.equal(pose.angle, 45);
+  assert.ok(pose.y <= 0.01 && !("push" in pose), JSON.stringify(pose));
   assert.equal(r.step, 1);
   assert.deepEqual(errors, []);
   console.log("Inn, decoration, travel activities, recipes and outfits work");

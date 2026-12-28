@@ -126,6 +126,14 @@ function layout(r, side) {
     poses: items.map((id, n) => (id ? pose(r.poses?.[n], n, side) : null)),
   };
 }
+// Two pieces trade places. Each keeps the way it faces.
+function trade(r, a, b) {
+  const poses = r.poses.slice(),
+    { x, z } = poses[a];
+  poses[a] = { ...poses[a], x: poses[b].x, z: poses[b].z, rank: capacity };
+  poses[b] = { ...poses[b], x, z, rank: capacity };
+  return { ...r, poses };
+}
 function arrange(g, i, r) {
   const h = local(g),
     old = h.rooms[i];
@@ -390,6 +398,7 @@ module.exports = {
   local,
   restore,
   decorate,
+  trade,
   unlocked,
   outfit,
   meet,

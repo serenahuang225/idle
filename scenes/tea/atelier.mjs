@@ -181,7 +181,8 @@ export function piece(k, id, n, season = 0) {
     wood = [0x903635, 0x684438, 0x237b8a, midnight][house];
   const scale = 0.76;
   k.at(0, 0, 0, 0, scale, () => {
-    const c = colors[(id + n) % 3];
+    // The color belongs to the object, so it always matches its preview.
+    const c = colors[id % 3];
     if (id >= 100) return furniture(k, house, id - 100, wood, colors);
     if (id === 1) {
       for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(a * 0.51, 0.14, b * 0.32, 0.12, 0.63, 0.14, wood);

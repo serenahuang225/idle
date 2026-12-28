@@ -1,4 +1,4 @@
-import {Studio,Events,HelperVisit} from "./Atelier";
+import {Studio,studioSize,Events,HelperVisit} from "./Atelier";
 const life=require("./life");
 import React, { useEffect, useRef, useState } from "react";
 import { registerRootComponent } from "expo";
@@ -118,7 +118,7 @@ function Game() {
   }
   function edit(i){
    const wing=i>=10?sides[i-10]:null;
-   change({room:i,slot:life.local(g).rooms[i].items.findIndex(Boolean),r:life.local(g).rooms[i],unlock:[],locked:0})
+   change({room:i,tab:0,slot:-1,r:life.local(g).rooms[i],unlock:[],locked:0})
    open(null);stage("design");look(wing?wing[1]:i,1,wing?{side:wing[2]}:{})
   }
   function leaveStudio(){change(null);stage(null)}
@@ -402,12 +402,18 @@ function Game() {
       })
       return
     }
+    if(scene==="design"&&msg.type==="trade"){
+      change(d=>{
+        if(!d||msg.room!==d.room||!d.r.items[msg.slot]||!d.r.items[msg.other])return d
+        return {...d,slot:msg.slot,swap:false,locked:0,r:life.trade(d.r,msg.slot,msg.other)}
+      });return
+    }
     if(scene==="design"&&msg.type==="piece"){
       change(d=>{
         if(!d||msg.room!==d.room||!Number.isInteger(msg.slot)||!d.r.items[msg.slot])return d
         const poses=d.r.poses.slice()
         if(msg.pose)poses[msg.slot]=life.pose({...msg.pose,rank:life.capacity},msg.slot,d.room>=10)
-        return {...d,slot:msg.slot,locked:0,r:{...d.r,poses}}
+        return {...d,slot:msg.slot,swap:false,locked:0,r:{...d.r,poses}}
       });return
     }
     if (scene) return;
@@ -480,9 +486,10 @@ function Game() {
     : { top: top + tall, bottom: under + sheet + (perch && perch + 10 + lift), left: 0, right: stack ? knobs.width + 18 : 0 };
   const editing=scene==="design"&&draft,find=life.surprise(g),home=life.local(g)
   const preview=editing?{...draft.r,items:[],poses:[],editing:true}:null
+  const studio=studioSize(width,height,top,base)
   const design = {
     interiors:home.rooms.slice(0,10).map((r,i)=>editing&&i===draft.room?preview:r),
-    season:life.season(g),festive:life.holiday(g),night:life.night(g),editor:editing?{room:draft.room<10?draft.room:sides[draft.room-10][1],side:draft.room<10?0:sides[draft.room-10][2],slot:draft.slot,index:draft.room,finish:draft.r.floor,items:draft.r.items,poses:draft.r.poses}:null,
+    season:life.season(g),festive:life.holiday(g),night:life.night(g),editor:editing?{room:draft.room<10?draft.room:sides[draft.room-10][1],side:draft.room<10?0:sides[draft.room-10][2],slot:draft.slot,quiet:draft.tab>0,index:draft.room,finish:draft.r.floor,items:draft.r.items,poses:draft.r.poses}:null,
     find:!scene&&!panel&&!find.done&&!view.all&&!view.shut?find:null,
     clear,
     stages: g.levels.map((l) => (l ? game.stage(l) : -1)),
@@ -498,7 +505,7 @@ function Game() {
     event: g.event ? { kind: g.event.kind, spots: g.event.spots } : null,
     vip: g.vip ? { kind: g.vip.kind, room: g.vip.room } : null,
     still, cheer, view, photo: scene === "photo"||scene==="quiet", hour: Math.round(((g.stamp / 420000) % 1) * 500) / 500,
-    inset: editing?{top:top+64,bottom:base+195}:scene==="quiet"||scene === "photo" ? { top: 0, bottom: 0 } : big ? { top: land ? 0 : top + tall, bottom: base + bar + (land ? 0 : sheet) + nudge + (rail && rail + 16), left: land && panel ? column + 12 : 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet + nudge + (rail && rail + 10) },
+    inset: editing?(studio.side?{top:0,bottom:0,left:studio.width+16}:{top:top+68,bottom:base+studio.height+8}):scene==="quiet"||scene === "photo" ? { top: 0, bottom: 0 } : big ? { top: land ? 0 : top + tall, bottom: base + bar + (land ? 0 : sheet) + nudge + (rail && rail + 16), left: land && panel ? column + 12 : 0 } : { top: wide ? 0 : top + tall, bottom: wide ? 0 : base + 62 + sheet + nudge + (rail && rail + 10) },
   };
   const title = {events:life.theme(g).event,helper:helpers[helper][0],room: rooms[room][0], side: sides[side]?.[0], floors: "Floors", tea: "Tea", helpers: "Helpers", guests: "Guests", friend: guests[who][0], culture: "Culture cards", card: "Culture card", today: "Today's requests", travel: "Your teahouses", rating: "Your rating" }[panel];
   const float = { width: big ? 62 : 50, height: big ? 62 : 50, borderRadius: 7, borderWidth: 2, borderColor: ink, backgroundColor: paper, boxShadow: "0 3px 0 #7a2622" };

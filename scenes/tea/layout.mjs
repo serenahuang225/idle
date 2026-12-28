@@ -147,6 +147,14 @@ export function resolve(plan, r, draw) {
       for (let a = -39; a <= 39; a += 2)
         for (let b = -2; b >= (plan.side ? -40 : -60); b -= 2)
           candidates.push([(x - a / 10) ** 2 + (z - b / 10) ** 2, a / 10, b / 10]);
+      // An arrow button keeps going its own way past whatever is in the road.
+      if (p.push) {
+        const [dx, dz] = p.push;
+        for (const c of candidates) {
+          const on = (c[1] - x) * dx + (c[2] - z) * dz;
+          c[0] = on < 0 ? c[0] + 1e4 : on * on + 6 * (c[0] - on * on);
+        }
+      }
       candidates.sort((a, b) => a[0] - b[0]);
       for (const [, tx, tz] of candidates) {
         found = fit(plan, placed, shape, tx, tz, ry);
