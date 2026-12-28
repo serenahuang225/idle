@@ -290,7 +290,7 @@ function hands() {
       a.visitAt=time+1+a.seed*2;
     }
 }
-const LIFT = 5.5;
+const LIFT = 5.95;
 function walkTo(floor, x, z, y) {
   return { go: [x, z], floor, y };
 }
@@ -343,7 +343,7 @@ function lineUp() {
   for (let i = 0; i < open; i++) {
     const waiting = a => a.guest && !a.gone && a.floor === i && a.steps[0]?.ride != null && !a.steps[0].cup;
     const list = (lines[i] = (lines[i] || []).filter(waiting));
-    for (const a of actors) if (waiting(a) && atLift(a)<1.55 && !list.includes(a)) list.push(a);
+    for (const a of actors) if (waiting(a) && atLift(a)<1.55+Math.min(.65,(time-(a.steps[0].born??time))*.05) && !list.includes(a)) list.push(a);
     // Someone the crowd pushed back lets whoever is now clearly closer go first.
     for (let n = list.length - 1; n > 0; n--) if (atLift(list[n]) + 0.5 < atLift(list[n - 1])) [list[n], list[n - 1]] = [list[n - 1], list[n]];
   }
@@ -693,7 +693,7 @@ function ride(a, s, dt) {
   if (!s.cup) {
     const n = lines[a.floor]?.indexOf(a) ?? -1;
     const up = base[s.ride] > a.y, cup = cups.find(c=>!c.by);
-    const lift = n===0 && cup && !cups.some(c=>c.by && c.up===up && Math.abs(c.y-a.y)<GAP);
+    const lift = n===0 && cup && (up || cups.filter(c=>c.by&&!c.up).length<cups.length-2) && !cups.some(c=>c.by && c.up===up && Math.abs(c.y-a.y)<GAP);
     const clear = lift && !landingBusy(a.floor,a) && (landed[a.floor]==="in" || !incoming(a.floor));
     // Asks for the next turn while someone else is still stepping out.
     if(lift && Math.hypot(4.42-a.x,-.68-a.z)<1.95)ready[a.floor]=time;
@@ -709,10 +709,10 @@ function ride(a, s, dt) {
       a.want={};
     }
     if(!clear || off>1.95)return;
-    if(!safeCrossing(a,a.x,a.z,LIFT,up?-.55:DOWN,a.floor,(s.held=(s.held||0)+dt)>2))return;
+    if(!safeCrossing(a,a.x,a.z,LIFT,up?-.55:DOWN,a.floor))return;
     landed[a.floor]="out";
     s.cup = Object.assign(cup, { by: a, y: a.y, up });
-    Object.assign(s, { t: 0, from: a.y, x: a.x, z: a.z, last: 0.45 + 0.17 * Math.hypot(a.x - LIFT, a.z) });
+    Object.assign(s, { t: 0, from: a.y, x: a.x, z: a.z, last: 0.36 + 0.15 * Math.hypot(a.x - LIFT, a.z) });
     a.hold = false;
   }
   const c = s.cup, to = base[s.ride];
@@ -722,12 +722,12 @@ function ride(a, s, dt) {
     const k = Math.min(1, s.t / s.last);
     a.x = s.x + (LIFT - s.x) * k;
     a.z = s.z + (lane - s.z) * k;
-    a.y = s.from + 0.2 * k + Math.sin(k * Math.PI) * (0.4 + s.last * 1.05);
+    a.y = s.from + 0.2 * k + Math.sin(k * Math.PI) * (0.55 + s.last * 1.05);
     a.face = Math.PI / 2;
     c.y = s.from;
     a.want = { walk: k < 1 ? 0.6 : 0 };
   } else if (Math.abs(c.y - to) > 0.02) {
-    const v = Math.min(4.2, 0.5 + Math.min(Math.abs(c.y - to), Math.abs(c.y - s.from) + 0.15) * 2.4);
+    const v = Math.min(4.8, 0.65 + Math.min(Math.abs(c.y - to), Math.abs(c.y - s.from) + 0.15) * 2.4);
     const way = Math.sign(to - c.y);
     let step = Math.min(Math.abs(to - c.y), v * dt);
     for (const o of cups) if (o !== c && o.by && o.up === c.up && (o.y - c.y) * way > 0) step = Math.max(0, Math.min(step, Math.abs(o.y - c.y) - GAP + 0.1));
@@ -748,30 +748,11 @@ function ride(a, s, dt) {
     // Stay in the cup until there is room to step out.
     a.want = {};
   } else {
-    // Hover at the rim until the landing spot is free.
-    const on = (x, z, part) => { const spot = { x, y: to, z, kind: a.kind }; return actors.filter((b) => b !== a && !b.gone && !b.boating && !b.riding && touching(spot, b, part)); };
-    let [ox, oz] = s.out, [fx, fz, fy] = s.path || [LIFT, lane, 0.2], far = Math.hypot(ox - fx, oz - fz);
-    if (s.off > 0.7 * (0.4 + 0.17 * far) && on(ox, oz, 0.8).length) {
-      s.full = (s.full || 0) + dt;
-      // Whoever stands there makes room, further into the room.
-      for (const b of on(ox, oz, 0.96)) if (!b.seat && (b.guest || b.helper)) {
-        const dx = b.x - ox - 0.35, dz = b.z - oz, d = Math.hypot(dx, dz) || 1;
-        b.x += (dx / d) * dt * 1.4;
-        b.z += (dz / d) * dt * 1.4;
-      }
-      // They may be boxed in, so look for another place to land.
-      const map = maps[s.ride], other = s.full > 2 && OUT.find(([x, z]) => (!map || space_at(map, x, z) >= 0.2) && !on(x, z, 0.9).length);
-      if (other) {
-        Object.assign(s, { out: other, path: [a.x, a.z, a.y - to], off: 0, full: 0 });
-        [ox, oz] = other;
-        [fx, fz, fy] = s.path;
-        far = Math.hypot(ox - fx, oz - fz);
-      }
-    } else s.off += dt;
-    const k = Math.min(1, s.off / (0.4 + 0.17 * far));
-    a.x = fx + (ox - fx) * k;
-    a.z = fz + (oz - fz) * k;
-    a.y = to + fy * (1 - k) + Math.sin(k * Math.PI) * (0.48 + 0.38 * far);
+    const [ox,oz]=s.out, far=Math.hypot(ox-LIFT,oz-lane);
+    const k=Math.min(1,(s.off+=dt)/(.34+.14*far));
+    a.x=LIFT+(ox-LIFT)*k;
+    a.z=lane+(oz-lane)*k;
+    a.y=to+.2*(1-k)+Math.sin(k*Math.PI)*(.48+.38*far);
     a.face = Math.atan2(ox - LIFT, oz - lane);
     a.want = { walk: 0.6 };
     if (k === 1) {
@@ -786,13 +767,11 @@ function ride(a, s, dt) {
 }
 // Check the whole crossing, including both ends. The opposite lift lane
 // stays clear while a passenger crosses in front of it.
-// After a wait, only people who can't step aside still block it.
-function safeCrossing(a,x,z,tx,tz,floor,late){
+function safeCrossing(a,x,z,tx,tz,floor){
   const dx=tx-x,dz=tz-z;
   if(Math.max(z,tz)>0 && cups.some(c=>c.up&&c.by&&c.by!==a&&Math.abs(c.y-base[floor])<1.4))return false;
   return !actors.some(b=>{
     if(b===a||b.gone||Math.abs(b.y-base[floor])>1.2)return false;
-    if(late&&!b.riding&&!b.seat&&(b.guest||b.helper))return false;
     const t=Math.max(0,Math.min(1,((b.x-x)*dx+(b.z-z)*dz)/(dx*dx+dz*dz||1)));
     return Math.hypot(b.x-x-t*dx,b.z-z-t*dz)<apart(a,b)*.93;
   });
@@ -801,12 +780,42 @@ const OUT = [[4.76,-.62],[4.76,-1.4],[4.5,-.68],[4.5,-1.4],[4.35,-2.65],[3.55,-1
 function stepOut(a,floor,lane,held){
   if(landingBusy(floor,a)||(landed[floor]==="in"&&held<4&&time-ready[floor]<.2))return null;
   const map=maps[floor];
-  const out=OUT.find(([x,z])=>(!map||space_at(map,x,z)>=.2)&&safeCrossing(a,LIFT,lane,x,z,floor,held>2.5));
+  const out=OUT.find(([x,z])=>(!map||space_at(map,x,z)>=.2)&&safeCrossing(a,LIFT,lane,x,z,floor));
   if(out)landed[floor]="in";
   return out||null;
 }
+// Reserve landing space before the cup opens. Walkers can still leave
+// the reserved spot, but cannot step into the path of a passenger in flight.
+function landingSpace() {
+  const gates=[];
+  // Guard the length of the crossing, not just the final footprint. A
+  // diagonal jump can pass close to another walker before it reaches shore.
+  function reserve(a,floor,x,z,tx,tz) {
+    const count=Math.ceil(Math.hypot(tx-x,tz-z)/.42);
+    for(let i=0;i<=count;i++){
+      const k=i/Math.max(1,count);
+      gates.push({x:x+k*(tx-x),z:z+k*(tz-z),y:base[floor],act:"watch",kind:a.kind,seed:-1-floor});
+    }
+  }
+  for(const c of cups){
+    const passenger=c.by, trip=passenger?.steps[0];
+    if(!trip)continue;
+    const boarding=trip.t<trip.last;
+    const floor=boarding?passenger.floor:trip.ride;
+    if(!boarding&&!trip.out&&(Math.abs(c.y-base[floor])>1.15 || (landed[floor]==="in"&&time-ready[floor]<.2&&!(trip.held>=4))))continue;
+    const [x,z]=boarding?[trip.x,trip.z]:trip.out||OUT[0];
+    reserve(passenger,floor,x,z,LIFT,c.up?-.55:DOWN);
+  }
+  // Keep the gangway clear until both feet are on the pier. Departing
+  // passengers use the other end of the berth and wait for the last arrival.
+  for(const boat of boats){
+    const trip=boat.transfer;
+    if(trip)reserve(trip.guest,1,trip.x,trip.z,trip.tx,trip.tz);
+  }
+  return gates;
+}
 // Teacup lift.
-const GAP = 2.8, DOWN = 1.35;
+const GAP = 2.55, DOWN = 1.35;
 const cupGeo = (() => { const k = new Kit(); gondola(k);
  if(house===3){
  for(let i=0;i<7;i++){const a=i*6.283/7;k.ball(.9*Math.cos(a),.64,.9*Math.sin(a),.09,.12,.09,0x9fffff,{g:1})}
@@ -841,7 +850,8 @@ function waitForBoat(a,s,dt){
   if(time-(s.sinceBoat??=time)>PATIENCE)return depart(a);
   if(!pierQueue.includes(a)&&a.x< -5.1)pierQueue.push(a);
   const n=pierQueue.indexOf(a);
-  const x=n<0?-6.1:seatX(2-n),z=n<0?-2.2:-.85;
+  const boarding=boats.some(b=>b.t>=8&&b.t<11.5&&(b.transfer?.inbound===false||b.crew[2]?.returning));
+  const x=n<0?-6.1:seatX(Math.max(1,2-n-Number(boarding))),z=n<0?-2.2:-.85;
   if(Math.hypot(a.x-x,a.z-z)<.22){
     a.hold="line";a.want={};a.face=0;
   }else{
@@ -885,7 +895,7 @@ function servePier(b,dt){
   const slot=[2,1].find(i=>!b.crew[i]);
   if(slot==null)return;
   const tx=seatX(slot),tz=pier[2];
-  if(Math.hypot(g.x-tx,g.z+.85)>1.35||!safePier(g,g.x,g.z,tx,tz))return;
+  if(Math.hypot(g.x-tx,g.z+.85)>.68||!safePier(g,g.x,g.z,tx,tz))return;
   pierQueue.shift();
   g.boating=1;g.vessel=true;g.hold=false;g.steps=[];g.crossing="on";
   b.transfer={guest:g,inbound:false,seat:slot,x:g.x,z:g.z,tx,tz,t:0};
@@ -905,12 +915,19 @@ function sail(b, dt) {
   // The next ferry holds offshore until the previous hull has cleared the berth.
   if(b.t>=0&&b.t<3&&b.t+dt>=3&&boats.some(o=>o!==b&&o.t>=3&&o.t<13.8))return;
   const unloading=b.crew.some(g=>g&&!g.sour&&!g.returning);
-  if(!(b.t>=11.45 && b.t<11.5 && (unloading||b.transfer))) b.t+=dt*(b.t<0?fast:1);
+  // Give the next person time to advance one place. A boarding window
+  // starts once the last arrival clears the gangway, even on a full boat.
+  if(b.t>=8.15&&b.t<11.5&&!unloading&&!b.transfer&&!b.boardUntil){
+    b.boardUntil=time+1.8;
+  }
+  const waiting=!!pierQueue.length && time<b.boardUntil && !b.crew[1]?.returning && !b.crew.some(g=>g?.sour);
+  if(!(b.t>=11.45 && b.t<11.5 && (unloading||b.transfer||waiting))) b.t+=dt*(b.t<0?fast:1);
   const t=b.t,m=b.mesh;
   m.visible=t>0;
   if(t<0)return;
   if (!b.loaded) {
     b.loaded = 1;
+    b.boardUntil=0;
     const room = Math.max(0, Math.min(limit() - crowded, DOCK + 2 - busyDock())), n = Math.min(room, 1 + Math.floor(rand() * 2.4 + (data?.flow || 0) * 0.5), 3);
     const allowed = data?.kinds?.length ? data.kinds : [1, 2, 4];
     const who = Array.from({ length: n }, () => guests[allowed[Math.floor(rand() * allowed.length)]]), big = who.find((k) => cast[k].big);
@@ -1844,7 +1861,7 @@ function loop(now) {
       (data.editor&&data.editor.room===(a.floor??a.crew) && (data.editor.side ? !!a.wing : Math.abs(a.x)<4.6));
   }
   // Check the furniture after each adjustment, so a wall cannot push someone back into a neighbor.
-  space(actors, dt, (a,pass)=>{
+  space(actors.concat(landingSpace()), dt, (a,pass)=>{
     const map = maps[a.floor ?? a.crew];
     if (!map || !a.was || a.gone || a.boating || a.riding || a.fall || a.seat || (!a.guest && !a.helper && a.act !== "serve" && a.act !== "carry")) return;
     const [x, z] = bump(map, { x: a.was[0], z: a.was[1] }, a.x, a.z);

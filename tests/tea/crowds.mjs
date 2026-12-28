@@ -27,7 +27,7 @@ await Promise.all(houses.map(async (house) => {
   await p.waitForFunction("window.settled", null, { timeout: 40000 });
   await p.evaluate(() => {
     for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) WebGL2RenderingContext.prototype[k] = () => {};
-    Object.assign(window, { held: [], since: new Map(), moved: {}, contacts: new Map() });
+    Object.assign(window, { held: [], since: new Map(), moved: {}, contacts: new Map(), transfersSeen:new Set(), boatOn:0,boatOff:0,exits:0 });
   });
   await p.waitForTimeout(100);
   let rides = 0, close = 0, ground = 0, longest=0;const visits=new Set();
@@ -39,6 +39,26 @@ await Promise.all(houses.map(async (house) => {
         held = [];
         clock += 33.4;
         for (const f of list) f(clock);
+        // One gangway per berth, and one transfer at a time per lift landing.
+        const doors=new Set();
+        for(const a of tower.actors){
+          if(a.gone)continue;
+          if(a.crossing){
+            if(doors.has("pier"))throw Error("Simultaneous ferry transfers");
+            doors.add("pier");
+            if(!transfersSeen.has(a)){
+              transfersSeen.add(a);
+              if(a.crossing==="on")boatOn++;else boatOff++;
+            }
+          } else transfersSeen.delete(a);
+          if(!a.riding)continue;
+          const trip=a.steps[0];
+          if(!trip.out && trip.t>=trip.last+.2)continue;
+          const floor=trip.out?trip.ride:a.floor;
+          if(doors.has(floor))throw Error("Simultaneous lift transfers on "+floor);
+          doors.add(floor);
+          if(trip.out&&!trip.counted){trip.counted=true;exits++}
+        }
         const conflicts=tower.transportContacts(.7);
         for(const pair of conflicts){
           out.transport++;
@@ -87,6 +107,7 @@ await Promise.all(houses.map(async (house) => {
       }
       return out;
     });
+
     now.interactions.forEach(v=>visits.add(v));
     const where = "house " + house + ", minute " + m;
     assert.deepEqual(now.stuck, [], where);
@@ -94,14 +115,17 @@ await Promise.all(houses.map(async (house) => {
     assert.ok(now.close < 2, where + ": " + now.close.toFixed(1) + " pairs overlap");
     assert.ok(now.longest<=1,where+": sustained ground overlap for "+now.longest+" frames");
     assert.ok(now.ground<=2,where+": "+now.ground+" ground contact frames");
-    // Brushing past someone stepping off the lift or a boat is fine, staying there isn't.
-    assert.ok(now.transport<120,where+": "+now.transport+" frames of lift or boat overlap "+JSON.stringify(now.transfers));
+    assert.ok(now.transport===0,where+": "+now.transport+" frames of lift or boat overlap "+JSON.stringify(now.transfers));
     if (m > 2) assert.ok(now.rides > 20, where + ": only " + now.rides + " rides");
     if(now.example)console.log(where,JSON.stringify(now.example));
     ground+=now.ground;longest=Math.max(longest,now.longest);
     rides += now.rides;
     close += now.close / minutes;
   }
+  const counts=await p.evaluate(()=>({boarded:boatOn,disembarked:boatOff,liftExits:exits}));
+  console.log("House",house,counts);
+  if(minutes>=2)assert.ok(counts.disembarked>0&&counts.liftExits>0,"No transfers");
+  if(minutes>=4)assert.ok(counts.boarded>0,"No return passengers");
   console.log("House", house, "ground contacts",ground,"longest consecutive samples",longest);
   assert.deepEqual(errors, []);
   if(decorated){
