@@ -1,6 +1,8 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import html from "./room";
-export default function Scene({ design, onMessage, handle }) {
+// The page reads `house` as it starts, so another teahouse needs a new page.
+export default function Scene({ house = 0, design, onMessage, handle }) {
+  const page = useMemo(() => html.replace("<body>", "<body><script>window.house=" + house + "</script>"), [house]);
   const ref = useRef();
   const latest = useRef();
   const data = JSON.stringify(design);
@@ -21,7 +23,7 @@ export default function Scene({ design, onMessage, handle }) {
     <iframe
       ref={ref}
       title="Teahouse tower"
-      srcDoc={html}
+      srcDoc={page}
       onLoad={() => latest.current.show()}
       style={{ border: 0, width: "100%", height: "100%", display: "block" }}
     />

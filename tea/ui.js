@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { BackHandler, Image, Platform, Pressable, Text, View as V } from "react-native";
+import { BackHandler, Image, Platform, Pressable, ScrollView, Text, View as V, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Sign } from "./icons";
 export const ink = "#4a2420", paper = "#fff3d6", shade = "#f3dfb3", red = "#a5302b", gold = "#e3b04e", teal = "#2a6666", soft = "#7c5247";
@@ -21,7 +21,10 @@ export const timeAway = (s) => {
   const m = Math.floor(s / 60), h = Math.floor(m / 60);
   return h ? h + "h " + (m % 60) + "m" : m ? m + "m" : Math.ceil(s) + "s";
 };
+// Tablets get larger words and a wider bar. Narrow split screens count as phones.
+export const useBig = () => { const { width, height } = useWindowDimensions(); return Math.min(width, height) >= 600; };
 export function T({ children, n = 15, c = ink, bold, style, lines, ...rest }) {
+  if (useBig()) n = Math.round(n * 1.15);
   return (
     <Text {...rest} numberOfLines={lines} style={[{ fontFamily: bold ? "Bold" : "Regular", fontSize: n, lineHeight: Math.round(n * 1.28), color: c }, style]}>
       {children}
@@ -76,7 +79,10 @@ export function Bar({ value, label, style, color = teal }) {
 }
 const portraits = {
   helpers: [require("./portraits/ember.jpg"), require("./portraits/moth.jpg"), require("./portraits/heron.jpg"), require("./portraits/pangolin.jpg"), require("./portraits/octopus.jpg"), require("./portraits/tortoise.jpg"), require("./portraits/cricket.jpg"), require("./portraits/potling.jpg"), require("./portraits/cat.jpg"), require("./portraits/badger.jpg")],
-  guests: [require("./portraits/moss.jpg"), require("./portraits/lantern.jpg"), require("./portraits/kasa.jpg"), require("./portraits/cloud.jpg"), require("./portraits/shroom.jpg"), require("./portraits/cairn.jpg"), require("./portraits/koi.jpg"), require("./portraits/pinecone.jpg"), require("./portraits/chestnut.jpg"), require("./portraits/raindoll.jpg"), require("./portraits/stag.jpg"), require("./portraits/hare.jpg"), require("./portraits/jelly.jpg"), require("./portraits/snail.jpg"), require("./portraits/owl.jpg"), require("./portraits/gourd.jpg"), require("./portraits/crane.jpg"), require("./portraits/snowlet.jpg")],
+  guests: [require("./portraits/moss.jpg"), require("./portraits/lantern.jpg"), require("./portraits/kasa.jpg"), require("./portraits/cloud.jpg"), require("./portraits/shroom.jpg"), require("./portraits/cairn.jpg"), require("./portraits/koi.jpg"), require("./portraits/pinecone.jpg"), require("./portraits/chestnut.jpg"), require("./portraits/raindoll.jpg"), require("./portraits/stag.jpg"), require("./portraits/hare.jpg"), require("./portraits/jelly.jpg"), require("./portraits/snail.jpg"), require("./portraits/owl.jpg"), require("./portraits/gourd.jpg"), require("./portraits/crane.jpg"), require("./portraits/snowlet.jpg"), require("./portraits/fir.jpg"), require("./portraits/monkey.jpg"), require("./portraits/fox.jpg"), require("./portraits/hut.jpg"), require("./portraits/turtle.jpg"), require("./portraits/cub.jpg"), require("./portraits/banyan.jpg"), require("./portraits/flyfish.jpg")],
+  // The rare guests, and their outlines for before you have met them.
+  rares: [require("./portraits/wick.jpg"), require("./portraits/puddle.jpg"), require("./portraits/hush.jpg"), require("./portraits/pit.jpg"), require("./portraits/rattle.jpg"), require("./portraits/sable.jpg"), require("./portraits/fawnlight.jpg"), require("./portraits/flurry.jpg"), require("./portraits/pearl.jpg"), require("./portraits/tailwind.jpg")],
+  shades: [require("./portraits/wick-shade.jpg"), require("./portraits/puddle-shade.jpg"), require("./portraits/hush-shade.jpg"), require("./portraits/pit-shade.jpg"), require("./portraits/rattle-shade.jpg"), require("./portraits/sable-shade.jpg"), require("./portraits/fawnlight-shade.jpg"), require("./portraits/flurry-shade.jpg"), require("./portraits/pearl-shade.jpg"), require("./portraits/tailwind-shade.jpg")],
 };
 export function Face({ kind, of = "guests", size = 56, dim }) {
   return (
@@ -101,6 +107,8 @@ const paths = {
   photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 8v3M13.5 9.5h3",
   back: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
+  up: "M5 15l7-7 7 7",
+  down: "M5 9l7 7 7-7",
   near: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5M10 7v6M7 10h6",
   heart: "M12 20C3 14 3 6 8 5c2 0 3 1 4 3 1-2 2-3 4-3 5 1 5 9-4 15z",
 };
@@ -110,12 +118,16 @@ export const Icon = ({ name, size = 24, c = ink, solid }) => (
   </Svg>
 );
 export const Coin = ({ size = 22 }) => <Sign name="coin" size={size} />;
-export function Dialog({ title, children }) {
+// Too tall for the screen, it scrolls. `foot` stays in view below the rest.
+export function Dialog({ title, foot, children }) {
   return (
     <V accessibilityViewIsModal aria-modal role="dialog" aria-label={title} style={[fill, mid, { zIndex: 9, padding: 20, backgroundColor: "#1d132dbb" }]}>
-      <Paper style={{ width: "100%", maxWidth: 360, padding: 18, gap: 12 }}>
-        <T n={24} bold c={red} accessibilityRole="header" style={{ textAlign: "center" }}>{title}</T>
-        {children}
+      <Paper style={{ width: "100%", maxWidth: useBig() ? 460 : 360, maxHeight: "100%", overflow: "hidden" }}>
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ padding: 18, gap: 12 }} bounces={false} keyboardShouldPersistTaps="handled">
+          <T n={24} bold c={red} accessibilityRole="header" style={{ textAlign: "center" }}>{title}</T>
+          {children}
+        </ScrollView>
+        {foot && <V style={{ padding: 18, paddingTop: 8 }}>{foot}</V>}
       </Paper>
     </V>
   );

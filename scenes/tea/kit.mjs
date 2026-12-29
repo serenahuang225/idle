@@ -2,6 +2,7 @@
 // glow, ink-line id and how it moves, so the shader does all the animation.
 import * as T from "three";
 import { layer } from "./paint.mjs";
+import { SKINS, house, tone } from "./style.mjs";
 export const SWING = 1, SPIN = 2, CLOTH = 3, LEAF = 4, FIRE = 5, BOB = 6;
 export const LIQUID = 40;
 const cache = new Map();
@@ -12,7 +13,9 @@ const keep = (key, make) => {
 const v = new T.Vector3(), nm = new T.Matrix3(), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), one = new T.Vector3();
 let ids = 0;
 export class Kit {
-  constructor() {
+  // People are `raw`: they look the same in every teahouse.
+  constructor(raw) {
+    this.raw = raw;
     this.p = [];
     this.n = [];
     this.uv = [];
@@ -48,6 +51,11 @@ export class Kit {
     m4.compose(v.set(x, y, z), q.setFromEuler(e), one.set(sx, sy, sz)).premultiply(this.m);
     nm.getNormalMatrix(m4);
     const start = this.p.length / 3, pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
+    if (!this.raw) {
+      color = tone(color);
+      if (o.grad !== undefined) o.grad = tone(o.grad);
+      if (o.t) o.t = SKINS[house][o.t] || o.t;
+    }
     const r = ((color >> 16) & 255) / 255, g = ((color >> 8) & 255) / 255, b = (color & 255) / 255;
     const id = o.id ?? ((++ids * 0.618034) % 1) * 0.9 + 0.05;
     const lay = o.liquid ? LIQUID : layer[o.t || "plain"], glow = o.g || 0, out = o.out ? 1 : 0;

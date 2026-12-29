@@ -2,12 +2,15 @@
 // reports where lamps, steam, seats and workers go.
 import { SWING, SPIN, CLOTH, LEAF, BOB } from "./kit.mjs";
 import { C, X, Z, basket, cloth, cup, cushion, eave, fire, jar, lantern, noren, post, rail, shelf, shell, table, tau, teapot, tree } from "./parts.mjs";
-import { REACH, loft, shoulders, wings } from "./wings.mjs";
+import { HEIGHTS, REACH, SPREAD, house, spans } from "./style.mjs";
+import { loft, shoulders, wings } from "./wings.mjs";
 import { age, ruin, wear } from "./worn.mjs";
+import { orrery } from "./atelier.mjs";
+import { bunch, crown, dress, gate, hearth, pool, sails } from "./houses.mjs";
 import { DEEP, foot } from "./outside.mjs";
 import { GAP } from "./front.mjs";
 import { face, island } from "./island.mjs";
-export const HEIGHTS = [7, 6.9, 6.6, 14, 6.4, 6.9, 6.4, 6.6, 7.6, 7.3];
+export { HEIGHTS };
 const H = HEIGHTS;
 // The last milestone in some rooms: a string of golden stars and lamps.
 function golden(k, h, y) {
@@ -16,6 +19,58 @@ function golden(k, h, y) {
     k.with({ move: SWING, pivot: [x, h, -0.7] }, () => (i % 2 ? k.ball(x, yy, -0.7, 0.13, 0.16, 0.13, 0xffd978, { g: 1 }) : k.lathe(x, yy - 0.15, -0.7, [[0.001, 0], [0.16, 0.14], [0.001, 0.3]], C.gold, { g: 0.6, seg: 5, raw: 1 })));
   }
   k.tube(Array.from({ length: 11 }, (_, i) => [-4 + i * 0.8, y + 0.17 - 0.35 * Math.sin((i / 10) * Math.PI), -0.7]), 0.02, C.dark);
+}
+// The great teapot: a copper pot under its own little roof, always pouring.
+function fountain(k, s, o) {
+  const gx = 0, gz = -4.75;
+  k.lathe(gx, 0, gz, [[1.75, 0], [1.78, 0.28], [1.6, 0.34], [1.6, 0.5]], C.stone, { t: "rock", uv: [6, 1], raw: 1, seg: 32 });
+  k.disc(gx, 0.43, gz, 1.6, 0xc9b13c, { liquid: 1, uv: [2, 2], g: 0.28 });
+  k.ring(gx, 0.5, gz, 1.62, 0.09, C.gold);
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.047 + 0.52;
+    k.lathe(gx + 1.62 * Math.sin(a), 0.48, gz + 1.62 * Math.cos(a), [[0.08, 0], [0.14, 0.12], [0.05, 0.3]], C.red);
+  }
+  k.lathe(gx, 0.3, gz, [[0.62, 0], [0.42, 0.35], [0.5, 0.95], [0.85, 1.15]], 0x4c6f64, { t: "rock" });
+  const big = 0.9 + s * 0.03;
+  k.with({ t: "copper", uv: [4, 2] }, () => k.lathe(gx, 1.42, gz, [[big * 0.55, 0], [big, big * 0.42], [big * 0.98, big * 0.85], [big * 0.55, big * 1.3], [big * 0.42, big * 1.36]], 0xffd9b0, { seg: 32 }));
+  k.ring(gx, 1.42 + big * 0.62, gz, big * 1.03, 0.05, C.gold);
+  k.lathe(gx, 1.42 + big * 1.33, gz, [[big * 0.5, 0], [big * 0.34, big * 0.17], [big * 0.06, big * 0.26]], 0xb8643a, { t: "copper" });
+  k.ball(gx, 1.42 + big * 1.7, gz, 0.15, 0.17, 0.15, C.red);
+  // One curved spout on the right pours into the pool, with a handle opposite.
+  const tip = [gx + big * 1.18, 1.42 + big * 1.0, gz + 0.5];
+  k.tube([[gx + big * 0.72, 1.42 + big * 0.42, gz + 0.3], [gx + big * 1.0, 1.42 + big * 0.62, gz + 0.42], [gx + big * 1.06, 1.42 + big * 0.98, gz + 0.45], tip], 0.13, 0xb8643a, { t: "copper" });
+  k.ring(...tip, 0.13, 0.03, C.gold, { rz: -1.35 });
+  k.tube([[gx - big * 0.8, 1.42 + big * 0.95, gz], [gx - big * 1.38, 1.42 + big * 1.02, gz], [gx - big * 1.42, 1.42 + big * 0.5, gz], [gx - big * 0.92, 1.42 + big * 0.36, gz]], 0.09, 0xb8643a, { t: "copper" });
+  const land = [gx + big * 1.18 + 0.2, 0.44, gz + 0.56];
+  k.surface((u, v) => {
+    // Out of the mouth of the spout, over, and straight down.
+    const a = u * tau, w = 0.085 - 0.025 * v, along = Math.min(1, v * 2.2);
+    return [tip[0] - 0.05 + (land[0] - tip[0] + 0.05) * along * (2 - along) + Math.cos(a) * w, tip[1] + 0.05 * Math.sin(Math.min(1, v * 6) * Math.PI) - (tip[1] - land[1]) * v * v, tip[2] + (land[2] - tip[2]) * along + Math.sin(a) * w];
+  }, 10, 18, 0xe2cc52, { liquid: 1, uv: [0.5, 1.4], g: 0.38, two: 1 });
+  for (const [r, w] of [[0.16, 0.03], [0.27, 0.018]]) k.ring(land[0], 0.445, land[2], r, w, 0xf6ecb0, { g: 0.4 });
+  o.steam.push({ x: land[0], y: 0.55, z: land[2], size: 0.36, rise: 1.5, n: 5, speed: 0.22, wide: 0.12 });
+  o.steam.push({ x: gx, y: 1.6 + big * 1.6, z: gz, size: 0.55, rise: 3.2, n: 7, speed: 0.12, wide: 0.3 });
+  // A carved roof over the pot, held on four posts.
+  const ry = 4.75;
+  for (const a of [-1, 1]) for (const z of [gz - 1.25, gz + 1.2]) post(k, gx + a * 1.95, z, ry, C.dark, 0.11, 0);
+  k.surface((u, v) => {
+    const x = (u * 2 - 1) * 2.75, e = Math.abs(u * 2 - 1);
+    return [x, ry + 0.95 * Math.pow(Math.cos(Math.min(1, e * 1.02) * 1.5), 1.4) + 0.34 * Math.pow(e, 4) - 0.1 * v, gz - 1.6 + 3.3 * v];
+  }, 26, 4, C.white, { t: "tiles", uv: [5, 3], two: 1, flip: 1 });
+  const arc = Array.from({ length: 19 }, (_, i) => {
+    const e = Math.abs(i / 9 - 1);
+    return [(i / 9 - 1) * 2.75, ry + 0.95 * Math.pow(Math.cos(Math.min(1, e * 1.02) * 1.5), 1.4) + 0.34 * Math.pow(e, 4) - 0.14, gz + 1.72];
+  });
+  k.tube(arc, 0.1, C.gold);
+  k.tube(arc.map(([x, y, z]) => [x * 0.95, y - 0.17, z - 0.02]), 0.08, C.deep);
+  k.box(gx, ry - 0.1, gz + 1.45, 4.2, 0.3, 0.18, C.dark);
+  k.panel(gx, ry + 0.16, gz + 1.56, 1.35, 0.62, C.white, { t: "lacquer", uv: [2, 1] });
+  // Swagged curtains with tassels.
+  for (let i = 0; i < 4; i++) {
+    const x = -1.44 + i * 0.96;
+    k.surface((u, v) => [x + (u - 0.5) * 0.96, ry - 0.1 - v * (0.24 + 0.42 * Math.sin(u * Math.PI)), gz + 1.5 + 0.05 * Math.sin(v * 9)], 8, 5, i % 2 ? 0x34657e : 0x2d566e, { two: 1, move: CLOTH, pivot: [x, ry, gz + 1.5] });
+    k.cyl(x + 0.48, ry - 0.62, gz + 1.54, 0.05, 0.36, C.gold, { r2: 0.02, move: SWING, pivot: [x + 0.48, ry, gz + 1.5] });
+  }
 }
 function hall(k, s, o) {
   const h = H[3];
@@ -50,53 +105,8 @@ function hall(k, s, o) {
   }
   if (s < 2) for (const a of [-1, 0, 1]) k.panel(a * 3.06, 9.8, Z + 0.01, 3.02, 4.2, C.white, { t: "hills" });
   if (s < 2) for (const a of [-1, 1]) k.panel(a * X, 9.8, Z / 2, 7, 4.2, C.white, { t: "hills", uv: [2, 1], ry: -a * Math.PI / 2 });
-  // The great teapot: a copper pot under its own little roof, always pouring.
-  const gx = 0, gz = -4.75;
-  k.lathe(gx, 0, gz, [[1.75, 0], [1.78, 0.28], [1.6, 0.34], [1.6, 0.5]], C.stone, { t: "rock", uv: [6, 1], raw: 1, seg: 32 });
-  k.disc(gx, 0.43, gz, 1.6, 0xc9b13c, { liquid: 1, uv: [2, 2], g: 0.28 });
-  k.ring(gx, 0.5, gz, 1.62, 0.09, C.gold);
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.047 + 0.52;
-    k.lathe(gx + 1.62 * Math.sin(a), 0.48, gz + 1.62 * Math.cos(a), [[0.08, 0], [0.14, 0.12], [0.05, 0.3]], C.red);
-  }
-  k.lathe(gx, 0.3, gz, [[0.62, 0], [0.42, 0.35], [0.5, 0.95], [0.85, 1.15]], 0x4c6f64, { t: "rock" });
-  const big = 1.02 + s * 0.045;
-  k.with({ t: "copper", uv: [4, 2] }, () => k.lathe(gx, 1.42, gz, [[big * 0.55, 0], [big, big * 0.42], [big * 0.98, big * 0.85], [big * 0.55, big * 1.3], [big * 0.42, big * 1.36]], 0xffd9b0, { seg: 32 }));
-  k.ring(gx, 1.42 + big * 0.62, gz, big * 1.03, 0.05, C.gold);
-  k.lathe(gx, 1.42 + big * 1.33, gz, [[big * 0.5, 0], [big * 0.34, big * 0.17], [big * 0.06, big * 0.26]], 0xb8643a, { t: "copper" });
-  k.ball(gx, 1.42 + big * 1.7, gz, 0.15, 0.17, 0.15, C.red);
-  // Twin spouts pour to either side.
-  for (const a of [-1, 1]) {
-    k.tube([[gx + a * big * 0.78, 1.42 + big * 0.5, gz + 0.35], [gx + a * big * 1.16, 1.42 + big * 0.78, gz + 0.55], [gx + a * big * 1.3, 1.42 + big * 1.1, gz + 0.62], [gx + a * big * 1.44, 1.42 + big * 1.06, gz + 0.66]], 0.13, 0xb8643a, { t: "copper" });
-    const x0 = gx + a * big * 1.46, y0 = 1.42 + big * 1.04, z0 = gz + 0.67, x1 = gx + a * 1.36 * (big > 1.2 ? 1.02 : 1.12);
-    k.surface((u, v) => {
-      const w = 0.095 + 0.05 * v, b = (u - 0.5) * Math.PI;
-      return [x0 + (x1 - x0) * Math.sqrt(v) + Math.sin(b) * w, y0 + (0.42 - y0) * v * v + (y0 - 0.42) * 0.12 * v * (1 - v), z0 + Math.cos(b) * w + 0.06 * v];
-    }, 8, 14, 0xe2cc52, { liquid: 1, uv: [0.5, 1.4], g: 0.38, two: 1 });
-    o.steam.push({ x: x1, y: 0.55, z: z0, size: 0.42, rise: 1.7, n: 5, speed: 0.22, wide: 0.2 });
-  }
-  o.steam.push({ x: gx, y: 1.6 + big * 1.6, z: gz, size: 0.55, rise: 3.2, n: 7, speed: 0.12, wide: 0.3 });
-  // A carved roof over the pot, held on four posts.
-  const ry = 4.75;
-  for (const a of [-1, 1]) for (const z of [gz - 1.25, gz + 1.2]) post(k, gx + a * 1.95, z, ry, C.dark, 0.11, 0);
-  k.surface((u, v) => {
-    const x = (u * 2 - 1) * 2.75, e = Math.abs(u * 2 - 1);
-    return [x, ry + 0.95 * Math.pow(Math.cos(Math.min(1, e * 1.02) * 1.5), 1.4) + 0.34 * Math.pow(e, 4) - 0.1 * v, gz - 1.6 + 3.3 * v];
-  }, 26, 4, C.white, { t: "tiles", uv: [5, 3], two: 1, flip: 1 });
-  const arc = Array.from({ length: 19 }, (_, i) => {
-    const e = Math.abs(i / 9 - 1);
-    return [(i / 9 - 1) * 2.75, ry + 0.95 * Math.pow(Math.cos(Math.min(1, e * 1.02) * 1.5), 1.4) + 0.34 * Math.pow(e, 4) - 0.14, gz + 1.72];
-  });
-  k.tube(arc, 0.1, C.gold);
-  k.tube(arc.map(([x, y, z]) => [x * 0.95, y - 0.17, z - 0.02]), 0.08, C.deep);
-  k.box(gx, ry - 0.1, gz + 1.45, 4.2, 0.3, 0.18, C.dark);
-  k.panel(gx, ry + 0.16, gz + 1.56, 1.35, 0.62, C.white, { t: "lacquer", uv: [2, 1] });
-  // Swagged curtains with tassels.
-  for (let i = 0; i < 4; i++) {
-    const x = -1.44 + i * 0.96;
-    k.surface((u, v) => [x + (u - 0.5) * 0.96, ry - 0.1 - v * (0.24 + 0.42 * Math.sin(u * Math.PI)), gz + 1.5 + 0.05 * Math.sin(v * 9)], 8, 5, i % 2 ? 0x34657e : 0x2d566e, { two: 1, move: CLOTH, pivot: [x, ry, gz + 1.5] });
-    k.cyl(x + 0.48, ry - 0.62, gz + 1.54, 0.05, 0.36, C.gold, { r2: 0.02, move: SWING, pivot: [x + 0.48, ry, gz + 1.5] });
-  }
+  // Each house gathers around something different.
+  [fountain, hearth, sails, orrery][house](k, s, o, h);
   // A paper moon under the ceiling.
   if (s >= 2) {
     const n = 40, m = [];
@@ -194,6 +204,15 @@ function dock(k, s, o) {
   k.box(0, 3.4, Z + 0.14, 3.4, 0.26, 0.3, C.red);
   noren(k, 0, 3.35, Z + 0.36, 2.5, 1.5);
   k.panel(0, 3.66, Z + 0.3, 1.7, 0.66, C.white, { t: "lacquer", uv: [2, 1] });
+  // The way in from the landing: a curtained doorway in the left wall.
+  // It stays within the wall, so it is cut away along with it.
+  for (const a of [-1, 1]) k.at(-X + a * 0.012, 0, -1.95, (a * Math.PI) / 2, 1, () => {
+    k.panel(0, 0, 0, 2.6, 3.1, 0xffdc9a, { t: "paper", uv: [1, 1], g: 0.55 });
+    for (const e of [-1, 1]) k.box(e * 1.38, 0, 0.02, 0.2, 3.3, 0.1, C.dark);
+    k.box(0, 3.15, 0.02, 3.3, 0.24, 0.12, C.red);
+    k.box(0, 3.39, 0.02, 3.5, 0.07, 0.14, C.gold);
+    noren(k, 0, 3.12, 0.06, 2.5, 1.25);
+  });
   // The front desk, where the heron keeps the guest book.
   k.box(2.55, 0, -4.3, 2.3, 1.0, 0.8, C.white, { t: "waves" });
   k.box(2.55, 1.0, -4.3, 2.5, 0.1, 1.0, C.red);
@@ -211,7 +230,7 @@ function dock(k, s, o) {
     k.box(-3.3, 0.36, -2.2 - i * 1.7, 1.9, 0.1, 0.6, C.red);
     for (const a of [-0.8, 0.8]) k.box(-3.3 + a, 0, -2.2 - i * 1.7, 0.1, 0.36, 0.5, C.dark);
   }
-  if (s >= 1) tree(k, 4.05, 0, -1.4, 1.7, 0x5d8a5b, { bend: -0.2, top: 0xb5cf7c });
+  if (s >= 1 && !house) tree(k, 4.05, 0, -1.4, 1.7, 0x5d8a5b, { bend: -0.2, top: 0xb5cf7c });
   if (s >= 2) for (const a of [-1, 1]) { k.lathe(a * 1.75, 0, -5.9, [[0.3, 0], [0.42, 0.3], [0.3, 0.8], [0.36, 0.95]], C.indigo, { t: "indigo", uv: [3, 1] }); for (let i = 0; i < 7; i++) k.tube([[a * 1.75, 0.9, -5.9], [a * 1.75 + 0.2 * Math.sin(i), 1.6, -5.9 + 0.1 * Math.cos(i)], [a * 1.75 + 0.5 * Math.sin(i * 0.9), 2.0 + 0.2 * Math.cos(i), -5.8]], 0.015, C.leaf, { seg: 5 }); }
   if (s >= 3) for (const a of [-1, 1]) cloth(k, a * 4.35, 3.9, -3.4, 0.9, 2.4, "waves", C.white, { uv: [1, 2], ry: -a * 0.9 });
   if (s >= 4) { k.lathe(-1.75, 0, -1.2, [[0.3, 0], [0.34, 0.12], [0.12, 0.25], [0.12, 0.9], [0.36, 1.0]], C.stone, { t: "rock" }); k.lathe(-1.75, 1.0, -1.2, [[0.3, 0], [0.3, 0.4]], 0xffd890, { g: 1, raw: 1, seg: 6 }); k.lathe(-1.75, 1.4, -1.2, [[0.56, 0], [0.3, 0.2], [0.02, 0.42]], C.stone, { t: "rock", seg: 6 }); }
@@ -244,6 +263,7 @@ function pantry(k, s, o) {
     const x = -3.9 + ((i * 1.37) % 8), z = -1.4 - ((i * 1.9) % 3.6);
     k.with({ move: SWING, pivot: [x, h - 0.4, z] }, () => {
       k.cyl(x, h - 0.95, z, 0.012, 0.55, C.dark, { seg: 4 });
+      if (house) return bunch(k, x, h - 0.4, z, i);
       for (let j = 0; j < 6; j++) k.ball(x + 0.1 * Math.sin(j * 1.05), h - 1.2 - (j % 2) * 0.1, z + 0.1 * Math.cos(j * 1.05), 0.07, 0.26, 0.05, [C.leaf, 0x9cc06a, 0xc99a3c][i % 3], { rz: 0.25 * Math.sin(j * 1.05) });
     });
   }
@@ -292,7 +312,7 @@ function salon(k, s, o) {
   if (s >= 6) golden(k, h, 3.5);
 }
 function kitchen(k, s, o) {
-  const h = H[5];
+  const h = H[5], BAR = -2.35;
   shell(k, h, { back: "plaster", backColor: 0xf6dcb0, side: "plaster", sideColor: 0xe8c090, floor: "dark", floorColor: 0xf0d0b0 });
   // The long clay stove.
   k.box(0, 0, -5.6, 7.2, 1.0, 1.3, 0xc98a68, { t: "rock" });
@@ -323,14 +343,14 @@ function kitchen(k, s, o) {
       i % 3 ? k.cyl(x, 2.95, -6.33, 0.23, 0.07, [C.copper, 0x5a4a52][i % 2], { rx: Math.PI / 2 }) : k.ball(x, 3.1, -6.3, 0.12, 0.09, 0.12, C.gold);
     });
   }
-  // Counter with the evening's dishes.
-  k.box(0, 0, -1.6, 5.6, 0.82, 0.8, 0x8c3b2d, { t: "waves" });
-  k.box(0, 0.82, -1.6, 5.9, 0.09, 1.0, C.honey, { t: "pale" });
+  // Counter with the evening's dishes. There is room to walk behind the stools.
+  k.box(0, 0, BAR, 5.6, 0.82, 0.8, 0x8c3b2d, { t: "waves" });
+  k.box(0, 0.82, BAR, 5.9, 0.09, 1.0, C.honey, { t: "pale" });
   for (let i = 0; i < 7; i++) {
     const x = -2.5 + i * 0.83;
-    k.lathe(x, 0.91, -1.5, [[0.12, 0], [0.27, 0.06], [0.29, 0.09]], [C.cream, 0x7fb0a4, C.indigo][i % 3]);
-    for (let j = 0; j < 4; j++) i % 3 === 0 ? k.ball(x + 0.1 * Math.sin(j * 1.57), 1.05, -1.5 + 0.1 * Math.cos(j * 1.57), 0.095, 0.08, 0.095, [0xf2a7a0, 0xfff1d2, 0xa9c46c, 0xd9a24a][j]) : i % 3 === 1 ? k.cyl(x, 0.98 + j * 0.05, -1.5, 0.17 - j * 0.02, 0.05, j % 2 ? 0xc98545 : 0xf6dca0) : k.ball(x - 0.12 + j * 0.08, 1.02, -1.5, 0.1, 0.055, 0.05, 0xe8663a, { ry: 0.6 });
-    if (i % 2) o.steam.push({ x, y: 1.1, z: -1.5, size: 0.1, rise: 0.6, n: 2, speed: 0.3 });
+    k.lathe(x, 0.91, BAR + 0.1, [[0.12, 0], [0.27, 0.06], [0.29, 0.09]], [C.cream, 0x7fb0a4, C.indigo][i % 3]);
+    for (let j = 0; j < 4; j++) i % 3 === 0 ? k.ball(x + 0.1 * Math.sin(j * 1.57), 1.05, BAR + 0.1 + 0.1 * Math.cos(j * 1.57), 0.095, 0.08, 0.095, [0xf2a7a0, 0xfff1d2, 0xa9c46c, 0xd9a24a][j]) : i % 3 === 1 ? k.cyl(x, 0.98 + j * 0.05, BAR + 0.1, 0.17 - j * 0.02, 0.05, j % 2 ? 0xc98545 : 0xf6dca0) : k.ball(x - 0.12 + j * 0.08, 1.02, BAR + 0.1, 0.1, 0.055, 0.05, 0xe8663a, { ry: 0.6 });
+    if (i % 2) o.steam.push({ x, y: 1.1, z: BAR + 0.1, size: 0.1, rise: 0.6, n: 2, speed: 0.3 });
   }
   shelf(k, 3.75, 1.7, -6.65, 1.5, 2, 0.6, (y, r) => { for (let i = 0; i < 4; i++) r ? jar(k, 3.2 + i * 0.36, y, -6.6, 0.15, 0.42, [C.teal, C.red, 0xd9a24a, C.indigo][i]) : k.lathe(3.2 + i * 0.36, y, -6.6, [[0.06, 0], [0.15, 0.12], [0.16, 0.2]], C.cream); });
   if (s >= 1) { basket(k, -4.0, 0, -3.2, 0.42, 0.5, 0xe8883c); basket(k, -3.95, 0, -2.2, 0.36, 0.42, 0xc25a4a); }
@@ -340,8 +360,8 @@ function kitchen(k, s, o) {
   if (s >= 5) for (let i = 0; i < 3; i++) k.cut(-1.5 + i * 1.5, 3.1, -3, [[-0.35, 0], [0, 0.15], [0.3, 0.03], [0.5, 0.2], [0.46, -0.18], [0.3, -0.03], [0, -0.15]], 0.08, 0xe8663a, { move: SWING, pivot: [-1.5 + i * 1.5, h - 0.4, -3] });
   lantern(k, o, -1.9, 3.35, -2.6, 0.25, 0xffc877, 1.2, h - 0.4);
   lantern(k, o, 1.9, 3.35, -2.6, 0.25, 0xffb765, 1.2, h - 0.4);
-  o.work.push({ kind: "octopus", x: 0, z: -3.9, ry: 0.25, act: "work" }, { kind: "potling", x: -2.8, z: -3.2, ry: 1.2, act: "carry", to: [2.8, -3.0] });
-  for (let i = 0; i < 4; i++) { const x = -2.1 + i * 1.4; k.cyl(x, 0, -0.62, 0.22, 0.3, C.wood); k.cyl(x, 0.3, -0.62, 0.27, 0.09, [C.teal, C.red][i % 2]); o.seats.push({ x, z: -0.62, y: 0.26, ry: Math.PI - 0.7 + (i % 2) * 1.2 }); }
+  o.work.push({ kind: "octopus", x: 0, z: -4.2, ry: 0.25, act: "work" }, { kind: "potling", x: -2.8, z: -3.4, ry: 1.2, act: "carry", to: [2.8, -3.35] });
+  for (let i = 0; i < 4; i++) { const x = -2.1 + i * 1.4; k.cyl(x, 0, -1.4, 0.22, 0.3, C.wood); k.cyl(x, 0.3, -1.4, 0.27, 0.09, [C.teal, C.red][i % 2]); o.seats.push({ x, z: -1.4, y: 0.26, ry: Math.PI - 0.7 + (i % 2) * 1.2 }); }
   loft(k, o, 4.2, h, { seed: 5 });
 }
 function garden(k, s, o) {
@@ -387,6 +407,7 @@ function baths(k, s, o) {
   for (let i = 0; i < 3; i++) k.panel(-3.06 + i * 3.06, 0, Z, 3.04, h - 0.4, C.white, { t: i === 1 ? "hills" : "cranes" });
   // The bath is an enormous teacup, saucer and all.
   const bath = (x, z, r, c, t) => {
+    if (house) return pool(k, o, x, z, r);
     k.lathe(x, 0, z, [[r * 0.7, 0], [r * 1.42, 0.12], [r * 1.5, 0.22]], C.cream, { seg: 32, two: 1 });
     k.ring(x, 0.21, z, r * 1.48, 0.03, C.gold);
     k.lathe(x, 0.1, z, [[r * 0.6, 0], [r * 0.85, 0.18], [r * 1.02, 0.6], [r * 1.08, 1.02]], c, { t, uv: [5, 1], seg: 32 });
@@ -417,7 +438,7 @@ function baths(k, s, o) {
   loft(k, o, 3.95, h, { seed: 6 });
   if (s >= 6) golden(k, h, 3.6);
 }
-function music(k, s, o) {
+function music(k, s, o, custom) {
   const h = H[8];
   shell(k, h, { back: null, side: "lacquer", sideUv: [3, 2], sideColor: 0xd8a0b0, ceil: "coffer", ceilUv: [2, 1.5] });
   k.panel(0, 0, Z, 2 * X, h, C.white, { t: "night", uv: [2, 1] });
@@ -425,8 +446,8 @@ function music(k, s, o) {
   k.box(0, 0, -5.4, 7.6, 0.55, 2.9, C.white, { t: "floor" });
   k.box(0, 0.05, -3.93, 7.6, 0.42, 0.08, C.white, { t: "waves", u: 1.4 });
   k.box(0, 0.52, -3.95, 7.8, 0.07, 0.16, C.gold);
-  k.cyl(0, 2.55, Z + 0.1, 1.35, 0.1, 0xffe3a0, { rx: Math.PI / 2, g: 0.9, seg: 40 });
-  k.ring(0, 2.55, Z + 0.22, 1.38, 0.07, C.gold, { rx: Math.PI / 2 });
+  if (house !== 1) k.cyl(0, 2.55, Z + 0.1, 1.35, 0.1, 0xffe3a0, { rx: Math.PI / 2, g: 0.9, seg: 40 });
+  if (house !== 1) k.ring(0, 2.55, Z + 0.22, 1.38, 0.07, C.gold, { rx: Math.PI / 2 });
   // Side curtains gathered with cords.
   for (const a of [-1, 1]) {
     k.surface((u, v) => { const w = 1.5 - 0.85 * Math.sin(Math.min(1, v * 1.35) * Math.PI * 0.62); return [a * (4.3 - u * w), h - 0.55 - v * (h - 1.05), -4.05 + 0.13 * Math.sin(u * 26)]; }, 34, 10, 0x9c3048, { two: 1, move: CLOTH, pivot: [a * 4.3, h, -4], grad: 0x6d2138 });
@@ -444,7 +465,7 @@ function music(k, s, o) {
   // Paper parasols opening overhead.
   const sol = (x, y, z, r, c, c2) => k.with({ move: SWING, pivot: [x, h, z] }, () => { for (let i = 0; i < 12; i++) k.surface((u, v) => { const a = ((i + u) / 12) * tau; return [x + Math.sin(a) * r * v, y - 0.34 * r * v, z + Math.cos(a) * r * v]; }, 2, 2, i % 2 ? c : c2, { two: 1, g: 0.22, id: 0.4 + (i % 2) * 0.1 }); k.cyl(x, y - 0.9 * r, z, 0.025, 0.9 * r, C.dark); });
   [[-2.6, 4.35, -2.1, 0.85, 0xe8663a, C.cream], [2.6, 4.5, -2.0, 0.95, 0x3a8a88, C.cream], [0, 4.75, -1.3, 0.75, 0xe3b04e, 0xc2412f], [-0.9, 4.4, -3.1, 0.6, 0x9a7acb, C.cream], [3.6, 3.9, -3.2, 0.55, 0xf2a7a0, C.cream], [-3.8, 3.8, -3.2, 0.55, 0x86aa52, C.cream]].slice(0, 3 + s).forEach((a) => sol(...a));
-  for (let i = 0; i < 6 + Math.min(4, s * 2); i++) { const x = -3.1 + (i % 5) * 1.55, z = i < 5 ? -2.5 : -1.1; cushion(k, x, z, [C.teal, 0xd98a3c, C.plum, C.red, C.indigo][i % 5]); o.seats.push({ x, z, ry: Math.PI - 0.6 + (i % 3) * 0.6 }); }
+  for (let i = 0; i < 6 + Math.min(4, s * 2); i++) { if(custom && (i%5===0 || i%5===4))continue; const x = -3.1 + (i % 5) * 1.55, z = i < 5 ? -2.5 : -1.1; cushion(k, x, z, [C.teal, 0xd98a3c, C.plum, C.red, C.indigo][i % 5]); o.seats.push({ x, z, ry: Math.PI - 0.6 + (i % 3) * 0.6 }); }
   for (const a of [-1, 1]) { k.cyl(a * 3.3, 0.59, -4.3, 0.05, 1.0, C.dark); k.cyl(a * 3.3, 1.55, -4.3, 0.17, 0.42, 0xffd890, { g: 1, t: "paper" }); o.lamps.push([a * 3.2, 1.8, -4, 0.8]); }
   if (s >= 3) for (let i = 0; i < 6; i++) lantern(k, { lamps: [] }, -3.75 + i * 1.5, h - 1.05, -0.5, 0.15, i % 2 ? 0xff9a6a : 0xffd890, 1.2, h - 0.45);
   if (s >= 5) for (let i = 0; i < 8; i++) k.cut(-3.5 + i, 2.9 + 0.3 * Math.sin(i), -3.4, [[0, 0.16], [0.05, 0.05], [0.16, 0.04], [0.08, -0.04], [0.1, -0.15], [0, -0.09], [-0.1, -0.15], [-0.08, -0.04], [-0.16, 0.04], [-0.05, 0.05]], 0.03, C.gold, { g: 0.8, smooth: false, move: SWING, pivot: [-3.5 + i, h, -3.4] });
@@ -495,14 +516,18 @@ function attic(k, s, o) {
   loft(k, o, 4.6, h, { bare: 1, seed: 2, stairs: 1 });
   k.panel(0, 4.6, Z + 0.03, 2 * X, h - 5, C.white, { t: "books", uv: [4, 1] });
 }
-export const rooms = [cellar, dock, pantry, hall, salon, kitchen, garden, baths, music, attic].map((fn, i) => (k, s, o, sides) => {
+export const rooms = [cellar, dock, pantry, hall, salon, kitchen, garden, baths, music, attic].map((fn, i) => (k, s, o, sides, alone, custom=false) => {
   // Rooms open run-down, and the first three milestones each repair a little.
   const from = k.p.length / 3, lamps = o.lamps.length, w = wear(s);
-  fn(k, s, o);
+  fn(k, s, o, custom);
+  dress(k, s, o, i, H[i]);
   ruin(k, o, i, H[i], w);
   age(k, o, from, lamps, w);
-  wings(k, o, i, H[i], sides);
+  if (!alone) wings(k, o, i, H[i], sides);
 });
+// One wing by itself. The bigger houses draw theirs apart, so each has its own
+// lamps and only the one that changed is made again.
+export const arm = (k, o, i, side, sides) => wings(k, o, i, H[i], sides, side);
 export const BUILD = 3.1;
 // The next floor before it opens: bamboo poles, tarps and crates.
 export function scaffold(k, o, floor = 9) {
@@ -515,8 +540,8 @@ export function scaffold(k, o, floor = 9) {
     for (const x of [l + 0.2, r - 0.2]) k.cyl(x, y, 0, 0.06, d, 0xcdbf70, { rx: -Math.PI / 2 });
   }
   // The side towers get their own braces, tarps, timber and lamps.
-  for (const s of floor === 1 ? [1] : [-1, 1]) {
-    const a = s > 0 ? GAP : -X - REACH[floor], b = a + REACH[floor], q = (a + b) / 2, t = b - a, slope = Math.atan2(t - 0.4, BUILD);
+  for (const s of [-1, 1]) for (const { near, far } of spans(floor, s)) {
+    const a = Math.min(near, far), b = Math.max(near, far), q = (a + b) / 2, t = b - a, slope = Math.atan2(t - 0.4, BUILD);
     k.box(q, -0.3, 0.12, t + 0.2, 0.26, 0.2, 0x8c3b2d);
     k.box(q, -0.05, 0.16, t + 0.3, 0.07, 0.24, C.gold);
     for (const x of [a + 0.15, q, b - 0.15]) k.cyl(x, 0, 0, 0.085, BUILD, 0xbfb060, { t: "bamboo" });
@@ -545,6 +570,7 @@ export function scaffold(k, o, floor = 9) {
 }
 // Ridge roof with upturned corners, a chimney and strings of lanterns.
 export function roof(k, o, floor = 9) {
+  if (house && floor) return crown(k, o, floor);
   if (REACH[floor]) shoulders(k, REACH[floor], DEEP[floor], floor === 1 ? [1] : [-1, 1]);
   const e = X + 1.35, top = 5, c = DEEP[floor] / 2;
   k.box(0, -0.42, 0.06, 2 * X + 0.5, 0.42, 0.24, 0x8c3b2d);
@@ -579,20 +605,24 @@ export function roof(k, o, floor = 9) {
 // The island the tower stands on, with a landing for the boats.
 export function cliff(k, o) {
   island(k, o);
-  for (let i = 0; i < 7; i++) { const x = -9 + i * 3, y = -2.2 - (i % 3) * 0.9; lantern(k, i % 2 ? { lamps: [] } : o, x, y, face(x, y) + 1, 0.22, i % 2 ? 0xff9a6a : 0xffc877, 1.2, y + 0.7); }
+  for (let i = 0; i < 7; i++) { const x = (-9 + i * 3) * SPREAD, y = -2.2 - (i % 3) * 0.9; lantern(k, i % 2 ? { lamps: [] } : o, x, y, face(x, y) + 1, 0.22, i % 2 ? 0xff9a6a : 0xffc877, 1.2, y + 0.7); }
   // The landing, with steps up to the door and a tall red gate.
   const y = 6.72;
   k.with({ out: 1 }, () => {
-    k.box(-7.9, y - 0.16, -2.2, 6.4, 0.22, 3.7, C.white, { t: "floor" });
-    for (const x of [-10.8, -8.9, -7, -5.2]) for (const z of [-0.5, -3.7]) k.cyl(x, 1.5, z, 0.13, 5.2, C.dark);
-    for (const x of [-10.2, -6.6]) { k.cyl(x, y, -3.3, 0.2, 4.4, C.red); k.cyl(x, y, -3.3, 0.28, 0.4, C.dark); }
-    k.tube([[-11.3, y + 4.75, -3.3], [-10, y + 4.5, -3.3], [-6.8, y + 4.5, -3.3], [-5.5, y + 4.75, -3.3]], 0.22, C.red);
-    k.box(-8.4, y + 3.55, -3.3, 4.4, 0.24, 0.24, C.red);
+    k.box(-7.95, y - 0.16, -2.45, 6.7, 0.22, 4.8, C.white, { t: "floor" });
+    for (const x of [-10.8, -8.9, -7, -5.2]) for (const z of [-0.3, -4.6]) k.cyl(x, 1.5, z, 0.13, 5.2, C.dark);
+    if (house) return gate(k, y);
+    for (const x of [-10.2, -6.6]) { k.cyl(x, y, -4.6, 0.2, 4.4, C.red); k.cyl(x, y, -4.6, 0.28, 0.4, C.dark); }
+    k.tube([[-11.3, y + 4.75, -4.6], [-10, y + 4.5, -4.6], [-6.8, y + 4.5, -4.6], [-5.5, y + 4.75, -4.6]], 0.22, C.red);
+    k.box(-8.4, y + 3.55, -4.6, 4.4, 0.24, 0.24, C.red);
   });
-  k.panel(-8.4, y + 3.62, -3.1, 0.9, 0.9, C.white, { t: "lacquer", out: 1 });
-  for (const x of [-10.8, -9.1, -7.6]) { k.box(x, y, -0.5, 0.09, 1.9, 0.09, C.red); k.box(x, y + 1.9, -0.4, 0.55, 0.08, 0.08, C.red); lantern(k, o, x, y + 1.25, -0.3, 0.2, 0xffc877, 1.2, y + 1.9); }
-  for (let i = 0; i < 3; i++) k.with({ out: 1 }, () => jar(k, -10.4 + i * 0.8, y, -3.75, 0.3, 0.8, [C.indigo, 0x7a4632, C.teal][i]));
-  for (const [x, r] of [[-9.6, -0.4], [-6.2, 0.4]]) o.stand.push({ x, y, z: -2.8, ry: r });
+  // A red runner leads from the boats to the door.
+  k.box(-7.75, y + 0.05, -1.95, 6.2, 0.03, 1.9, C.red);
+  for (const a of [-1, 1]) k.box(-7.75, y + 0.055, -1.95 + a * 0.86, 6.2, 0.035, 0.09, C.gold);
+  if (!house) k.panel(-8.4, y + 3.62, -4.4, 0.9, 0.9, C.white, { t: "lacquer", out: 1 });
+  for (const x of [-10.8, -9.1, -7.6]) { k.box(x, y, -0.2, 0.09, 1.9, 0.09, C.red); k.box(x, y + 1.9, -0.1, 0.55, 0.08, 0.08, C.red); lantern(k, o, x, y + 1.25, 0, 0.2, 0xffc877, 1.2, y + 1.9); }
+  for (let i = 0; i < 3; i++) k.with({ out: 1 }, () => jar(k, -9.4 + i * 0.75, y, -4.55, 0.3, 0.8, [C.indigo, 0x7a4632, C.teal][i]));
+  for (const [x, r] of [[-9.6, -0.4], [-6.2, 0.4]]) o.stand.push({ x, y, z: -3.7, ry: r });
 }
 // A paper-sailed boat that floats in on the mist.
 export function boat(k) {

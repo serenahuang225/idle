@@ -2,6 +2,8 @@
 // the open side at z = 0 facing the player.
 import { SWING, CLOTH, LEAF, FIRE } from "./kit.mjs";
 import { teapot } from "./cast.mjs";
+import { house } from "./style.mjs";
+import { fruit, quilted } from "./houses.mjs";
 export const X = 4.6, Z = -7;
 export const C = {
   red: 0xc2412f, deep: 0x8f2a2a, gold: 0xe3b04e, dark: 0x4b2a26, wood: 0x9a5a38, honey: 0xc98545, cream: 0xfff1d2,
@@ -12,6 +14,23 @@ export function lantern(k, o, x, y, z, r = 0.24, c = 0xffc877, h = 1.25, top = y
   const pivot = [x, top, z];
   k.with({ move: SWING, pivot }, () => {
     k.cyl(x, y + r * h * 0.9, z, 0.012, top - y - r * h * 0.9, C.dark, { seg: 5 });
+    if (house === 1) {
+      // Six-sided, in a dark frame, with a small cap to keep the snow off.
+      k.lathe(x, y - r * h, z, [[r * 0.72, 0], [r * 0.98, r * h * 1.75]], c, { t: "paper", uv: [1, 1], g: 1, seg: 6, raw: 1 });
+      for (let i = 0; i < 6; i++) { const a = i * 1.0472; k.tube([[x + Math.sin(a) * r * 0.74, y - r * h, z + Math.cos(a) * r * 0.74], [x + Math.sin(a) * r, y + r * h * 0.75, z + Math.cos(a) * r]], r * 0.07, C.dark, { seg: 4, n: 1 }); }
+      k.lathe(x, y + r * h * 0.72, z, [[r * 1.35, 0], [r * 0.7, r * 0.3], [r * 0.1, r * 0.62]], C.dark, { seg: 6, raw: 1 });
+      k.cyl(x, y - r * h * 1.1, z, r * 0.8, r * 0.12, C.dark, { seg: 6 });
+      return;
+    }
+    if (house === 2) {
+      // A glass fishing float in its net of rope.
+      const glass = { 0xffc877: 0xffd070, 0xff9a6a: 0x6fe6d4, 0xffb765: 0x8fd8ff, 0xffd890: 0x9ff0c0 }[c] || c;
+      k.ball(x, y, z, r * 1.08, r * 1.08, r * 1.08, glass, { g: 0.95 });
+      for (const a of [0, 1.05, 2.1]) k.ring(x, y, z, r * 1.1, r * 0.07, 0xc9a06a, { rx: Math.PI / 2, ry: a });
+      k.ring(x, y, z, r * 1.1, r * 0.07, 0xc9a06a);
+      k.cyl(x, y - r * 1.9, z, r * 0.1, r * 0.8, 0xc9a06a, { seg: 5 });
+      return;
+    }
     k.ball(x, y, z, r, r * h, r, c, { t: "paper", uv: [1, 1], g: 1 });
     k.cyl(x, y + r * h * 0.88, z, r * 0.52, r * 0.24, C.dark);
     k.cyl(x, y - r * h * 1.1, z, r * 0.52, r * 0.24, C.dark);
@@ -107,14 +126,18 @@ export function cup(k, x, y, z, c = 0x7fb0a4, r = 0.075) {
 }
 export function table(k, o, x, z, s = 1, opt = {}) {
   const c = opt.c || 0x8c3b2d, y = 0.44;
-  k.cyl(x, y, z, 0.62 * s, 0.075, c, { seg: 26 });
-  k.ring(x, y + 0.04, z, 0.62 * s, 0.028, C.gold);
-  for (let i = 0; i < 4; i++) k.tube([[x + 0.42 * s * Math.sin(i * 1.57 + 0.78), y, z + 0.42 * s * Math.cos(i * 1.57 + 0.78)], [x + 0.52 * s * Math.sin(i * 1.57 + 0.78), 0.2, z + 0.52 * s * Math.cos(i * 1.57 + 0.78)], [x + 0.4 * s * Math.sin(i * 1.57 + 0.78), 0, z + 0.4 * s * Math.cos(i * 1.57 + 0.78)]], 0.04, C.dark);
+  if (house === 1) quilted(k, x, z, s, opt);
+  else {
+    k.cyl(x, y, z, 0.62 * s, 0.075, c, { seg: 26 });
+    k.ring(x, y + 0.04, z, 0.62 * s, 0.028, C.gold);
+  }
+  if (house !== 1) for (let i = 0; i < 4; i++) k.tube([[x + 0.42 * s * Math.sin(i * 1.57 + 0.78), y, z + 0.42 * s * Math.cos(i * 1.57 + 0.78)], [x + 0.52 * s * Math.sin(i * 1.57 + 0.78), 0.2, z + 0.52 * s * Math.cos(i * 1.57 + 0.78)], [x + 0.4 * s * Math.sin(i * 1.57 + 0.78), 0, z + 0.4 * s * Math.cos(i * 1.57 + 0.78)]], 0.04, C.dark);
   teapot(k, x, y + 0.075, z - 0.12, 0.14, opt.pot || 0x3f7f7a);
   cup(k, x + 0.32, y + 0.075, z + 0.1);
   cup(k, x - 0.3, y + 0.075, z + 0.16, 0xe8a07a);
-  k.cyl(x + 0.04, y + 0.075, z + 0.3, 0.13, 0.03, C.cream);
-  for (let i = 0; i < 3; i++) k.ball(x + 0.04 + 0.055 * Math.sin(i * 2.1), y + 0.13, z + 0.3 + 0.055 * Math.cos(i * 2.1), 0.05, 0.045, 0.05, [0xf2a7a0, 0xa9c46c, C.cream][i]);
+  if (house === 1) fruit(k, x + 0.04, y + 0.075, z + 0.3);
+  else k.cyl(x + 0.04, y + 0.075, z + 0.3, 0.13, 0.03, C.cream);
+  if (house !== 1) for (let i = 0; i < 3; i++) k.ball(x + 0.04 + 0.055 * Math.sin(i * 2.1), y + 0.13, z + 0.3 + 0.055 * Math.cos(i * 2.1), 0.05, 0.045, 0.05, [0xf2a7a0, 0xa9c46c, C.cream][i]);
   o.steam.push({ x: x + 0.18, y: y + 0.42, z: z - 0.1, size: 0.13, rise: 0.8, n: 3, speed: 0.24 });
   const d = 0.98 * s;
   for (const a of opt.seats || [-1.2, 1.2]) {
