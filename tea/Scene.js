@@ -7,7 +7,16 @@ export default function Scene({ house = 0, design, onMessage, handle }) {
   const ref = useRef();
   // The system can kill the WebView to free memory. A new key replaces it.
   const [view, replace] = useState(0);
-  const recover = () => replace((n) => n + 1);
+  // If it keeps happening, the error screen steps in instead of trying forever.
+  const lost = useRef([]);
+  const recover = () => {
+    const now = Date.now();
+    lost.current = [...lost.current.filter((t) => now - t < 60000), now];
+    replace((n) => {
+      if (lost.current.length > 3) throw new Error("The scene keeps closing");
+      return n + 1;
+    });
+  };
   const data = JSON.stringify(design);
   const show = () =>
     ref.current?.injectJavaScript("window.pulse?.(" + data + ");true;");

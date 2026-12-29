@@ -2,7 +2,8 @@ import {furnishRoom} from "./atelier.mjs";
 // Galleries, side wings and the sky whale: everything that makes the tower big.
 import { BOB, CLOTH, SWING } from "./kit.mjs";
 import { C, X, Z, basket, cloth, cushion, jar, lantern, post, rail, shelf, table, tree } from "./parts.mjs";
-import { REACH, house, spans } from "./style.mjs";
+import { moonbridge } from "./forms.mjs";
+import { APART, REACH, house, spans } from "./style.mjs";
 import { age, finery, shutRoom, tired, wear } from "./worn.mjs";
 const pick = (list, n) => list[((n % list.length) + list.length) % list.length];
 // An upper gallery along the back wall, with stairs up the left side.
@@ -105,6 +106,8 @@ export function wings(k, o, i, H, sides = [], only = 0) {
           k.panel(far, y, -3.3, 3.8, h, 0xe8c9a0, { t: pick(["plaster", "pale"], n), uv: [1.4, 1], ry: Math.PI / 2, two: 1 });
           k.box(far, y + h - 0.7, -0.75, 0.12, 0.5, 1.4, C.dark);
         }
+        // The inn's second tower needs a wall of its own on the near side.
+        if (APART && side > 0 && !step) k.panel(near, y, -2.6, 5.2, h, 0xe8c090, { t: pick(["plaster", "pale"], n), uv: [2, 1], ry: Math.PI / 2 });
         for (let r = 0; r < rooms; r++) {
           const x = Math.min(near, far) + cw * (r + 0.5), q = n + r * 5;
           k.panel(x, y, -5.2, cw, h, C.white, { t: pick(arts, q), uv: [cw > 2.8 ? 1 : 0.8, 1] });
@@ -144,6 +147,7 @@ export function wings(k, o, i, H, sides = [], only = 0) {
       const { level = 3 } = sides.find((s) => s?.place === 1) || {}, from = k.p.length / 3;
       k.box((X + GAP) / 2, -0.16, -4.6, GAP - X, 0.16, 1.1, C.white, { t: "floor", turn: 1 });
       rail(k, X, -4.05, GAP, -4.05, 0, 0.5);
+      if (APART) moonbridge(k, o, i);
       age(k, o, from, o.lamps.length, wear(level));
     }
   }

@@ -101,7 +101,67 @@ export function patterns(t) {
       for (let i = 0; i < 9; i++) crystal(c, 130 + (i % 3) * 126, 130 + Math.floor(i / 3) * 126, 40, 6, i % 2 ? "#e9dcc4" : "#e0b464");
     },
     oldfloor: (c) => planks(c, 6, "#9a6644", ["#b57e54", "#7e5036", "#a8724c"], "rgba(70,36,26,.5)"),
+    // Wood paneling: round logs, and wide boards full of knots.
+    logs: (c) => {
+      const n = 5, h = S / n;
+      for (let j = 0; j < n; j++) {
+        const g = c.createLinearGradient(0, j * h, 0, j * h + h);
+        for (const [q, f] of [[0, "#3f2822"], [0.12, "#6a4434"], [0.4, ["#9a6a4a", "#8c5e44", "#a07050"][j % 3]], [0.78, "#6e4636"], [1, "#3a2420"]]) g.addColorStop(q, f);
+        c.fillStyle = g; c.fillRect(0, j * h, S, h);
+        for (let i = 0; i < 9; i++) { const y = j * h + rnd(14, h - 12), x = rnd(S); line(c, wobble(x, y, x + rnd(80, 260), y + rnd(-3, 3), 2, 9), rnd(1, 2.4), i % 3 ? "rgba(48,24,20,.45)" : "rgba(236,190,140,.3)"); }
+        line(c, [[0, j * h], [S, j * h]], 7, "rgba(226,212,184,.75)"); line(c, [[0, j * h + 5], [S, j * h + 5]], 3, "rgba(40,22,20,.8)");
+      }
+    },
+    knotty: (c) => {
+      planks(c, 3, "#bd8a5a", ["#d2a06c", "#a27248", "#c69462"], "rgba(110,64,40,.5)");
+      for (let i = 0; i < 9; i++) { const x = (i % 3) * 170 + rnd(36, 136), y = rnd(S), r = rnd(9, 17); for (const [q, f] of [[1.9, "rgba(120,70,44,.28)"], [1.35, "rgba(104,56,36,.5)"], [0.8, "#6a3c2a"]]) blob(c, x, y, r * q * 0.8, 1.45, f, "rgba(80,40,28,.5)", 1.4); }
+    },
     // --- the island house ---
+    // Wood paneling: whitewashed boards laid sideways, and split bamboo tied with cord.
+    shiplap: (c) => {
+      wash(c, "#ead9ba", ["#f8ecd4", "#d6bf9a", "#f0e2c6", "#c9d8cc"], 240, 80, 0.14);
+      for (let j = 0; j < 7; j++) {
+        const y = (j * S) / 7;
+        for (let i = 0; i < 7; i++) { const x = rnd(S), q = y + rnd(8, 66); line(c, wobble(x, q, x + rnd(60, 220), q + rnd(-3, 3), 2, 7), rnd(1, 2), "rgba(150,112,80,.4)"); }
+        line(c, [[0, y], [S, y]], 4, "rgba(104,72,60,.8)"); line(c, [[0, y + 4], [S, y + 4]], 2.4, "rgba(255,255,250,.7)");
+        for (const x of [40 + ((j * 190) % 400)]) { line(c, [[x, y], [x, y + S / 7]], 2.4, "rgba(104,72,60,.7)"); for (const s of [-10, 10]) for (const q of [18, 54]) blob(c, x + s, y + q, 2.6, 1, "#8a6450", null); }
+      }
+    },
+    cane: (c) => {
+      for (let i = 0; i < 12; i++) {
+        const w = S / 12, x = i * w, g = c.createLinearGradient(x, 0, x + w, 0);
+        for (const [q, f] of [[0, "#6e4a30"], [0.3, ["#d0a066", "#c2925a", "#dcb074"][i % 3]], [0.7, "#a87848"], [1, "#5e3e2a"]]) g.addColorStop(q, f);
+        c.fillStyle = g; c.fillRect(x, 0, w, S);
+        for (let y = rnd(90); y < S; y += rnd(110, 170)) { line(c, [[x + 3, y], [x + w - 3, y]], 4, "rgba(80,48,32,.75)"); line(c, [[x + 5, y + 5], [x + w - 5, y + 5]], 2, "rgba(255,226,170,.6)"); }
+      }
+      for (const y of [96, 352]) { line(c, [[0, y], [S, y]], 15, "rgba(60,36,28,.8)"); line(c, [[0, y], [S, y]], 9, "#1f8a96"); for (let i = 0; i < 24; i++) line(c, [[i * 22, y - 5], [i * 22 + 9, y + 5]], 2, "rgba(240,250,240,.6)"); }
+    },
+    // --- the spirit inn ---
+    // Wood paneling: slanted strips that meet in a V, and dark boards inlaid with stars.
+    chevron: (c) => {
+      wash(c, "#b6a6c8", ["#cbbcd8", "#a08fb8", "#c4b0c4"], 160, 80, 0.12);
+      const w = S / 4, h = S / 8;
+      for (let i = 0; i < 4; i++) for (let j = -2; j < 10; j++) {
+        const d = i % 2 ? -1 : 1, y = j * h, a = d > 0 ? 0 : w * 0.6, b = d > 0 ? w * 0.6 : 0;
+        c.beginPath(); c.moveTo(i * w, y + a); c.lineTo(i * w + w, y + b); c.lineTo(i * w + w, y + b + h); c.lineTo(i * w, y + a + h); c.closePath();
+        c.globalAlpha = 0.5; c.fillStyle = ["#d6c8e0", "#a795c0", "#bfa9c6", "#9c8cb8"][(((j % 8) + 8) % 8 + i * 3) % 4]; c.fill(); c.globalAlpha = 1; c.strokeStyle = "rgba(52,36,84,.75)"; c.lineWidth = 2.4; c.stroke();
+        for (let q = 1; q < 4; q++) line(c, [[i * w + 4, y + a + (h * q) / 4], [i * w + w - 4, y + b + (h * q) / 4]], 1, "rgba(80,60,110,.3)");
+      }
+      for (let i = 0; i <= 4; i++) line(c, [[i * w, 0], [i * w, S]], 3, "rgba(52,36,84,.75)");
+    },
+    starwood: (c) => {
+      planks(c, 4, "#4c4076", ["#5c4e8a", "#3c3262", "#544680"], "rgba(24,16,52,.5)");
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+        const x = 128 + i * 256, y = 128 + j * 256, d = [[0, -44], [9, -9], [44, 0], [9, 9], [0, 44], [-9, 9], [-44, 0], [-9, -9]];
+        c.beginPath(); d.forEach(([a, b], q) => c[q ? "lineTo" : "moveTo"](x + a, y + b)); c.closePath(); c.fillStyle = "#e0bf78"; c.fill(); c.strokeStyle = "rgba(30,20,56,.8)"; c.lineWidth = 2.4; c.stroke();
+        c.beginPath(); c.arc(x, y, 62, 0, 7); c.strokeStyle = "rgba(224,191,120,.7)"; c.lineWidth = 3; c.stroke();
+      }
+    },
+    parquet: (c) => {
+      wash(c, "#8a6474", ["#9c7484", "#745264", "#96707a"], 160, 70, 0.12);
+      const n = 8, q = S / n;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const flat = (i + j) % 2; for (let s = 0; s < 3; s++) { c.globalAlpha = 0.45; c.fillStyle = ["#a87c84", "#7a586e", "#94707c", "#866078"][(i * 3 + j * 5 + s) % 4]; const r = flat ? [i * q, j * q + (s * q) / 3, q, q / 3] : [i * q + (s * q) / 3, j * q, q / 3, q]; c.fillRect(...r); c.globalAlpha = 1; c.strokeStyle = "rgba(44,26,54,.6)"; c.lineWidth = 2; c.strokeRect(...r); } }
+    },
     // Round red tiles, set in thick white plaster.
     clay: (c) => {
       wash(c, "#c65f42", ["#dd7a56", "#a84a34", "#d06c4c", "#e08e68"], 240, 50, 0.18);

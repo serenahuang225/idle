@@ -1,10 +1,12 @@
 // Plays the web version. Needs `npm run tea` on port 8083 and Google Chrome.
 // Name parts to run only those: node tests/tea/app.mjs menus traveling
+// TEA=http://localhost:8093 plays another copy.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import game from "../../tea/game.js";
 import content from "../../tea/content.js";
 import help from "../../tea/tips.js";
+const HOME = process.env.TEA || "http://localhost:8083";
 const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 const mid = { ...game.initial, cash: 5e7, levels: [40, 42, 33, 30, 16, 5, 0, 0, 0, 0], helpers: [0, 3, -1, 2, null, null, null, null, null, null], known: [0, 1, 4, 7], tea: 4, done: [0, 1, 2, 3, 4, 5, 6, 7, 8, 36, 39, 40], hearts: game.initial.hearts.map((_, k) => (k < 10 ? 60 : 0)), nextVip: 9999, nextEvent: 9999, sound: false, music: false };
 const errors = [];
@@ -14,10 +16,10 @@ async function start(save, size = { width: 390, height: 844 }) {
   if (save) await c.addInitScript((s) => { if (!localStorage.steep1) localStorage.steep1 = JSON.stringify({ ...s, stamp: s.stamp ?? Date.now(), ...(s.vip && { vip: { ...s.vip, until: Date.now() + 9e4 } }), ...(s.event && { event: { ...s.event, until: Date.now() + 9e4 } }) }); }, save);
   const p = await c.newPage();
   p.setDefaultTimeout(15000);
-  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  p.on("console", (m) => m.type() === "error" && !/WebSocket/.test(m.text()) && errors.push(m.text()));
   p.on("pageerror", (e) => errors.push(e.stack));
-  await p.goto("http://localhost:8083", { timeout: 60000 });
-  await p.locator("[aria-label=Floors]").waitFor({ timeout: 60000 }); // may sit behind a dialog
+  await p.goto(HOME, { timeout: 60000 });
+  await p.locator("[aria-label=Floors]").or(p.getByText("Restore the teahouse")).first().waitFor({ timeout: 60000 }); // may sit behind a dialog
   await p.frameLocator("iframe").locator("canvas").waitFor();
   const frame = p.frames().find((f) => f !== p.mainFrame());
   await frame.waitForFunction("window.settled", null, { timeout: 30000 });
@@ -29,20 +31,31 @@ const { tips } = help;
 const parts = [
   async function beginning() {
     const { p, press, frame, read } = await start(null);
-    // The first tip leads to the first upgrade. Locked menus say what to build.
+    // A dark tower and one thing to do. No menus until the fog lifts.
+    await p.getByText("Restore the teahouse").waitFor();
+    assert.equal(await p.getByRole("button").count(), 1);
+    await p.screenshot({ path: "screenshots/tea/opening.png" });
+    await press("Light the lantern");
+    await p.getByRole("button", { name: "Skip" }).waitFor();
+    await p.getByRole("note", { name: "Tip" }).waitFor({ timeout: 25000 });
+    assert.equal((await read()).wonders.opened, true);
+    // The first tip leads to the first upgrade. Menus with nothing in them yet stay away.
+    for (const name of ["Tea", "Helpers", "Guests", "Take a photo"]) assert.equal(await p.getByRole("button", { name, exact: true }).count(), 0, name + " waits");
     await p.getByRole("note", { name: "Tip" }).getByText("Make your first upgrade").waitFor();
     await p.screenshot({ path: "screenshots/tea/first-tip.png" });
-    await press("Tea");
-    await p.getByText("Build the Leaf Pantry to mix tea").waitFor();
-    await press("Go to Floors");
-    await p.getByText(/^Unlocks green leaf/).waitFor();
-    await press("Close Floors");
     await press("Show the dock");
     await p.getByRole("region", { name: "Lantern Dock" }).waitFor();
     await press(/^Upgrade Lantern Dock/);
     await p.waitForTimeout(400);
     assert.equal((await read()).levels[1], 2);
+    // The bell joins in at level 3.
+    await p.waitForFunction(() => JSON.parse(localStorage.steep1).cash >= 160, null, { timeout: 60000 });
+    await press(/^Upgrade Lantern Dock/);
     await press("Close Lantern Dock");
+    await press("Floors");
+    await p.getByText(/^Unlocks green leaf/).waitFor();
+    await press("Close Floors");
+    await p.getByRole("button", { name: "Ring the bell" }).waitFor({ timeout: 60000 });
     await press("Ring the bell");
     await p.getByText("All hands!").waitFor();
     await p.waitForTimeout(16000);
@@ -52,6 +65,9 @@ const parts = [
   async function menus() {
     const { p, press, read, frame } = await start(now);
     const goals = p.getByRole("button", { name: /^(Goal:|Collect [0-9])/ });
+    await goals.nth(1).waitFor();
+    assert.equal(await goals.count(), 2); // folded: only the first that is done
+    await press("Show all goals");
     await goals.nth(5).waitFor();
     assert.equal(await goals.count(), 6); // three goals, all done
     await press(/^Collect .* for Earn 3 hearts/);
@@ -293,7 +309,9 @@ const parts = [
     await press("Settings");
     await press(/^Reset the game/);
     await press("Yes, start over");
-    await p.getByText("A brand new tower").waitFor();
+    await p.getByText("Restore the teahouse").waitFor();
+    await press("Light the lantern");
+    await press("Skip");
     await p.waitForFunction(() => JSON.parse(localStorage.steep1).levels[2] === 0);
     const g = await read(), spare = await p.evaluate(() => JSON.parse(localStorage["steep1-backup"]));
     assert.deepEqual([g.levels[0], g.known, g.done, g.haptics, spare.levels[0]], [1, [], [], false, 1]);
@@ -302,7 +320,7 @@ const parts = [
     await p.waitForTimeout(4000);
     assert.equal(await p.frames().find((f) => f !== p.mainFrame()).evaluate("tower.open"), 2);
     await p.reload();
-    await p.getByRole("button", { name: "Floors", exact: true }).waitFor();
+    await p.getByRole("button", { name: "Open the Lantern Dock" }).waitFor();
     assert.equal((await read()).levels[0], 1);
   },
   async function crowding() {
@@ -501,6 +519,28 @@ const parts = [
     await p.getByRole("button", { name: "Go to the whale's guests, 17 left" }).waitFor();
     assert.equal((await read()).counts.tipped, 1);
   },
+  // A crash shows a full house, and opening again brings back the save.
+  async function crashing() {
+    const { p, press, read } = await start({ ...now, cash: 4321 });
+    await p.waitForFunction(() => JSON.parse(localStorage.steep1).cash >= 4321);
+    // This crash is on purpose, so its messages don't count as errors.
+    p.removeAllListeners("console");
+    p.removeAllListeners("pageerror");
+    await p.frames().find((f) => f !== p.mainFrame()).evaluate(() => parent.postMessage({ tea: 1, type: "room", room: 99, side: 0 }, "*"));
+    await p.getByText("Too many guests!").waitFor();
+    await p.getByText("Your last save is still on this device.").waitFor();
+    for (const [width, height] of [[1180, 820], [320, 568], [390, 844]]) {
+      await p.setViewportSize({ width, height });
+      await p.waitForLoadState("networkidle");
+      await p.waitForTimeout(300);
+      const at = await p.getByRole("button", { name: "Open the doors again" }).boundingBox();
+      assert.ok(at.x >= 0 && at.y >= 0 && at.x + at.width <= width && at.y + at.height <= height, "the button fits at " + width);
+      await p.screenshot({ path: "screenshots/tea/crash-" + width + ".png" });
+    }
+    await press("Open the doors again");
+    await p.locator("[aria-label=Floors]").waitFor();
+    assert.ok((await read()).cash >= 4321);
+  },
   // Every leak is found and tapped by hand.
   async function patching() {
     const { p, press, frame, read } = await start({ ...now, event: { kind: "storm", until: 1, spots: [1, 3, 3, 5].map((room, k) => ({ id: k + 1, room, x: [-3, 3, 0, 1][k] })) }, serial: 9 });
@@ -513,7 +553,13 @@ const parts = [
     for (const [n, room] of [[4, "Lantern Dock"], [3, "Grand Tea Hall"], [2, "Grand Tea Hall"], [1, "Steam Kitchen"]]) {
       if (n < 4 && n !== 2) await press("Go to the next leak, " + n + " left");
       await p.getByRole("button", { name: "Open the " + room }).waitFor();
-      await p.waitForTimeout(1800);
+      // Tap only once the camera has stopped, which takes longer on a busy computer.
+      await frame.waitForFunction((want) => {
+        const spot = JSON.stringify(tower.leaks().map((l) => l.map(Math.round))), still = window.spotWas === spot && tower.leaks().length === want;
+        window.spotWas = spot;
+        // A stalled frame looks still, so the camera must also have reached its goal.
+        return still && Math.abs(tower.look.y - tower.goal.y) < 0.02 && Math.abs(tower.look.x - tower.goal.x) < 0.02;
+      }, n, { polling: 400 });
       if (n === 3) await p.screenshot({ path: "screenshots/tea/leak.png" });
       const at = (await frame.evaluate("tower.leaks()")).find(([x, y]) => x > 15 && x < 330 && y > 300 && y < 700);
       assert.ok(at, "the leak in the " + room + " is in view");
@@ -545,9 +591,91 @@ const parts = [
     await press("Ring the bell");
     await p.waitForFunction(() => /line is 0% full/.test(document.querySelector('[aria-label^="Your rating is"]').getAttribute("aria-label")), null, { timeout: 25000 });
   },
+  // The first room put right is photographed, and the picture can be kept.
+  async function restoring() {
+    const { p, press, read } = await start({ ...now, levels: [4, 4, 0, 0, 0, 0, 0, 0, 0, 0], cash: 5e5, wonders: { opened: true, pictured: false, played: 60 } });
+    await press("Open the Lantern Dock");
+    await press(/^Upgrade Lantern Dock/);
+    await p.getByRole("dialog", { name: "Your first room restored" }).waitFor();
+    await p.screenshot({ path: "screenshots/tea/restored.png" });
+    await press("Keep the picture");
+    await p.getByText("Added to your memory book").waitFor();
+    assert.equal((await read()).wonders.pictured, true);
+  },
+  // A rare guest in the rain, the sky, a secret and the yearly event.
+  async function wondering() {
+    const until = Date.now() + 9e4, { p, press, read, frame } = await start({ ...now, wonders: { opened: true, pictured: true, played: 9000, rain: until, guest: { kind: 1, room: 3, until, met: false }, moment: { kind: 0, until: Date.now() + 40000, seen: false } } });
+    await press("Go to the rare guest");
+    await frame.waitForFunction("!!tower.odd", null, { timeout: 15000 });
+    await p.waitForTimeout(1500);
+    await p.mouse.click(...(await frame.evaluate("tower.pins('bub')"))[0]);
+    await p.getByRole("dialog", { name: "Puddle" }).waitFor();
+    await p.screenshot({ path: "screenshots/tea/rare.png" });
+    await press("Welcome them in");
+    await p.getByText("Puddle signed the guest book").waitFor();
+    await press(/^Watch: /);
+    await p.waitForTimeout(2500);
+    await p.screenshot({ path: "screenshots/tea/sunset.png" });
+    await press("Return");
+    await press("Guests");
+    await press(/^Guest book/);
+    await p.getByText("You have met 1 of 10.").waitFor();
+    await p.screenshot({ path: "screenshots/tea/guest-book.png" });
+    await p.getByRole("tab", { name: "Seasons" }).click();
+    await p.getByText(/come round every year/).waitFor();
+    const g = await read();
+    assert.deepEqual([g.wonders.rare[1], g.wonders.moments[0]], [1, 1]);
+  },
+  // Tea made by hand: pour, whisk, stop the marker.
+  async function brewing() {
+    const { p, press, read, frame } = await start({ ...now, vip: { kind: game.HONORED[0], want: 4, room: 3 } });
+    await press("Go to " + content.guests[game.HONORED[0]][0]);
+    await p.waitForTimeout(1500);
+    await p.mouse.click(...(await frame.evaluate("tower.lights()"))[0]);
+    await press(/^Make it by hand/);
+    const box = await p.getByRole("button", { name: "Hold to pour" }).boundingBox();
+    await p.mouse.move(box.x + 60, box.y + 20);
+    await p.mouse.down();
+    await p.waitForTimeout(1900);
+    await p.mouse.up();
+    await p.getByText(/^Rub back and forth/).waitFor();
+    await p.screenshot({ path: "screenshots/tea/brewing.png" });
+    await p.mouse.move(195, 420);
+    await p.mouse.down();
+    for (let i = 0; i < 18; i++) await p.mouse.move(195 + (i % 2 ? 60 : -60), 420, { steps: 5 });
+    await p.mouse.up();
+    await press("Now!");
+    await press(/^Serve it/);
+    await p.waitForTimeout(400);
+    const g = await read();
+    assert.deepEqual([g.honored, g.vip], [1, null]);
+  },
+  // On the smallest phones nothing covers a visitor, and tall pop-ups keep their button in view.
+  async function tiny() {
+    const size = { width: 320, height: 568 }, fits = (box, name) => assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height, name + " fits");
+    const { p, press, frame } = await start({ ...now, vip: { kind: 10, room: 2, want: 4 } }, size);
+    await press("Go to " + content.guests[10][0]);
+    await p.waitForTimeout(2500);
+    await p.mouse.click(...(await frame.evaluate("tower.lights()"))[0]);
+    await p.getByRole("dialog").waitFor();
+    await press(/^Make it by hand/);
+    const helper = p.getByRole("button", { name: "Let a helper finish" });
+    assert.ok(await helper.evaluate((e) => [...e.querySelectorAll("*")].every((x) => x.scrollWidth <= x.clientWidth)), "the helper button shows all its words");
+    await press("Not yet");
+    // The tools wait behind one button, and fold away again once used.
+    assert.equal(await p.getByRole("button", { name: "Take a photo" }).count(), 0);
+    await press("More buttons");
+    fits(await p.getByRole("button", { name: "Take a photo" }).boundingBox(), "Take a photo");
+    await press("See the whole tower");
+    await p.getByRole("button", { name: "More buttons" }).waitFor();
+    const back = await start({ ...now, stamp: Date.now() - 3 * 3600e3 }, size);
+    await back.p.getByRole("dialog", { name: "While you were away" }).waitFor();
+    for (const at of [back.p.getByText("While you were away"), back.p.getByRole("button", { name: "Thank you" })]) fits(await at.boundingBox(), "While you were away");
+    await back.press("Thank you");
+  },
   async function returning() {
     const { p, press } = await start({ ...now, stamp: Date.now() - 3 * 3600e3 });
-    await p.getByRole("dialog", { name: "Welcome back" }).waitFor();
+    await p.getByRole("dialog", { name: "While you were away" }).waitFor();
     await p.getByText(/3h 0m/).waitFor();
     await press("Thank you");
     // Controls fit narrow, short and wide screens.
@@ -575,7 +703,8 @@ const parts = [
 ];
 // Separate browser profiles, so a few parts can run side by side.
 const only = process.argv.slice(2), queue = parts.filter((f) => !only.length || only.includes(f.name)), chosen = [...queue], results = [];
-await Promise.all(Array.from({ length: 5 }, async () => {
+// Each part draws the whole scene, and more than three at once can freeze a busy computer.
+await Promise.all(Array.from({ length: 3 }, async () => {
   for (let f; (f = queue.shift()); ) await f().then(() => results.push([f.name]), (e) => results.push([f.name, e]));
 }));
 await b.close();

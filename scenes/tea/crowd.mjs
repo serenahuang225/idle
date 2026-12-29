@@ -43,7 +43,7 @@ function keep(a, most) {
   a.z = within(a.z, pier ? -4.3 : back, pier ? -0.55 : front, most);
 }
 function part(a, b, most, slide) {
-  if (Math.abs(a.y - b.y) >= 1.1) return;
+  if (Math.abs(a.y - b.y) >= 1.1 || a.owner === b || b.owner === a) return;
   const need = apart(a, b),
     ya = yields(a),
     yb = yields(b),

@@ -1,6 +1,7 @@
 // All the rules. State is plain data. Actions return a new state, or the same
 // one when they are not allowed.
 const life = require("./life");
+const wonders = require("./wonders");
 const { cards } = require("./culture");
 const { places, TIERS, MAX, helpers, guests, BEFRIEND, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, lessons, keepsakes, gifts, wishes } = require("./content");
 const { rooms } = places[0], FLOORS = rooms.length;
@@ -23,6 +24,7 @@ const HONORED = [10, 11];
 const TRAINING = [600, 3600, 14400, 57600];
 const initial = {
   version: 2,life:life.restore(),
+  wonders: null, // filled in below
   // The teahouse you are in. Its coins, floors and side rooms are the fields
   // below, and the others wait in `houses`.
   house: 0,
@@ -66,6 +68,7 @@ const initial = {
   sheet: 0.4, // how much of the screen an open panel covers
   tips: [],
 };
+initial.wonders = wonders.restore();
 const open = (g) => g.levels.filter(Boolean).length;
 const place = (g) => places[g.house];
 const roomsOf = (g) => places[g.house].rooms;
@@ -81,7 +84,7 @@ const fresh = (h) => ({ cash: places[h].start, earned: places[h].start, levels: 
 const stay = ({ cash, earned, levels, sides, stars }) => ({ cash, earned, levels, sides, stars });
 function travel(g, h) {
   if (h === g.house || !canTravel(g, h)) return g;
-  return { ...g, ...(g.houses[h] || fresh(h)), house: h, houses: put(put(g.houses, g.house, stay(g)), h, null), vip: null, event: null, whale: null, bell: 0, line: 0 };
+  return { ...g, ...(g.houses[h] || fresh(h)), house: h, houses: put(put(g.houses, g.house, stay(g)), h, null), vip: null, event: null, whale: null, bell: 0, line: 0, wonders: { ...g.wonders, guest: null } };
 }
 // One bonus for reaching the top of a teahouse, another for bringing every floor to 50.
 const crowns = (g) => places.reduce((n, _, h) => n + (openIn(g, h) >= FLOORS) + (openIn(g, h) >= FLOORS && levelsIn(g, h).every((l) => l >= 50)), 0);
@@ -277,7 +280,8 @@ const pour = (g, id) => (g.known.includes(id) && g.tea !== id ? { ...g, tea: id,
 const bellTime = (g) => BELL + 5 * together(g, "echo");
 function ring(g) {
   if (bellWait(g) || ringing(g)) return g;
-  return { ...g, bell: g.stamp + bellTime(g) * 1000, bells: g.bells + 1 };
+  const rung = { ...g, bell: g.stamp + bellTime(g) * 1000, bells: g.bells + 1 };
+  return life.night(g) && g.levels[2] ? wonders.secret(rung, 6) : rung;
 }
 const visitors = (g) => guests.flatMap(([, , at, , , h = 0], k) => (openIn(g, h) >= at ? [k] : []));
 
@@ -485,11 +489,14 @@ function answer(g, id) {
 }
 const vipPrize = (g) => prize(g, 240) * luck(g);
 const canServe = (g) => !!g.vip && g.stamp < g.vip.until && (g.vip.want < 0 || g.known.includes(g.vip.want));
-function serve(g) {
-  if (!canServe(g)) return g;
+// How well the tea was brewed by hand, from 1 (or a helper pouring) to 3.
+const POURED = [1, 1.25, 1.5];
+function serve(g, score = 1) {
+  if (!canServe(g) || !POURED[score - 1]) return g;
   const k = g.vip.kind, step = BEFRIEND[friend(g, k)] ?? 0;
   return {
-    ...pay(g, vipPrize(g)),
+    ...pay(g, vipPrize(g) * POURED[score - 1]),
+    wonders: score === 3 ? { ...g.wonders, perfect: g.wonders.perfect + 1 } : g.wonders,
     vip: null,
     honored: g.honored + 1,
     // Honored guests come rarely, so three visits fill each heart.
@@ -509,7 +516,7 @@ function advance(g, now, watching = false) {
   const hearts = g.hearts.map((h, k) => (list.includes(k) ? h + each * (g.tea === guests[k][3] ? 3 : 1) : h));
   const work = g.work.map((w, j) => (g.helpers[j] >= 0 && hired(g, j) ? w + seconds : w));
   const after = { ...pay(g, made), houses, hearts, work, counts: tally(g, "served", flow(g) * (seconds + 2 * rung)), stamp: g.stamp + gap * 1000 };
-  if (away) return { ...after, vip: null, event: null, whale: null, line: 0 };
+  if (away) return wonders.quiet({ ...after, vip: null, event: null, whale: null, line: 0 });
   if (!watching) return {
     ...after,
     vip: after.vip?.until > after.stamp ? after.vip : null,
@@ -520,7 +527,7 @@ function advance(g, now, watching = false) {
   // should clear the queue at triple speed.
   const boosted = rung ? wait(g, rung) : g;
   const current = { ...after, line: boosted.line, stars: boosted.stars };
-  return morning(happenings(rung < seconds ? wait(current, seconds - rung) : current, seconds));
+  return morning(wonders.live(happenings(rung < seconds ? wait(current, seconds - rung) : current, seconds), seconds));
 }
 
 const count = (v, low = 0, high = Infinity) => Number.isInteger(v) && v >= low && v <= high;
@@ -590,6 +597,7 @@ function restore(saved) {
   // A clock set forward and back must not leave the bell or the whale stuck.
   if (g.bell > g.stamp + bellTime(g) * 1000) g.bell = 0;
   if (g.nextWhale > g.stamp + WHALE) g.nextWhale = 0;
+  g.wonders = wonders.restore(saved?.wonders, g);
   return g;
 }
 module.exports = {

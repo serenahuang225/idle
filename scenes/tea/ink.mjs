@@ -4,9 +4,17 @@ import { layer } from "./paint.mjs";
 import { house } from "./style.mjs";
 export const LAMPS = 8;
 export const JOINTS = 14, ACTORS = 320;
+// The Spirit Inn's guests have a scene of their own, drawn after everything else.
+// `at` lists where they stand, so only that part of the picture is worked on.
+export const spirits = house === 3 && Object.assign(new T.Scene(), { at: [] });
 export const shared = {
   uTex: { value: null },
   uTime: { value: 0 },
+  // How wet things are, a golden sunset, shooting stars, and the fog of the opening.
+  uWet: { value: 0 },
+  uGold: { value: 0 },
+  uMeteor: { value: 0 },
+  uDark: { value: 0 },
   uBones: { value: null },
   uKey: { value: new T.Vector3(-0.45, 0.7, 0.62).normalize() },
   uSun: { value: new T.Vector3(1, 0.8, 0.7) },
@@ -16,6 +24,8 @@ export const shared = {
   uCalm: { value: 0 },
   // How much snow has settled on whatever faces up outdoors.
   uSnow: { value: 0 },
+  // 0 spring, 1 summer, 2 autumn, 3 winter. Colors treetops outside and the sky.
+  uSeason: { value: 0 },
   // The room being looked at. Anything in front of it is cut away.
   uPeek0: { value: new T.Vector3() },
   uPeek1: { value: new T.Vector3() },
@@ -44,14 +54,15 @@ in vec4 aMove;
 #endif
 uniform float uTime,uCalm,uStorm,uPeek; uniform vec3 uPeek0,uPeek1;
 ${cut}
-out vec3 vPos,vN,vC,vLocal; out vec2 vUv; flat out vec4 vMeta; out float vDepth,vGlow;
-void main(){
+out vec3 vPos,vN,vC,vLocal; out vec2 vUv; flat out vec4 vMeta; flat out float vTree; out float vDepth,vGlow;
+void main(){ vTree=0.;
  vec4 p=vec4(position,1.); vec3 n=normal; vC=aColor; vUv=uv; vMeta=aMeta; vGlow=aMeta.y; vLocal=position;
 #ifdef RIG
  mat4 b=bone(aJoint.x); if(aJoint.z>0.) b=b*(1.-aJoint.z)+bone(aJoint.y)*aJoint.z;
  p=b*p; n=mat3(b)*n; vMeta.z=fract(aMeta.z+aRow*.377)*.9+.05; vMeta.w=aTint.w; vC*=aTint.rgb;
 #else
  p=modelMatrix*p; n=mat3(modelMatrix)*n;
+ vTree=step(3.5,aMove.x)*step(aMove.x,4.5)*step(.6,aMeta.w);
  float k=aMove.x, t=uTime*(1.-uCalm); vec3 o=(modelMatrix*vec4(aMove.yzw,1.)).xyz; float ph=o.x*1.7+o.z*2.3+o.y*.6;
  if(k>.5){ vec3 d=p.xyz-o; float gust=1.+uStorm*2.5;
   if(k<1.5){float a=(.035*sin(t*1.3+ph)+.02*sin(t*2.1+ph))*gust; float c=cos(a),s=sin(a); d.xy=mat2(c,s,-s,c)*d.xy; n.xy=mat2(c,s,-s,c)*n.xy;}
@@ -76,12 +87,18 @@ void main(){
 }`;
 const frag = /* glsl */ `
 precision highp float; precision highp sampler2DArray;
-uniform sampler2DArray uTex; uniform vec4 uLamps[${LAMPS}]; uniform vec3 uRoom0,uRoom1,uKey,uSun,uShade; uniform float uTime,uNight,uFade,uStorm,uCalm,uPeek,uSnow; uniform vec3 uPeek0,uPeek1;
+uniform sampler2DArray uTex; uniform vec4 uLamps[${LAMPS}]; uniform vec3 uRoom0,uRoom1,uKey,uSun,uShade; uniform float uTime,uNight,uFade,uStorm,uCalm,uPeek,uSnow,uSeason,uWet,uDark; uniform vec3 uPeek0,uPeek1;
+#ifdef SPIRIT
+uniform sampler2D uBehind; uniform vec2 uGrid;
+#endif
 ${cut}
-in vec3 vPos,vN,vC,vLocal; in vec2 vUv; flat in vec4 vMeta; in float vDepth,vGlow;
+in vec3 vPos,vN,vC,vLocal; in vec2 vUv; flat in vec4 vMeta; flat in float vTree; in float vDepth,vGlow;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oI;
 float noise(vec2 p){return texture(uTex,vec3(p,${layer.plain}.)).r;}
 void main(){
+#ifdef SPIRIT
+ float wall=texture(uBehind,gl_FragCoord.xy*uGrid).z; if(wall>0. && vDepth>wall+.04) discard;
+#endif
 #if !defined(RIG) && !defined(FRONT)
  if(uPeek>.01 && blocks(vPos)) discard;
 #endif
@@ -95,13 +112,33 @@ void main(){
   base=vC*(.86+.1*b)+vec3(.3,.28,.2)*smoothstep(.93,.945,s);
  } else base=vC*texture(uTex,vec3(vUv,vMeta.x)).rgb;
 #ifndef RIG
+ // Treetops turn with the year: blossom, deep green, red and gold, bare frost.
+ if(vTree>.5){
+  float lum=dot(base,vec3(.3,.55,.15)), pick=noise(vPos.xz*.031+.2);
+  vec3 turn=uSeason<.5?vec3(1.32,.86,1.02):uSeason<1.5?vec3(.52,.92,.44):uSeason<2.5?mix(vec3(1.4,.52,.2),vec3(1.4,.94,.26),smoothstep(.86,.94,pick)):vec3(.95,1.02,1.16);
+  base=mix(base,turn*(lum*.85+.12),TREES);
+ }
  if(uSnow>0. && vMeta.x<39.) base=mix(base,vec3(.93,.965,1.),uSnow*smoothstep(.5,.6,N.y+grain*.45+.62*smoothstep(.55,.7,noise(vPos.xy*.043+vPos.z*.02+.31)*1.6-.86+grain*.12)*smoothstep(12.,2.,vPos.y))*smoothstep(.6,.95,vMeta.w)*(1.-clamp(glow*2.,0.,1.)));
 #endif
  float key=dot(N,uKey)*.5+.5+grain*.16;
  float band=.5*smoothstep(.4,.46,key)+.5*smoothstep(.7,.76,key);
+#ifdef SPIRIT
+ // Lit from within, brighter and more solid toward the edges. Alpha is how solid.
+ float edge=smoothstep(.35,.95,1.-abs(dot(N,normalize(cameraPosition-vPos))));
+ oC=vec4(mix(base*.92+vec3(.2,.32,.4),base*(.62+.5*band),.3)+vec3(.36,.72,.86)*edge*.75,min(1.,.68+.3*edge+.4*glow));
+ oI=vec4(normalize(mat3(viewMatrix)*N).xy,vDepth,vMeta.z);
+#else
  // Lantern pools, in two steps like a painted cel.
  float lamp=0.;
  for(int i=0;i<${LAMPS};i++){vec3 d=uLamps[i].xyz-vPos; float q=dot(d,d); lamp+=uLamps[i].w*(.62+.38*dot(N,d)/sqrt(q+.01))/(1.+q*.16);}
+ // Lamps mirrored in wet wood outside and, faintly, in polished floors.
+ float gloss=0., damp=0.;
+#if !defined(RIG) && !defined(FRONT)
+ damp=max(uWet*vMeta.w*smoothstep(.45,.8,N.y),.42*step(.9,N.y)*(1.-vMeta.w))*step(vMeta.x,39.)*(1.-uSnow*vMeta.w);
+ if(damp>.02){ vec3 R=reflect(normalize(vPos-cameraPosition),normalize(N+vec3(grain*.12,0.,grain*.09)));
+  for(int i=0;i<${LAMPS};i++){vec3 d=uLamps[i].xyz-vPos; float q=dot(d,d)+.01; gloss+=uLamps[i].w*pow(max(0.,dot(R,d)/sqrt(q)),22.)/(1.+q*.035);}
+  gloss=(.55*smoothstep(.1,.2,gloss)+.45*smoothstep(.4,.55,gloss))*damp; }
+#endif
 #ifdef RIG
  lamp+=.5+.24*N.y+.16*N.z;
 #endif
@@ -112,27 +149,33 @@ void main(){
  corner=mix(1.,.62+.38*corner,.85);
  vec3 inside=base*mix(vec3(.50,.36,.44),vec3(1.0,.88,.74),clamp(band*.42+pool*.72,0.,1.))*corner;
  inside+=base*vec3(.3,.17,.05)*pool*pool;
- vec3 outside=base*mix(uShade,uSun,band)+base*vec3(.5,.3,.12)*pool*uNight;
+ inside+=vec3(1.,.66,.3)*gloss*.55;
+ vec3 outside=base*mix(uShade,uSun,band)*(1.-.24*damp*vMeta.w)+base*vec3(.5,.3,.12)*pool*uNight+vec3(1.,.72,.38)*gloss*.8;
  vec3 c=mix(inside,outside,min(1.,vMeta.w));
  // Moonlight catching the rim of things.
  float rim=1.-abs(dot(N,normalize(cameraPosition-vPos)));
  c+=vMeta.w*uSun*.1*smoothstep(.72,.8,rim)*step(0.,N.y+.2);
  c=mix(c,base*1.12+.05,clamp(glow,0.,1.));
+ // The opening: everything unlit and further into the fog the higher it is.
+ if(uDark>0.){ float f=uDark*clamp(.12+(vPos.y-5.)*.018+max(0.,-vPos.z)*.004,.0,.78); c=mix(c*mix(vec3(1.),vec3(.34,.38,.56),uDark*(1.-.8*glow)),vec3(.33,.33,.47),f); glow*=1.-.6*uDark; }
  c*=uFade;
-#ifdef RIG
- if(vMeta.w>1.5){if(mod(gl_FragCoord.x+gl_FragCoord.y*2.,5.)<1.)discard;c=mix(c,vec3(.48,.89,1.),.34);glow+=.35;}
-#endif
  oC=vec4(c,glow*uFade); oI=vec4(normalize(mat3(viewMatrix)*N).xy,vDepth,vMeta.z);
+#ifdef FRONT
+ // Nothing may cover these, and spirits are hidden by whatever is nearer.
+ oI.z*=${house === 3 ? ".25" : "1."};
+#endif
+#endif
 }`;
-export function toon(rig, two, front) {
+export function toon(rig, two, front, spirit) {
   return new T.ShaderMaterial({
     glslVersion: T.GLSL3,
     vertexShader: vert,
     fragmentShader: frag,
-    defines: { ...(rig && { RIG: 1 }), ...(front && { FRONT: 1 }) },
+    defines: { TREES: [".62", ".5", ".4", ".55"][house], ...(rig && { RIG: 1 }), ...(front && { FRONT: 1 }), ...(spirit && { SPIRIT: 1 }) },
     side: two ? T.DoubleSide : T.FrontSide,
     uniforms: {
       ...shared,
+      ...(spirit && { uBehind: { value: null }, uGrid: { value: new T.Vector2() } }),
       uLamps: { value: Array.from({ length: LAMPS }, () => new T.Vector4(0, 0, 0, 0)) },
       uRoom0: { value: new T.Vector3(-99, -99, -99) },
       uRoom1: { value: new T.Vector3(99, 99, 99) },
@@ -147,15 +190,19 @@ void main(){ float t=uTime*(1.-.85*uCalm); life=fract(t*aLook.x+aPuff.w); look=a
  vec3 c=aPuff.xyz+vec3(sin(life*5.+aPuff.w*40.)*.16*(1.+life),life*aLook.z,cos(life*4.+aPuff.w*30.)*.1);
  vec4 mv=viewMatrix*vec4(c,1.); mv.xy+=position.xy*s*2.; gl_Position=projectionMatrix*mv; }`;
 const puffFrag = /* glsl */ `
-precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; uniform float uTime; in vec2 q; in float life; in vec4 look;
+precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; uniform float uTime,uNight; in vec2 q; in float life; in vec4 look;
 layout(location=0) out vec4 oC; layout(location=1) out vec4 oI;
-void main(){ float r=length(q); if(look.w>1.5){ // embers and fireflies
+void main(){ float r=length(q); if(look.w>2.5){ // fireflies, which only light up after dusk
+  float b=.5+.5*sin(uTime*2.3+look.x*900.+life*9.); oC=vec4(.86,1.,.42,smoothstep(1.,.1,r)*b*b*smoothstep(0.,.15,life)*smoothstep(1.,.8,life)*smoothstep(.45,.85,uNight)); oI=vec4(0); return; }
+ if(look.w>1.5){ // embers
   float a=smoothstep(1.,.2,r)*(1.-life)*smoothstep(0.,.2,life); oC=vec4(1.,.72,.3,a); oI=vec4(0); return; }
  // A drawn puff: solid middle, soft wobbling edge, eaten away as it fades.
  float n=texture(uTex,vec3(q*.18+look.x*7.+life*.12,0.)).r;
  float e=r+(.9-n)*2.6*(.35+life); float a=1.-smoothstep(.62,.86,e+life*.55); a*=smoothstep(0.,.14,life)*(1.-life*.75);
  float lit=smoothstep(.1,.2,q.y-q.x*.4+(n-.9)*3.);
  vec3 c=mix(vec3(.93,.83,.79),vec3(1.,.98,.92),lit);
+ // Fresh steam catches the light of whatever is under it.
+ c=mix(c,vec3(1.,.8,.48),(.62-.62*life)*(.35+.65*uNight)*(1.-.45*lit));
  oC=vec4(c,a*.5*look.w); oI=vec4(0); }`;
 export function steam(max) {
   const g = new T.InstancedBufferGeometry();
@@ -177,7 +224,7 @@ export function steam(max) {
     for (const s of list)
       for (let i = 0; i < (s.n || 5) && n < max; i++, n++) {
         a.setXYZW(n, s.x + (s.wide || 0) * Math.sin(i * 5.1), s.y, s.z + (s.wide || 0) * 0.5 * Math.cos(i * 3.7), i / (s.n || 5) + ((s.x * 0.37) % 1));
-        b.setXYZW(n, s.speed || 0.16, s.size || 0.5, s.rise || 2, s.ember ? 2 : s.a || 1);
+        b.setXYZW(n, s.speed || 0.16, s.size || 0.5, s.rise || 2, s.ember ? 1 + +s.ember : s.a || 1);
       }
     g.instanceCount = n;
     a.needsUpdate = b.needsUpdate = true;
@@ -196,7 +243,7 @@ export function flurry(kind, max) {
   const m = new T.Mesh(g, new T.ShaderMaterial({
     glslVersion: T.GLSL3, transparent: true, depthWrite: false, defines: { KIND: kind }, blending: T.CustomBlending,
     blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
-    uniforms: { ...shared, uSeason:{value:0}, uEye: { value: new T.Vector3() }, uKeep: { value: new T.Vector4() } },
+    uniforms: { ...shared, uEye: { value: new T.Vector3() }, uKeep: { value: new T.Vector4() } },
     vertexShader: `in vec4 aSeed; uniform float uTime,uCalm,uStorm; uniform vec3 uEye; uniform vec4 uKeep; out vec2 q; flat out vec4 s;
 void main(){ s=aSeed; q=position.xy*2.; float t=uTime*(1.-uCalm); vec3 box=vec3(58.,44.,50.);
  vec3 p=aSeed.xyz*box; p.y-=t*(KIND==1?1.15+aSeed.w*.9:.35+.3*aSeed.w)*(1.+uStorm); p.x+=t*(.35+uStorm*3.)+sin(t*.7+aSeed.w*40.)*.8; p.z+=cos(t*.5+aSeed.w*30.)*.6;
@@ -239,7 +286,7 @@ export function halo(color, size) {
 }
 const full = `out vec2 vUv; void main(){vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.);}`;
 const skyFrag = /* glsl */ `
-precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; uniform float uTime,uHorizon,uAspect,uTurn,uSpan,uStorm,uCalm;
+precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; uniform float uTime,uHorizon,uAspect,uTurn,uSpan,uStorm,uCalm,uSeason,uGold,uMeteor,uDark;
 #define LAND ${house}
  uniform vec3 uPhase; in vec2 vUv; out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
@@ -308,20 +355,48 @@ void main(){
  vec2 sky=vec2(vUv.x*uAspect+uTurn*.09,vUv.y);
  float mist=fbm(sky*vec2(5.,9.)+vec2(.014*t,0.));
  float veil=smoothstep(.34,.88,1.-vUv.y+.3*mist);
- c=mix(vec3(.11,.085,.29)+vec3(.22,.12,.31)*mist,vec3(.66,.63,.94)+.18*mist,veil);
- c+=vec3(.18,.62,.59)*pow(max(0.,1.-abs(vUv.y-.74+.08*sin(sky.x*10.+t*.17))*6.),3.)*mist;
+ // Rose at dusk, deep indigo at night, pale gold and blue at dawn.
+ vec3 high=vec3(.16,.085,.31)*dusk+vec3(.085,.07,.27)*night+vec3(.17,.18,.43)*dawn, haze=vec3(.30,.12,.27)*dusk+vec3(.2,.12,.32)*night+vec3(.24,.22,.26)*dawn;
+ vec3 floor_=vec3(.80,.60,.83)*dusk+vec3(.54,.54,.90)*night+vec3(.88,.80,.84)*dawn;
+ c=mix(high+haze*mist,floor_+.18*mist,veil);
+ c+=vec3(.18,.62,.59)*pow(max(0.,1.-abs(vUv.y-.74+.08*sin(sky.x*10.+t*.17))*6.),3.)*mist*(.45*dusk+night+.35*dawn);
  vec2 st=sky*53.;
- c+=vec3(.95,.89,.65)*step(.88,h(floor(st)))*(1.-smoothstep(.01,.091,length(fract(st)-.5)));
+ c+=vec3(.95,.89,.65)*step(.88,h(floor(st)))*(1.-smoothstep(.01,.091,length(fract(st)-.5)))*(.6*dusk+night+.25*dawn);
  float luna=length(sky-vec2(.22*uAspect,.81));c+=vec3(.85,.65,.39)*(1.-smoothstep(.066,.069,luna))+.13*exp(-luna*9.);
 #endif
+ // The air changes with the year too: rosy, clear, amber, cold.
+ c*=uSeason<.5?vec3(1.04,.98,1.05):uSeason<1.5?vec3(.93,1.04,1.1):uSeason<2.5?vec3(1.12,.97,.8):vec3(.88,.98,1.14);
+ // A golden sunset: a low sun, long rays and everything warm.
+ if(uGold>0.){ vec2 su=vec2(p.x+4.5,y-3.2); float d=length(su), a=atan(su.y,su.x);
+  float rays=.5+.5*sin(a*13.+n2(vec2(a*3.,t*.08))*5.);
+  vec3 g=c*vec3(1.22,.9,.66)+mix(vec3(.62,.24,.05),vec3(.4,.1,.22),clamp(y/22.,0.,1.))*(.55+.45*exp(-d*.08));
+  g+=vec3(1.,.62,.22)*(exp(-d*.17)*.75+rays*exp(-d*.1)*.2*step(0.,y));
+  g=mix(g,vec3(1.,.93,.66),smoothstep(2.5,2.3,d)*smoothstep(-.1,.1,y));
+  g+=vec3(1.,.7,.3)*exp(-abs(p.x+4.5)*.45)*step(y,0.)*smoothstep(.5,.62,n2(vec2(p.x*1.4,y*5.+t*1.5)))*.5;
+  c=mix(c,g,uGold); }
+ // Shooting stars: each lane sends one, waits, and sends another.
+ if(uMeteor>0.) for(int i=0;i<9;i++){ float f=float(i), lane=t*(.26+.06*h(vec2(f,3.)))+f*.37, n=floor(lane), k=fract(lane)*2.;
+  if(uCalm>.5){k=.45;n=f;}
+  vec2 from=vec2((h(vec2(n,f))-.35)*uAspect*1.25,.62+.45*h(vec2(f,n+7.))), go=normalize(vec2(-1.,-.46-.2*h(vec2(n+2.,f)))), at=from+go*k*.85, q=vec2(vUv.x*uAspect,vUv.y)-at;
+  float along=dot(q,-go), off=abs(dot(q,vec2(-go.y,go.x))), tail=.3+.14*h(vec2(f,n));
+  float on=smoothstep(0.,.12,k)*smoothstep(1.,.7,k)*uMeteor;
+  c+=vec3(.9,1.,1.1)*on*step(0.,along)*smoothstep(tail,0.,along)*smoothstep(.0068,.001,off*(1.+along*2.));
+  c+=vec3(1.,.96,.8)*on*1.4*exp(-length(q)*70.); }
  c=mix(c,vec3(dot(c,vec3(.33)))*vec3(.52,.58,.72),uStorm*.75);
+ c=mix(c,mix(vec3(.17,.18,.31),vec3(.33,.33,.47),smoothstep(-6.,12.,y)*smoothstep(34.,12.,y)+.25*(n2(vec2(p.x*.13+t*.05,y*.22))-.4)),uDark*.93);
  float g=texture(uTex,vec3(vUv*vec2(uAspect,1.)*2.2,0.)).r; c*=.9+.12*(g-.4)*1.6;
  o=vec4(c,1.);
 }`;
 const blurFrag = `precision highp float; uniform sampler2D uSrc; uniform vec2 uDir; uniform float uPick; in vec2 vUv; out vec4 o;
-void main(){vec3 c=vec3(0); float w[5]=float[](.227,.195,.122,.054,.016); for(int i=-4;i<=4;i++){vec4 s=texture(uSrc,vUv+uDir*float(i)); c+=w[abs(i)]*(uPick>.5?s.rgb*s.a:s.rgb);} o=vec4(c,1.);}`;
+void main(){vec4 c=vec4(0); float w[5]=float[](.227,.195,.122,.054,.016); for(int i=-4;i<=4;i++){vec4 s=texture(uSrc,vUv+uDir*float(i)); c+=w[abs(i)]*(uPick>.5?vec4(s.rgb*s.a,s.a):s);} o=c;}`;
 const inkFrag = /* glsl */ `
-precision highp float; precision highp sampler2DArray; uniform sampler2DArray uTex; uniform sampler2D uC,uI,uSky,uB1,uB2; uniform vec2 uPx; uniform float uWidth,uAspect,uNight,uFlash,uTime; in vec2 vUv; out vec4 o;
+precision highp float; precision highp sampler2DArray;
+#define LAND ${house}
+uniform sampler2DArray uTex; uniform sampler2D uC,uI,uSky,uB1,uB2;
+#if LAND==3
+uniform sampler2D uS,uSI,uSB; uniform vec4 uBox;
+#endif
+uniform vec2 uPx; uniform float uWidth,uAspect,uNight,uFlash,uTime; in vec2 vUv; out vec4 o;
 void main(){
  vec2 paper=vUv*vec2(uAspect,1.);
  vec2 wob=(vec2(texture(uTex,vec3(paper*2.3,0.)).r,texture(uTex,vec3(paper*2.3+.37,0.)).r)-.9)*uPx*6.;
@@ -335,6 +410,17 @@ void main(){
  float line=max(max(smoothstep(.012,.03,dep),.8*smoothstep(.5,1.1,nor)),.62*min(idd,1.))*mix(.22,1.,far);
  vec3 c=mix(texture(uSky,vUv).rgb,col.rgb,step(.5,texture(uI,vUv).z));
  c=mix(c,c*vec3(.27,.17,.22)+vec3(.035,.012,.02),line*.88*(1.-.55*clamp(col.a,0.,1.)));
+#if LAND==3
+ // The spirits, over everything they stand in front of: a soft halo, then a
+ // see-through body, then a pale line around it.
+ if(vUv.x>uBox.x && vUv.y>uBox.y && vUv.x<uBox.z && vUv.y<uBox.w){
+ vec4 gh=texture(uS,vUv), halo=texture(uSB,vUv);
+ c+=vec3(.34,.74,.9)*halo.a*(1.-gh.a)*1.05;
+ vec4 sm=texture(uSI,u),sa=texture(uSI,u+vec2(d.x,0)),sb=texture(uSI,u-vec2(d.x,0)),se=texture(uSI,u+vec2(0,d.y)),sf=texture(uSI,u-vec2(0,d.y));
+ float sz=max(max(max(sm.z,sa.z),max(sb.z,max(se.z,sf.z))),1.);
+ float sline=max(smoothstep(.012,.03,(abs(sa.z+sb.z-2.*sm.z)+abs(se.z+sf.z-2.*sm.z))/sz),.7*smoothstep(.5,1.1,length(sa.xy-sb.xy)+length(se.xy-sf.xy)))*mix(.25,1.,smoothstep(120.,26.,sz));
+ c=mix(c,gh.rgb,gh.a); c=mix(c,vec3(.13,.2,.42),sline*.8); }
+#endif
  vec3 bloom=texture(uB1,vUv).rgb*.42+texture(uB2,vUv).rgb*.75; c+=bloom*vec3(1.,.77,.5)*(.55+.35*uNight)*(1.-c*.45);
  // Grade: lifted violet darks, warm lights, then paper tooth and a soft vignette.
  float l=dot(c,vec3(.3,.55,.15)); c=mix(c,mix(vec3(l),c,1.16),1.); c+=vec3(.035,.018,.05)*(1.-smoothstep(0.,.45,l));
@@ -342,9 +428,37 @@ void main(){
  vec2 v=vUv-.5; c*=1.-dot(v,v)*.42; c+=uFlash;
  o=vec4(c,1.);
 }`;
+// Smooths the stair steps that ink lines and outlines leave, by blending along
+// each edge. Flat areas are left exactly as painted.
+const cleanFrag = /* glsl */ `
+precision highp float; uniform sampler2D uSrc; uniform vec2 uPx; in vec2 vUv; out vec4 o;
+float l(vec2 d){return dot(textureLod(uSrc,vUv+d*uPx,0.).rgb,vec3(.299,.587,.114));}
+void main(){
+ vec3 m=textureLod(uSrc,vUv,0.).rgb; float c=dot(m,vec3(.299,.587,.114));
+ float n=l(vec2(0,1)),s=l(vec2(0,-1)),e=l(vec2(1,0)),w=l(vec2(-1,0));
+ float hi=max(c,max(max(n,s),max(e,w))), lo=min(c,min(min(n,s),min(e,w))), range=hi-lo;
+ if(range<max(.04,hi*.11)){o=vec4(m,1.);return;}
+ float ne=l(vec2(1,1)),nw=l(vec2(-1,1)),se=l(vec2(1,-1)),sw=l(vec2(-1,-1));
+ // Does the edge run across or down?
+ float across=abs(nw+sw-2.*w)+2.*abs(n+s-2.*c)+abs(ne+se-2.*e), down=abs(nw+ne-2.*n)+2.*abs(w+e-2.*c)+abs(sw+se-2.*s);
+ bool flat_=across>=down; float a=flat_?s:w, b=flat_?n:e, ga=abs(a-c), gb=abs(b-c), side=ga>=gb?-1.:1., grad=max(ga,gb)*.25, half_=.5*(c+(ga>=gb?a:b));
+ vec2 go=(flat_?vec2(1,0):vec2(0,1))*uPx, off=(flat_?vec2(0,1):vec2(1,0))*uPx*side, at=vUv+off*.5;
+ // Walk both ways along the edge to find where it ends.
+ vec2 p=at,q=at; float dp=0.,dq=0.,ep=0.,eq=0.; bool pd=false,qd=false;
+ for(int i=0;i<8;i++){ float k=i<3?1.:i<6?2.:4.;
+  if(!pd){p+=go*k;dp+=k;ep=dot(textureLod(uSrc,p,0.).rgb,vec3(.299,.587,.114))-half_;pd=abs(ep)>=grad;}
+  if(!qd){q-=go*k;dq+=k;eq=dot(textureLod(uSrc,q,0.).rgb,vec3(.299,.587,.114))-half_;qd=abs(eq)>=grad;}
+  if(pd&&qd)break; }
+ bool near_=dp<dq; float along=((near_?ep:eq)<0.)!=(c-half_<0.)?.5-min(dp,dq)/(dp+dq):0.;
+ // Single stray pixels are softened too.
+ float sub=clamp(abs((2.*(n+s+e+w)+ne+nw+se+sw)/12.-c)/range,0.,1.); sub=sub*sub*(3.-2.*sub); sub=sub*sub*.6;
+ o=vec4(textureLod(uSrc,vUv+off*max(along,sub),0.).rgb,1.);
+}`;
 const pass = (fragmentShader, uniforms) =>
   new T.ShaderMaterial({ glslVersion: T.GLSL3, vertexShader: full, fragmentShader, uniforms, depthTest: false, depthWrite: false });
 export function painter(renderer) {
+  // Nearest first, so whatever is behind it costs nothing.
+  renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
   const quad = new T.Mesh(new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
   quad.frustumCulled = false;
   const flat = new T.Scene(), eye = new T.Camera();
@@ -354,12 +468,45 @@ export function painter(renderer) {
   main.textures[1].type = T.HalfFloatType;
   main.textures[1].minFilter = main.textures[1].magFilter = T.NearestFilter;
   const skyT = target(), b = [target(), target(), target(), target()];
+  // Spirits have a picture of their own, so they can be see-through without
+  // the ink lines behind them showing up as holes.
+  // The outline hides their edges, so this skips the costly smoothing.
+  const soul = spirits && new T.WebGLRenderTarget(4, 4, { count: 2 }), haze = soul && [target(), target()];
+  if (soul) {
+    soul.textures[1].type = T.HalfFloatType;
+    soul.textures[1].minFilter = soul.textures[1].magFilter = T.NearestFilter;
+  }
   const sky = pass(skyFrag, { ...shared, uPhase: { value: new T.Vector3(1, 0, 0) }, uHorizon: { value: 4 }, uAspect: { value: 1 }, uTurn: { value: 0 }, uSpan: { value: 28 } });
   const blur = pass(blurFrag, { uSrc: { value: null }, uDir: { value: new T.Vector2() }, uPick: { value: 0 } });
   const ink = pass(inkFrag, {
     ...shared, uC: { value: main.textures[0] }, uI: { value: main.textures[1] }, uSky: { value: skyT.texture },
-    uB1: { value: b[1].texture }, uB2: { value: b[3].texture }, uPx: { value: new T.Vector2() }, uWidth: { value: 1 }, uAspect: { value: 1 }, uFlash: { value: 0 },
+    uB1: { value: b[1].texture }, uB2: { value: b[3].texture }, ...(soul && { uS: { value: soul.textures[0] }, uSI: { value: soul.textures[1] }, uSB: { value: haze[1].texture }, uBox: { value: new T.Vector4() } }), uPx: { value: new T.Vector2() }, uWidth: { value: 1 }, uAspect: { value: 1 }, uFlash: { value: 0 },
   });
+  const done = target(), clean = pass(cleanFrag, { uSrc: { value: done.texture }, uPx: ink.uniforms.uPx });
+  // Finds the part of the screen the spirits cover, with room for their glow.
+  // False when none can be seen.
+  const spot = new T.Vector4(), box = new T.Vector4();
+  const cover = (cam) => {
+    let [x0, y0, x1, y1] = [1, 1, 0, 0];
+    for (const a of spirits.at) {
+      spot.set(a.x, a.y + 0.9, a.z, 1).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
+      if (spot.w < 0.5) continue;
+      const u = spot.x / spot.w / 2 + 0.5, v = spot.y / spot.w / 2 + 0.5, h = (1 * cam.projectionMatrix.elements[5]) / spot.w + 0.03, w = (h * soul.height) / soul.width;
+      if (u + w < 0 || u - w > 1 || v + h < 0 || v - h > 1) continue;
+      x0 = Math.min(x0, u - w); x1 = Math.max(x1, u + w); y0 = Math.min(y0, v - h); y1 = Math.max(y1, v + h);
+    }
+    box.set(Math.max(0, x0), Math.max(0, y0), Math.min(1, x1), Math.min(1, y1));
+    return box.z > box.x;
+  };
+  // Wipes a picture, then keeps the drawing that follows inside the covered part.
+  const within = (t) => {
+    t.scissorTest = false;
+    renderer.setRenderTarget(t);
+    renderer.clear();
+    t.scissorTest = true;
+    const x = Math.floor(box.x * t.width), y = Math.floor(box.y * t.height);
+    t.scissor.set(x, y, Math.ceil(box.z * t.width) - x, Math.ceil(box.w * t.height) - y);
+  };
   const draw = (mat, to) => {
     quad.material = mat;
     renderer.setRenderTarget(to);
@@ -370,6 +517,9 @@ export function painter(renderer) {
     ink: ink.uniforms,
     resize(w, h) {
       main.setSize(w, h);
+      done.setSize(w, h);
+      soul && soul.setSize(w, h);
+      haze && haze.forEach((t) => t.setSize(Math.ceil(w / 6), Math.ceil(h / 6)));
       skyT.setSize(Math.ceil(w / 2.5), Math.ceil(h / 2.5));
       b.forEach((t, i) => t.setSize(Math.ceil(w / (i < 2 ? 4 : 12)), Math.ceil(h / (i < 2 ? 4 : 12))));
       ink.uniforms.uPx.value.set(1 / w, 1 / h);
@@ -391,7 +541,18 @@ export function painter(renderer) {
       step(b[0], b[1], 0, 1.2, 0);
       step(b[1], b[2], 1.4, 0, 0);
       step(b[2], b[3], 0, 1.4, 0);
-      draw(ink, null);
+      if (soul) ink.uniforms.uBox.value.set(0, 0, 0, 0);
+      if (soul && cover(cam)) {
+        ink.uniforms.uBox.value.copy(box);
+        for (const { material: { uniforms: u } } of spirits.children) { u.uBehind.value = main.textures[1]; u.uGrid.value.set(1 / soul.width, 1 / soul.height); }
+        [soul, ...haze].forEach(within);
+        renderer.setRenderTarget(soul);
+        renderer.render(spirits, cam);
+        step(soul.textures[0], haze[0], 1.3, 0, 0);
+        step(haze[0], haze[1], 0, 1.3, 0);
+      }
+      draw(ink, done);
+      draw(clean, null);
     },
   };
 }

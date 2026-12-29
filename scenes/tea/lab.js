@@ -21,6 +21,7 @@ r.setSize(innerWidth * pr, innerHeight * pr);
 r.domElement.style.cssText = `width:${innerWidth}px;height:${innerHeight}px;display:block`;
 paint.resize(innerWidth * pr, innerHeight * pr);
 paint.ink.uWidth.value = pr * 0.62;
+if (q.has("shade")) crowd.material.uniforms.uFade.value = 0.02;
 const actors = [], room = get("room", 3), s = get("stage", 3);
 const mk = (kind, x, y, z, ry, now, more) => actors.push({ kind, x, y, z, ry, size: 1, seed: (actors.length * 0.618) % 1, now, ...more });
 if (q.has("cast")) {

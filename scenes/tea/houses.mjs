@@ -2,7 +2,7 @@
 // centerpiece of each hall, extra furniture, and the land around them.
 import { BOB, CLOTH, LEAF, SWING } from "./kit.mjs";
 import { C, X, Z, basket, cloth, cup, cushion, fire, jar, lantern, noren, post, rail, shelf, tau, teapot, tree } from "./parts.mjs";
-import { DEEP, REACH, SPREAD, house } from "./style.mjs";
+import { DEEP, REACH, ROCK, house } from "./style.mjs";
 const GAP = 6.45, STRAW = 0xb39a72, SNOW = 0xf6faff, ICE = 0xcfe8f6;
 const quiet = { lamps: [], steam: [], seats: [], stand: [] };
 
@@ -75,7 +75,7 @@ function steep(k, o, cx, w, h, d, tall = 0) {
     k.surface((u, v) => [(u * 2 - 1) * span(v * H), v * H, 0], 6, 8, 0xf6eee2, { t: "plaster", uv: [3, 3] });
     const step = 2.25, n = Math.floor((H - 0.9) / step);
     for (let r = 0; r < n; r++) {
-      const y = 0.3 + r * step, wide = span(y + 1.7) - 0.28, m = Math.max(1, Math.floor((wide * 2) / 1.2)), ww = Math.min(1.15, (wide * 2) / m);
+      const y = 0.3 + r * step, wide = span(y + 1.7) - 0.28, m = Math.max(1, Math.floor((wide * 2) / (w > 26 ? 2 : 1.45))), ww = Math.min(1.9, (wide * 2) / m);
       k.box(0, y - 0.24, 0.1, span(y - 0.2) * 2, 0.2, 0.26, C.dark);
       k.box(0, y + 1.72, 0.08, span(y + 1.75) * 2, 0.12, 0.2, C.dark);
       for (let i = 0; i < m; i++) {
@@ -142,19 +142,20 @@ function palace(k, o, floor) {
   lion(k, r - 0.7, 1.2, -0.7, 0.72, 0.5);
   for (let i = 0; i < 12; i++) { const x = l - 0.8 + ((r - l + 1.6) * (i + 0.5)) / 12; if (Math.abs(x) > 5) lantern(k, i % 3 ? quiet : o, x, -1.0, 1.45, 0.24, i % 2 ? 0xff9a6a : 0xffc877, 1.2, -0.1); }
 }
-import {observatory,clouds} from "./atelier.mjs";
+import { clouds } from "./atelier.mjs";
+import { blocks, twins } from "./forms.mjs";
 export function crown(k, o, floor) {
   k.box(0, -0.42, 0.06, 2 * X + 0.5, 0.42, 0.24, 0x8c3b2d);
   k.box(0, -0.08, 0.14, 2 * X + 0.7, 0.12, 0.36, C.gold);
-  if(house===3)return observatory(k,REACH[floor]);
+  if (house === 3) return twins(k, o, floor);
   if (house === 2) return palace(k, o, floor);
-  const d = DEEP[floor], w = REACH[floor];
-  steep(k, o, 0.9, 2 * X + 3.6, 14.6, d, 1);
-  for (const s of floor > 1 ? [-1, 1] : [1]) steep(k, o, s < 0 ? -X - w / 2 - 0.4 : GAP + w / 2 + 0.4, w + 0.4, w * 0.98, d - 2.5);
+  // One great roof covers the whole lodge, however wide it is so far.
+  const d = DEEP[floor], [{ l, r }] = blocks(floor), m = (l + r) / 2, w = r - l + 1.4, h = Math.min(23, w * 0.82);
+  steep(k, o, m, w, h, d, 1);
   // Smoke from the hearths finds its way out through the straw.
-  for (const x of [0.9, GAP + w / 2]) o.steam.push({ x, y: x < 2 ? 14.8 : w, z: -d * 0.4, size: 0.9, rise: 4, n: 7, speed: 0.08, wide: 0.6, a: 0.8 });
+  for (const q of [0.25, 0.6]) o.steam.push({ x: m, y: h + 0.2, z: -d * q, size: 1, rise: 4.5, n: 7, speed: 0.08, wide: 0.6, a: 0.8 });
 }
-export const ROOF = [13, 18.5, 16,19][house];
+export const ROOF = [13, 26, 16, 22][house];
 
 // --- Centerpieces ------------------------------------------------------------
 // The lodge gathers around a sunken fire with an iron kettle hung over it.
@@ -251,7 +252,8 @@ export function bunch(k, x, y, z, i) {
 // Extra pieces for each floor, in floor order.
 const lodge = [
   (k, s) => { for (let j = 0; j < 4; j++) for (let i = 0; i < 9; i++) k.cyl(1.9 + i * 0.25, 4.98 + j * 0.22, -6.75, 0.11, 0.7, i % 2 ? 0x8a5236 : 0xa56a42, { rx: Math.PI / 2 }); },
-  (k, s, o) => { snowhut(k, o, 3.72, 0, -1.65, 0.82, -0.35); for (let i = 0; i < 3; i++) k.with({}, () => { k.cyl(-4.3, 0, -5.2 + i * 0.32, 0.03, 1.7, C.honey); k.box(-4.3, 0.02, -5.2 + i * 0.32, 0.09, 0.42, 0.3, 0x9a6644); }); icicles(k, -4.3, 4.3, 6.98, 0.16, 26); },
+  // The hut stays by the benches. Beside the lift it blocked the way off it.
+  (k, s, o) => { snowhut(k, o, -2.05, 0, -4.85, 0.7, 0.3); for (let i = 0; i < 3; i++) k.with({}, () => { k.cyl(-4.3, 0, -5.2 + i * 0.32, 0.03, 1.7, C.honey); k.box(-4.3, 0.02, -5.2 + i * 0.32, 0.09, 0.42, 0.3, 0x9a6644); }); icicles(k, -4.3, 4.3, 6.98, 0.16, 26); },
   (k, s) => { for (let i = 0; i < 3; i++) { k.lathe(3.75 - i * 0.7, 0, -4.6, [[0.34, 0], [0.4, 0.4], [0.34, 0.62]], C.wood, { t: "dark" }); k.disc(3.75 - i * 0.7, 0.6, -4.6, 0.32, 0xf6f0e2); k.ball(3.75 - i * 0.7, 0.68, -4.6, 0.17, 0.13, 0.17, 0x8d8a92, { t: "rock" }); } },
   (k, s, o, h) => { for (const a of [-1, 1]) for (let i = 0; i < 6; i++) k.with({ move: SWING, pivot: [a * 3.5, 6.4, -1.2 - i * 0.7] }, () => { for (let j = 0; j < 4; j++) k.ball(a * 3.52, 6.1 - j * 0.2, -1.2 - i * 0.7, 0.09, 0.08, 0.09, i % 2 ? 0xf08a34 : 0xc4465a); }); },
   (k, s, o, h) => { k.cyl(0, 2.35, Z + 0.06, 1.05, 0.08, 0xdfe9f6, { rx: Math.PI / 2, t: "hills", g: 0.35, seg: 36, uv: [1, 1] }); k.ring(0, 2.35, Z + 0.18, 1.07, 0.1, C.dark, { rx: Math.PI / 2 }); },
@@ -277,8 +279,9 @@ const lodge = [
 const isle = [
   (k, s) => { k.surface((u, v) => [2.0 + 2.5 * u, 0.05, -6.8 + 2.6 * v], 6, 4, 0x4fd0cc, { liquid: 1, uv: [2, 2], two: 1, flip: 1, g: 0.2 }); for (let i = 0; i < 8; i++) k.box(2.6 + 1.02 * Math.sin(i * 0.785), 1.55 + 1.02 * Math.cos(i * 0.785), -5.8, 0.5, 0.36, 0.3, C.honey, { rz: -i * 0.785 }); },
   (k, s, o, h) => {
-    for (let i = 0; i < 4; i++) k.ring(3.75, 0.07 + i * 0.12, -1.5, 0.46 - i * 0.03, 0.075, 0xd9bf8c);
-    for (const [x, y, z, r, c] of [[4.2, 0.24, -2.6, 0.26, 0x7fe0d0], [3.7, 0.2, -2.5, 0.2, 0xf4a25a], [4.05, 0.56, -2.55, 0.19, 0x9ad8ff]]) { k.ball(x, y, z, r, r, r, c, { g: 0.35 }); k.ring(x, y, z, r * 1.02, 0.018, 0xb88a5a); k.ring(x, y, z, r * 1.02, 0.018, 0xb88a5a, { rx: Math.PI / 2 }); }
+    // By the benches, to keep the way off the lift clear.
+    for (let i = 0; i < 4; i++) k.ring(-2.05, 0.07 + i * 0.12, -4.85, 0.46 - i * 0.03, 0.075, 0xd9bf8c);
+    for (const [x, y, z, r, c] of [[-2.85, 0.24, -5.2, 0.26, 0x7fe0d0], [-3.35, 0.2, -5.1, 0.2, 0xf4a25a], [-3.0, 0.56, -5.15, 0.19, 0x9ad8ff]]) { k.ball(x, y, z, r, r, r, c, { g: 0.35 }); k.ring(x, y, z, r * 1.02, 0.018, 0xb88a5a); k.ring(x, y, z, r * 1.02, 0.018, 0xb88a5a, { rx: Math.PI / 2 }); }
     // A fishing net, looped under the ceiling.
     k.with({ move: SWING, pivot: [0, h, -3.4] }, () => { for (let i = 0; i < 12; i++) k.tube(Array.from({ length: 9 }, (_, j) => [-3.8 + i * 0.69, h - 0.7 - 0.55 * Math.sin((j / 8) * Math.PI) - 0.2 * Math.sin(i * 0.9), -2.2 - j * 0.33]), 0.014, 0xd9bf8c, { seg: 4, n: 10 }); for (let j = 1; j < 8; j++) k.tube(Array.from({ length: 12 }, (_, i) => [-3.8 + i * 0.69, h - 0.7 - 0.55 * Math.sin((j / 8) * Math.PI) - 0.2 * Math.sin(i * 0.9), -2.2 - j * 0.33]), 0.014, 0xd9bf8c, { seg: 4, n: 16 }); });
   },
@@ -312,7 +315,7 @@ export const dress = (k, s, o, i, h) => [null, lodge, isle][house]?.[i]?.(k, s, 
 // `face` gives the front of the rock, `skin` a point anywhere around it.
 export function grounds(k, o, { face, TOP, END }) {
   if(house===3)return clouds(k);
-  const w = 15.6 * SPREAD, b = 18.6 * SPREAD;
+  const { w, b } = ROCK;
   if (house === 1) {
     // Snowy bamboo closes in on three sides.
     for (let i = 0; i < 34; i++) {
@@ -336,7 +339,7 @@ export function grounds(k, o, { face, TOP, END }) {
     for (const [x, z, h, l] of [[-w + 1.6, -4.4, 9, -2.2], [-w + 2.6, -9, 10.5, -1.4], [w - 1.8, -2.2, 9.5, 2.4], [w - 2.8, -7.5, 11, 1.6], [w - 2, -16, 10, 2], [-w + 2.4, -18, 10, -2], [-9, -b + 2, 9, -1.4], [6, -b + 1.8, 10, 1.2], [15, -b + 3.4, 9, 1.8]]) palm(k, x, TOP - 0.1, z, h, l);
     for (let i = 0; i < 16; i++) { const a = 0.7 + i * 0.32, x = Math.sin(a) * (w - 1.6), z = -b / 2 + Math.cos(a) * (b / 2 - 1.4); if (x < 0 && z > -5.2) continue; k.ball(x, TOP + 0.4, z, 1.2, 0.85, 1, 0x3f9a62, { t: "leaves", uv: [3, 2], out: 1, grad: 0xa8dc78 }); for (let j = 0; j < 5; j++) k.ball(x + Math.sin(j * 1.3) * 0.95, TOP + 0.75 + 0.2 * Math.cos(j * 2), z + Math.cos(j * 1.3) * 0.85, 0.17, 0.15, 0.17, [0xf0527a, 0xffe07a, 0xfbf2dc][j % 3], { out: 1, seg: 7 }); }
     // Tide pools and coral gardens on stone terraces.
-    for (const [x, y, r] of [[w * 0.74, 2.6, 2.6], [w * 0.9, -1.2, 2], [-w * 0.74, 1, 2.7], [w * 0.5, -4.4, 2.2], [-w * 0.44, -4.6, 2.1], [w * 0.1, -7.5, 2.3]]) {
+    for (const [x, y, r] of [[w * 0.78, 2.6, 2.6], [w * 0.93, -1.2, 2], [-w * 0.74, 1, 2.7], [-w * 0.44, -2.6, 2.1]]) {
       const z = face(x, y) + r * 0.72;
       k.lathe(x, y - 1.5, z, [[r * 0.5, 0], [r * 1.05, 0.7], [r * 1.16, 1.5], [r * 1.12, 1.72], [r * 1.0, 1.72]], 0xf0e6d4, { t: "rock", uv: [5, 1], out: 1, seg: 26 });
       k.disc(x, y + 0.12, z, r * 1.03, 0x4fd0cc, { liquid: 1, uv: [2, 2], out: 1, g: 0.25 });
@@ -344,7 +347,7 @@ export function grounds(k, o, { face, TOP, END }) {
       k.surface((u, v) => [x + (u - 0.5) * 0.9, y + 0.1 - 2.4 * v * v, z + r * 1.1 + 0.42 * Math.sqrt(v)], 3, 9, 0x8ee6dc, { liquid: 1, uv: [0.6, 1], two: 1, out: 1, g: 0.2 });
     }
     // Fishing boats dry on the lower rocks.
-    for (const [x, y, ry] of [[-w * 0.2, -2.2, 0.3], [w * 0.28, -1.4, -0.4]]) { const z = face(x, y) + 1.3; k.ball(x, y - 0.8, z, 2.6, 0.7, 1.5, 0xe6dac6, { t: "rock", out: 1 }); k.at(x, y + 0.45, z, ry, 1.15, () => { k.surface((u, v) => { const s = u * 2 - 1, q = 0.6 * Math.pow(1 - Math.pow(Math.abs(s), 2.4), 0.6), a = v * Math.PI; return [s * 1.9, -0.45 * Math.sin(a) + 0.5 * Math.pow(Math.abs(s), 3), Math.cos(a) * q]; }, 18, 8, [0xf0527a, 0x2fa0a8][x < 0 ? 1 : 0], { out: 1, two: 1, t: "dark" }); k.box(0, -0.05, 0, 0.3, 0.07, 1, C.honey, { out: 1 }); }); }
+    for (const [x, y, ry] of [[-w * 0.24, -3.2, 0.3], [w * 0.24, -3.4, -0.4]]) { const z = face(x, y) + 1.3; k.ball(x, y - 0.8, z, 2.6, 0.7, 1.5, 0xe6dac6, { t: "rock", out: 1 }); k.at(x, y + 0.45, z, ry, 1.15, () => { k.surface((u, v) => { const s = u * 2 - 1, q = 0.6 * Math.pow(1 - Math.pow(Math.abs(s), 2.4), 0.6), a = v * Math.PI; return [s * 1.9, -0.45 * Math.sin(a) + 0.5 * Math.pow(Math.abs(s), 3), Math.cos(a) * q]; }, 18, 8, [0xf0527a, 0x2fa0a8][x < 0 ? 1 : 0], { out: 1, two: 1, t: "dark" }); k.box(0, -0.05, 0, 0.3, 0.07, 1, C.honey, { out: 1 }); }); }
   }
 }
 // The gate over the landing.

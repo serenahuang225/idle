@@ -2,10 +2,13 @@
 import { FACE, GAP, balcony, brow, moon, planter, posts, wall } from "./front.mjs";
 import { walls } from "./style.mjs";
 import { C, X, Z, cloth, lantern, tree } from "./parts.mjs";
-import { DEEP, REACH, house } from "./style.mjs";
+import { blocks, outline } from "./forms.mjs";
+import { APART, DEEP, REACH, house, start } from "./style.mjs";
 export { DEEP };
-export const foot = (i) => ({ l: i > 1 ? -X - REACH[i] : -X, r: i ? GAP + REACH[i] : X, d: DEEP[i] });
+export const foot = (i) => ({ l: i > 1 ? -X - REACH[i] : -X, r: i ? start(1) + REACH[i] : X, d: DEEP[i] });
 const REACHES = 1.3;
+// The walls around the teacup lift.
+const SHAFT = house === 3 ? [0x857cb4, "pale"] : [0xe0b890, "pale"];
 // Draws `fn` on a wall turned to face another way, and moves its lamps too.
 function turned(k, o, x, z, ry, fn) {
   const inner = { lamps: [], steam: [] }, c = Math.cos(ry), s = Math.sin(ry);
@@ -116,13 +119,14 @@ function side(k, o, x0, x1, i, H, opt) {
 // Each part is its own mesh, so walls facing away can be skipped.
 export const parts = [
   (k, o, i, H) => {
-    const { l, r, d } = foot(i), m = (l + r) / 2;
-    k.box(m, -0.24, (Z - d) / 2, r - l, 0.22, d + Z, C.white, { t: "dark" });
+    const { l, d } = foot(i);
+    for (const b of blocks(i)) k.box((b.l + b.r) / 2, -0.24, (Z - d) / 2, b.r - b.l, 0.22, d + Z, C.white, { t: "dark" });
+    outline(k, o, i);
     // The walls either side of the teacup lift, and the one behind it.
-    for (const [x, a] of [[X + 0.05, 1], [GAP - 0.05, -1]]) k.panel(x, 0, (Z - 1.1) / 2, -Z - 1.1, H, 0xe0b890, { t: "pale", uv: [2, 2], ry: (a * Math.PI) / 2, out: 1 });
-    k.panel((X + GAP) / 2, 0, Z + 0.02, GAP - X, H, 0xe0b890, { t: "pale", uv: [1, 2], out: 1 });
+    for (const [x, a] of [[X + 0.05, 1], [GAP - 0.05, -1]]) k.panel(x, 0, (Z - 1.1) / 2, -Z - 1.1, H, SHAFT[0], { t: SHAFT[1], uv: [2, 2], ry: (a * Math.PI) / 2, out: 1 });
+    k.panel((X + GAP) / 2, 0, Z + 0.02, GAP - X, H, SHAFT[0], { t: SHAFT[1], uv: [1, 2], out: 1 });
     if (i > 1) k.panel(-X - 0.03, 0, -2.6, 5.2, H, C.white, { t: walls[i][0], uv: [2, 1], ry: -Math.PI / 2 });
-    if (i === 1) k.box(m, -0.42, -d / 2 - 0.05, r - l + 0.5, 0.36, d + 0.3, C.stone, { t: "rock" });
+    if (i === 1) for (const b of blocks(i)) k.box((b.l + b.r) / 2, -0.42, -d / 2 - 0.05, b.r - b.l + 0.5, 0.36, d + 0.3, C.stone, { t: "rock" });
     // Posts hold up the wing that hangs over the landing.
     if (i === 2) for (const x of house ? [l + 0.6, (l - 7.4) / 2, -7.4] : [l + 0.6, -7.4]) for (const z of [-7.4, -d + 0.6]) { k.cyl(x, -7.4, z, 0.17, 7.2, C.red, { out: 1 }); k.cyl(x, -7.4, z, 0.26, 0.4, C.stone, { out: 1 }); }
   },
@@ -135,13 +139,21 @@ export const parts = [
     turned(k, o, l - 0.12 + FACE, 0.1 - d / 2, -Math.PI / 2, (p) => side(k, p, -q, q, i, H, { seed: 2, up: -1, tiles: [-q, q], lamps: [0.25, 0.75] }));
   },
   (k, o, i, H) => {
-    const { l, r, d } = foot(i), m = (l + r) / 2, half = (r - l) / 2 + 0.12;
-    turned(k, o, m, -d + FACE, Math.PI, (p) => side(k, p, -half, half, i, H, { seed: 4, up: 2, tiles: [-half, half], moon: i === 3, stair: m - 8.2, flights: 0, lamps: [0.12, 0.4, 0.65, 0.88] }));
+    const { d } = foot(i);
+    for (const [n, { l, r }] of blocks(i).entries()) {
+      const m = (l + r) / 2, half = (r - l) / 2 + 0.12;
+      turned(k, o, m, -d + FACE, Math.PI, (p) => side(k, p, -half, half, i, H, { seed: 4 + n, up: 2, tiles: [-half, half], moon: i === 3 && !n, stair: n ? null : APART ? 2 - half : m - 8.2, flights: 0, lamps: n ? [0.3, 0.7] : [0.12, 0.4, 0.65, 0.88] }));
+    }
     if (i === 6) for (const x of [-6, 0, 3]) k.at(x, 0.36, -d - 0.85, 0, 1, () => tree(k, 0, 0, 0, 2.2, x ? 0xe08a9a : 0x5d8a5b, { out: 1, top: 0xffe3dc }));
   },
+  // The walls that face each other across the gap between the inn's towers.
+  ...(APART ? [
+    (k, o, i, H) => { const { d } = foot(i), q = d / 2 + 0.1; turned(k, o, GAP + 0.12 - FACE, 0.1 - d / 2, Math.PI / 2, (p) => side(k, p, -q, q, i, H, { seed: 3, up: 1, tiles: [-q, q], lamps: [0.3] })); },
+    (k, o, i, H) => { const { d } = foot(i), q = d / 2 + 0.1; turned(k, o, start(1) - 0.12 + FACE, 0.1 - d / 2, -Math.PI / 2, (p) => side(k, p, -q, q, i, H, { seed: 5, up: -1, tiles: [-q, q], lamps: [0.7] })); },
+  ] : []),
 ];
 // Which parts can be seen from where the camera stands.
 export function seen(i, at) {
   const { l, r, d } = foot(i), rooms = at.z > -3;
-  return { parts: [true, at.x > r - 3, at.x < l + 3, at.z < 3 - d], rooms };
+  return { parts: [true, at.x > r - 3, at.x < l + 3, at.z < 3 - d, at.x > GAP - 1, at.x < start(1) + 1].slice(0, parts.length), rooms };
 }

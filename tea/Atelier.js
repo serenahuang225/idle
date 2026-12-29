@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Image, ScrollView, View as V, TextInput, useWindowDimensions } from "react-native";
 import { B, Button, Face, Icon, Paper, T, red, teal, ink, paper, shade, soft, row, fmt, timeAway } from "./ui";
-import { Keep } from "./icons";
 const game = require("./game");
 const life = require("./life");
 const { guests, helpers, keepsakes, blends, pairs, leaves } = require("./content");
@@ -47,19 +46,8 @@ function Sample({ house, tile, size }) {
   );
 }
 const tileOf = (id) => (id >= 100 ? id - 82 : id > 6 ? id + 23 : id + 11);
-// An object's picture. Keepsakes share a stand, so each also shows what it is.
-function Thing({ house, id, size }) {
-  return (
-    <V>
-      <Sample house={house} tile={tileOf(id)} size={size} />
-      {id > 6 && id < 100 && (
-        <V style={{ position: "absolute", right: 0, bottom: 0 }}>
-          <Keep kind={keepsakes[id - 7][2]} size={size * 0.52} />
-        </V>
-      )}
-    </V>
-  );
-}
+// An object's picture.
+const Thing = ({ house, id, size }) => <Sample house={house} tile={tileOf(id)} size={size} />;
 function Card({ label, name, on, press, width, tag, children }) {
   return (
     <B
@@ -394,7 +382,7 @@ export function Events({ g, act }) {
         press={() => act.find(a)}
       />
       <T n={14}>
-        {h.rare} rare visitors found · {h.perfect} perfect brews
+        {h.perfect} perfect brews
       </T>
       <T n={14} c={teal}>
         Each season lasts three days. On the third day there’s a holiday gift. Look for rare guests during{" "}

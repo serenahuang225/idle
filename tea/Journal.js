@@ -2,7 +2,7 @@ import {GuestVisit} from "./Atelier";
 // Goals, daily requests, the three teahouses, and what guests share with you.
 import React, { useEffect, useState } from "react";
 import { Linking, View as V } from "react-native";
-import { B, Bar, Button, Face, Icon, Paper, T, fmt, gold, ink, mid, red, row, shade, soft, teal } from "./ui";
+import { B, Bar, Button, Face, Icon, Paper, T, fmt, gold, ink, mid, red, row, shade, soft, teal, useBig } from "./ui";
 import { Cup, Custom, FloorSign, Keep, Sign, Tile } from "./icons";
 const game = require("./game");
 const { cards, traditions } = require("./culture");
@@ -17,44 +17,49 @@ const Head = ({ children, note }) => (
 );
 const goalSigns = { floors: "tower", today: "today", travel: "whale", whale: "whale" };
 // Up to three goals. `brief` shows only the first, to leave room for the tower.
-export function Goals({ g, brief, roomy, go, claim,collect }) {
-  const [more, fold] = useState(roomy), aims = game.goalsNow(g), n = game.open(g), next = game.place(g).rooms[n];
-  const ready = aims.findIndex((a) => a.done), first = Math.max(0, ready), list = more && !brief ? aims : aims.slice(first, first + 1);
+export function Goals({ g, brief, go, claim, collect }) {
+  // One slim row, so the room stays in view on small phones. The arrow shows the rest.
+  const [more, fold] = useState(false), aims = game.goalsNow(g), n = game.open(g), next = game.place(g).rooms[n], big = useBig();
+  const done = aims.filter((a) => a.done).length, first = Math.max(0, aims.findIndex((a) => a.done)), all = more && !brief, list = all ? aims : aims.slice(first, first + 1);
   const today = game.requests(g), finished = today.filter((t) => t.done).length, waiting = today.some((t) => t.done && !t.paid);
-  const [manual,touch]=useState(false)
-  useEffect(()=>{if(!manual&&more){const t=setTimeout(()=>fold(false),11000);return()=>clearTimeout(t)}},[manual,more])
+  useEffect(() => {
+    if (!more) return;
+    const t = setTimeout(() => fold(false), 11000);
+    return () => clearTimeout(t);
+  }, [more]);
   if (!aims.length && !today.length) return null;
-  return (
-    <Paper style={{ paddingHorizontal: 6, paddingVertical: 3 }}>
-      {!brief && (
-        <V style={{ ...row, paddingLeft: 6, gap: 4 }}>
-          <T n={13} bold c={red} style={{ flex: 1 }}>{aims.length ? "Your goals" : "Every goal is done!"}</T>
-          {today.length > 0 && (
-            <B label={"Today's requests, " + finished + " of " + today.length + " done"} press={() => go("today")} style={{ ...row, gap: 5, minHeight: 44, paddingHorizontal: 8 }}>
-              <Sign name="today" size={22} />
-              <T n={13} bold={waiting} c={waiting ? red : ink}>Today {finished}/{today.length}</T>
-            </B>
-          )}
-          {aims.length > 1 && <B label={more ? "Show one goal" : "Show all goals"} aria-expanded={more} press={() => {touch(true);fold(!more)}} style={{ width: 44, height: 44 }}><Icon name={more ? "up" : "down"} size={20} c={soft} /></B>}
-        </V>
+  const extra = !brief && (
+    <V style={{ ...row, gap: 0 }}>
+      {today.length > 0 && (
+        <B label={"Today's requests, " + finished + " of " + today.length + " done"} press={() => go("today")} style={{ width: big ? 50 : 38, height: 44 }}>
+          <Sign name="today" size={big ? 24 : 20} />
+          <T n={11} bold={waiting} c={waiting ? red : ink}>{finished}/{today.length}</T>
+        </B>
       )}
-      {!brief&&aims.filter(a=>a.done).length>1&&<Button title="Collect all" press={collect}/>}
-      {list.map((aim) => {
+      {aims.length > 1 && <B label={more ? "Show one goal" : "Show all goals"} aria-expanded={more} press={() => fold(!more)} style={{ width: 34, height: 44 }}><Icon name={more ? "up" : "down"} size={18} c={soft} /></B>}
+    </V>
+  );
+  return (
+    <Paper style={{ paddingLeft: 4, paddingRight: brief ? 4 : 0 }}>
+      {!list.length && <V style={row}><T n={13} bold c={red} style={{ flex: 1, paddingLeft: 6 }}>Every goal is done!</T>{extra}</V>}
+      {list.map((aim, i) => {
         // Building is paid for in one go, so that goal shows the savings.
         const saving = !!next && aim.to === "floors" && aim.need === n + 1 && aim.need > 2 && /^Build/.test(aim.title);
         return (
-          <V key={aim.id} style={{ ...row, minHeight: 44, ...(!brief && { borderTopWidth: 1.5, borderColor: "#4a242022" }) }}>
-            <B label={"Goal: " + aim.title + ". Show me where"} press={() => go(aim.to)} style={{ ...row, flex: 1, justifyContent: "flex-start", minHeight: 44, paddingLeft: 4 }}>
-              {typeof aim.to === "number" ? <FloorSign kind={aim.to} size={28} /> : <Sign name={goalSigns[aim.to] || aim.to} size={28} />}
-              <V style={{ flex: 1, gap: 3 }}>
-                <T n={14} bold={aim.done} lines={2}>{aim.title}</T>
-                {!aim.done && <Bar label={aim.title} value={saving ? g.cash / next[1] : aim.have / aim.need} color={gold} style={{ height: 7 }} />}
+          <V key={aim.id} style={{ ...row, gap: 4, minHeight: 44, ...(i > 0 && { borderTopWidth: 1.5, borderColor: "#4a242022", paddingRight: 4 }) }}>
+            <B label={"Goal: " + aim.title + ". Show me where"} press={() => go(aim.to)} style={{ ...row, gap: 6, flex: 1, justifyContent: "flex-start", minHeight: 44, paddingLeft: 2 }}>
+              {typeof aim.to === "number" ? <FloorSign kind={aim.to} size={big ? 28 : 24} /> : <Sign name={goalSigns[aim.to] || aim.to} size={big ? 28 : 24} />}
+              <V style={{ flex: 1, gap: 2 }}>
+                <T n={13} bold={aim.done} lines={2} style={{ lineHeight: big ? 18 : 15 }}>{aim.title}</T>
+                {!aim.done && <Bar label={aim.title} value={saving ? g.cash / next[1] : aim.have / aim.need} color={gold} style={{ height: 6 }} />}
               </V>
             </B>
-            {aim.done ? <Button title={"Collect " + fmt(aim.reward)} press={() => claim(aim.id)} label={"Collect " + fmt(aim.reward) + " for " + aim.title} style={{ minHeight: 44 }} /> : !saving && <T n={13} c={soft} style={{ paddingRight: 6 }}>{fmt(aim.have)}/{fmt(aim.need)}</T>}
+            {aim.done ? <Button title="Collect" sub={fmt(aim.reward)} press={() => claim(aim.id)} label={"Collect " + fmt(aim.reward) + " for " + aim.title} style={{ minHeight: 40, paddingHorizontal: 8, paddingVertical: 0, ...(i > 0 && { marginRight: 4, marginVertical: 3 }) }} /> : !saving && <T n={12} c={soft} style={{ paddingRight: 4 }}>{fmt(aim.have)}/{fmt(aim.need)}</T>}
+            {i === 0 && extra}
           </V>
         );
       })}
+      {all && done > 1 && <Button title="Collect all" press={collect} style={{ marginRight: 4, marginBottom: 4 }} />}
     </Paper>
   );
 }

@@ -146,7 +146,7 @@ export function travelers({ T, J, human, face, feet, robe, sleeves, carry, C }) 
     },
     // One tree with a hundred legs, most of them roots.
     banyan: {
-      p: { ...human, body: [0, 0.1, 0], head: [0, 1.4, 0.1], eyes: [0, 1.42, 0.52], armL: [0.6, 1.3, 0.1], armR: [-0.6, 1.3, 0.1], legL: [0.28, 0.35, 0.1], legR: [-0.28, 0.35, 0.1], ear: [0, 2.0, 0], cup: [-0.94, 0.5, 0.45], tail: [0, 1.9, -0.2] }, big: 1, wide: 1.9,
+      p: { ...human, body: [0, 0.1, 0], head: [0, 1.4, 0.1], eyes: [0, 1.42, 0.52], armL: [0.6, 1.3, 0.1], armR: [-0.6, 1.3, 0.1], legL: [0, 0.7, 0], legR: [0, 0.7, 0], ear: [0, 2.0, 0], cup: [-0.94, 0.5, 0.45], tail: [0, 1.9, -0.2] }, big: 1, skirt: 1, wide: 1.9,
       make(k) {
         const bark = 0xa08468, deep = 0x7e6450;
         k.lathe(0, 0.3, 0, [[0.5, 0], [0.42, 0.4], [0.44, 0.9], [0.5, 1.4], [0.34, 1.75]], bark, { j: BODY, t: "rock", uv: [3, 2], bend: (x, y) => [BODY, HEAD, Math.min(1, Math.max(0, (y - 0.9) / 0.5))] });

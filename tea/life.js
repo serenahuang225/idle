@@ -150,9 +150,7 @@ const surprises = [
   "Find the golden cup",
   "Light the lantern",
   "Guide a lost guest",
-  "Meet a rare visitor",
 ];
-const rarities = ["Cloud deer", "Snow owl", "Pearl otter", "Comet hare"];
 const day = (g) => Math.floor(g.stamp / 86400000);
 const season = (g) => Math.floor(day(g) / 3) % 4;
 const night = (g) => g.stamp % 420000 >= 105000 && g.stamp % 420000 < 315000;
@@ -162,11 +160,8 @@ function surprise(g) {
   const t = epoch(g),
     n = g.levels.filter(Boolean).length;
   let kind = (t + g.house) % 7;
-  if (
-    kind === 6 &&
-    !(g.house === 0 ? season(g) === 0 : g.house === 1 ? season(g) === 3 : g.house === 2 ? high(g) : night(g))
-  )
-    kind = 3;
+  // Rare visitors come in person now. See `rares` in wonders.js.
+  if (kind === 6) kind = 1 + (t % 3);
   if (kind === 0 && !g.helpers.some((at) => at != null && at >= 0 && Math.floor(at / 10) === g.house)) kind = 2;
   if (kind === 4 && !night(g)) kind = 3;
   const i =
@@ -177,7 +172,7 @@ function surprise(g) {
     kind,
     i,
     t,
-    title: kind === 6 ? "Meet the " + rarities[g.house] : surprises[kind],
+    title: surprises[kind],
     done: local(g).last === t,
   };
 }
@@ -320,11 +315,9 @@ function discover(g, t) {
   return reward(
     update(g, {
       last: t,
-      rare: local(g).rare + +(a.kind === 6),
       bonus: Math.max(g.stamp + 30000, local(g).bonus),
     }),
-    a.kind === 6 ? 45 : 12,
-    a.kind === 6 ? 3 : 1,
+    12,
   );
 }
 function activity(g) {
@@ -411,10 +404,12 @@ module.exports = {
   activity,
   actions,
   high,
+  untilTide,
   heat,
   reason,
   target,
   brew,
+  reward,
   holiday,
   feast,
   purchase,

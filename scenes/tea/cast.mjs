@@ -2,8 +2,10 @@
 // on a small skeleton, posed every frame in pose().
 import * as T from "three";
 import { Kit } from "./kit.mjs";
-import { JOINTS, ACTORS, shared, toon } from "./ink.mjs";
+import { JOINTS, ACTORS, shared, spirits, toon } from "./ink.mjs";
+import { house } from "./style.mjs";
 import { travelers } from "./travelers.mjs";
+import { rarities } from "./rares.mjs";
 export const ROOT = 0, BODY = 1, HEAD = 2, EYES = 3, ARML = 4, ARMR = 5, LEGL = 6, LEGR = 7, TAIL = 8, EAR = 9, CUP = 10, TRAY = 11, EARR = 12, EXTRA = 13;
 const parent = [-1, 0, 1, 2, 1, 1, 0, 0, 1, 2, 1, 1, 2, 1];
 const gold = 0xe3b04e, dark = 0x3a2228, cream = 0xfff1d2, red = 0xc2412f, teal = 0x2f7d80, indigo = 0x34507c, leaf = 0x6f9a4c, wood = 0x8a5236;
@@ -147,7 +149,7 @@ export const cast = {
     },
   },
   octopus: {
-    p: { ...human, body: [0, 0.4, 0], head: [0, 0.8, 0], eyes: [0, 1.22, 0.4], armL: [0.3, 0.7, 0.1], armR: [-0.3, 0.7, 0.1] },
+    p: { ...human, body: [0, 0.4, 0], head: [0, 0.8, 0], eyes: [0, 1.22, 0.4], armL: [0.3, 0.7, 0.1], armR: [-0.3, 0.7, 0.1], legL: [0, 0.5, 0], legR: [0, 0.5, 0] }, skirt: 1,
     make(k) {
       const c = 0xd4543f, lite = 0xf0896a;
       for (let i = 0; i < 6; i++) {
@@ -280,7 +282,7 @@ export const cast = {
     },
   },
   lantern: {
-    p: { ...human, body: [0, 0.4, 0], head: [0, 1.0, 0], eyes: [0, 1.02, 0.4], armL: [0.36, 0.9, 0], armR: [-0.36, 0.9, 0], cup: [-0.5, 0.62, 0.12], ear: [0, 1.4, 0] }, float: 0.35,
+    p: { ...human, body: [0, 0.4, 0], head: [0, 1.0, 0], eyes: [0, 1.02, 0.4], armL: [0.36, 0.9, 0], armR: [-0.36, 0.9, 0], cup: [-0.5, 0.62, 0.12], ear: [0, 1.4, 0], legL: [0, 0.46, 0], legR: [0, 0.46, 0] }, float: 0.35, skirt: 1,
     make(k) {
       k.lathe(0, 0.5, 0, [[0.2, 0], [0.4, 0.22], [0.43, 0.45], [0.38, 0.7], [0.2, 0.9]], 0xffd48c, { j: BODY, t: "paper", uv: [1, 1], g: 0.85 });
       k.cyl(0, 1.38, 0, 0.23, 0.09, dark, { j: BODY });
@@ -502,7 +504,7 @@ export const cast = {
     },
   },
   jelly: {
-    p: { ...human, body: [0, 0.7, 0], head: [0, 1.1, 0], eyes: [0, 1.2, 0.42], armL: [0.3, 0.9, 0], armR: [-0.3, 0.9, 0], cup: [-0.45, 0.62, 0.12] }, float: 0.45,
+    p: { ...human, body: [0, 0.7, 0], head: [0, 1.1, 0], eyes: [0, 1.2, 0.42], armL: [0.3, 0.9, 0], armR: [-0.3, 0.9, 0], cup: [-0.45, 0.62, 0.12], legL: [0, 1, 0], legR: [0, 1, 0] }, float: 0.45, skirt: 1,
     make(k) {
       const c = 0xb79adf;
       k.lathe(0, 0.95, 0, [[0.5, 0], [0.54, 0.1], [0.44, 0.36], [0.2, 0.53], [0.01, 0.57]], c, { j: HEAD, g: 0.35, grad: 0xf0d2ee });
@@ -600,6 +602,9 @@ export const cast = {
 };
 // Saves and portraits use this order, so newcomers go on the end.
 Object.assign(cast, travelers({ T, J: { ROOT, BODY, HEAD, EYES, ARML, ARMR, LEGL, LEGR, TAIL, EAR, EARR, CUP }, human, face, feet, robe, sleeves, carry, C: { gold, dark, cream, red, teal, indigo, leaf, wood } }));
+// The rare guests, in the order of `rares` in tea/wonders.js.
+export const RARE = Object.keys(cast).length;
+Object.assign(cast, rarities({ J: { BODY, HEAD, ARML, ARMR, LEGL, LEGR, TAIL, EAR, EARR, CUP }, human, face, feet, robe, sleeves, C: { gold, dark, cream, red, teal, indigo, leaf } }));
 export const kinds = Object.keys(cast);
 // Everyone before this index works here.
 export const STAFF = kinds.indexOf("moss");
@@ -639,11 +644,15 @@ export function troupe(scene) {
   tex.needsUpdate = true;
   shared.uBones.value = tex;
   const meshes = {}, worn = {}, mat = toon(true);
+  // The Spirit Inn's guests are spirits, kept in a scene of their own (see `painter`).
+  const spirit = spirits && toon(true, false, false, true);
+  if (spirit) spirit.uniforms.uLamps.value[0].set(0, 0, 0, 0);
   // Characters stand in the open, so give them soft steady lantern light.
   mat.uniforms.uLamps.value[0].set(0, 0, 0, 0);
   for (const n of kinds) {
     const k = new Kit(true);
     cast[n].make(k);
+    const ghost = spirit && kinds.indexOf(n) >= STAFF;
     const copies = (kit, count) => {
       const base = kit.geometry(true), g = new T.InstancedBufferGeometry();
       for (const a in base.attributes) g.setAttribute(a, base.attributes[a]);
@@ -651,9 +660,9 @@ export function troupe(scene) {
       g.setAttribute("aRow", new T.InstancedBufferAttribute(new Float32Array(count), 1));
       g.setAttribute("aTint", new T.InstancedBufferAttribute(new Float32Array(count * 4), 4));
       g.instanceCount = 0;
-      const m = new T.Mesh(g, mat);
+      const m = new T.Mesh(g, ghost ? spirit : mat);
       m.frustumCulled = false;
-      scene.add(m);
+      (ghost ? spirits : scene).add(m);
       return m;
     };
     meshes[n] = copies(k, 64);
@@ -670,7 +679,7 @@ export function troupe(scene) {
     zero(R, 0);
     zero(S, 1);
     zero(D, 0);
-    const ph = a.seed * 6.28, { walk = 0, sit = 0, sip = 0, work = 0, bow = 0, tray = 0, cheer = 0, play = 0 } = a.now;
+    const ph = a.seed * 6.28, { walk = 0, sit = 0, sip = 0, work = 0, bow = 0, tray = 0, cheer = 0, play = 0, doze = 0, spill = 0 } = a.now;
     const step = a.stride || 0, sw = Math.sin(step), breathe = Math.sin(t * 1.9 + ph);
     const slow = c.big ? 0.6 : 1;
     // Weight: rise and squash with each footfall, lean into the walk.
@@ -693,12 +702,23 @@ export function troupe(scene) {
     const look = Math.floor(t * 0.4 + ph), f = Math.min(1, ((t * 0.4 + ph) % 1) * 5), at = (n) => Math.sin(n * 12.9 + ph * 7) * 0.45;
     R[HEAD][1] = (1 - walk) * (1 - tray * 0.6) * (at(look - 1) + (at(look) - at(look - 1)) * f * f * (3 - 2 * f));
     R[HEAD][0] = -bow * 0.15 + 0.02 * breathe;
+    // Tentacles, tassels and roots hang all around, so they only sway.
+    if (c.skirt) for (const j of [LEGL, LEGR]) {
+      R[j][0] *= 0.3;
+      D[j][1] *= 0.3;
+    }
     // Sitting on a cushion: hips down, legs folded in front.
     D[ROOT][1] = 0;
     if (sit) {
       const drop = c.float || c.big || c.small ? 0.06 : 0.2;
       D[BODY][1] -= sit * drop;
       for (const j of [LEGL, LEGR]) {
+        if (c.skirt) {
+          // These can't fold. They sink with the body and bunch up on the floor.
+          D[j][1] -= sit * drop;
+          S[j][1] = 1 - (sit * drop) / (c.pivots[j][1] - 0.06);
+          continue;
+        }
         R[j][0] = R[j][0] * (1 - sit) - sit * 1.35;
         D[j][1] -= sit * drop * 0.9;
         D[j][2] += sit * 0.08;
@@ -743,6 +763,21 @@ export function troupe(scene) {
       R[ARMR][0] -= cheer * (2.5 - 0.3 * w);
       D[ROOT][1] += cheer * Math.abs(w) * 0.13 * slow;
     }
+    // Nodding off, and catching themselves now and then.
+    if (doze) {
+      R[HEAD][1] *= 1 - doze;
+      R[HEAD][0] += doze * (0.34 + 0.07 * Math.sin(t * 1.1 + ph));
+      R[HEAD][2] += doze * 0.14;
+      R[BODY][0] += doze * 0.09;
+    }
+    // Tea everywhere.
+    if (spill) {
+      R[CUP][2] += spill * 1.5;
+      R[ARML][0] -= spill * 1.5;
+      R[ARMR][0] -= spill * 1.2;
+      R[HEAD][0] -= spill * 0.2;
+      R[BODY][2] += spill * 0.07 * Math.sin(t * 26);
+    }
     // Things that trail behind: tails, wings, ears, antennae.
     R[TAIL][1] = 0.16 * Math.sin(t * 1.7 + ph) + walk * 0.15 * Math.sin(step - 0.8);
     R[TAIL][0] = 0.05 * Math.sin(t * 2.3 + ph) + walk * 0.12;
@@ -759,7 +794,7 @@ export function troupe(scene) {
     if (a.kind === "stag") R[EAR].fill(0), R[EARR].fill(0);
     // Blink, with a contented squint after tea.
     const b = (t * 0.27 + a.seed * 9) % 1, shut = b < 0.035 || (b > 0.07 && b < 0.095 && a.seed > 0.5);
-    S[EYES][1] = shut || sip > 0.75 || cheer > 0.7 ? 0.12 : 1;
+    S[EYES][1] = shut || doze > 0.5 || sip > 0.75 || cheer > 0.7 ? 0.12 : 1;
     if (c.float) D[ROOT][1] += c.float * (0.75 + 0.25 * Math.sin(t * 1.5 + ph)) * (1 - sit * 0.55);
     e.set(a.rx || 0, a.ry, 0, "YXZ");
     for (let j = 0; j < JOINTS; j++) {
@@ -790,6 +825,7 @@ export function troupe(scene) {
       for (const k in worn) for (const m of worn[k]) m.visible = false;
       const n = {};
       let row = 0;
+      if (spirits) spirits.at.length = 0;
       for (const a of actors) {
         if (a.hidden || row >= ACTORS) continue;
         const g = meshes[a.kind].geometry, i = (n[a.kind] = (n[a.kind] || 0) + 1) - 1;
@@ -798,9 +834,10 @@ export function troupe(scene) {
           continue;
         }
         pose(a, row, t);
+        if (meshes[a.kind].parent === spirits) spirits.at.push(a);
         g.attributes.aRow.array[i] = row;
         const l = a.light ?? 1;
-        g.attributes.aTint.array.set([l, l * (a.shade || 1), l, globalThis.house===3&&!a.helper?2:a.outside ? 1 : 0], i * 4);
+        g.attributes.aTint.array.set([l, l * (a.shade || 1), l, a.outside ? 1 : 0], i * 4);
         if (a.rank >= 5||a.costume) for (const m of worn[a.kind] || []) if (a.rank >= m.rank||m.rank===5) {
           m.visible = true;
           m.geometry.instanceCount = 1;

@@ -1,7 +1,7 @@
 // The closed-up view: two hinged leaves per floor that swing over the rooms.
 import { CLOTH, SWING } from "./kit.mjs";
 import { C, X, basket, cloth, jar, lantern, rail, tree } from "./parts.mjs";
-import { REACH, house, walls } from "./style.mjs";
+import { REACH, house, start, walls } from "./style.mjs";
 export const GAP = 6.45, FACE = 0.34;
 const quiet = { lamps: [] };
 // Half a disc in the middle of the tower, so round windows part with the leaves.
@@ -235,7 +235,7 @@ const inside = [
   },
 ];
 function wing(k, o, s, i, H) {
-  const w = REACH[i], near = s < 0 ? X : GAP, n = Math.max(1, Math.round(H / 3.3)), h = H / n;
+  const w = REACH[i], near = start(s), n = Math.max(1, Math.round(H / 3.3)), h = H / n;
   for (let t = 0; t < n; t++) {
     const y = t * h, tiled = t === n - 1 || t % 2 === 0, top = h - (tiled ? 0.62 : 0.24), seed = i * 3 + t * 2 + (s > 0 ? 1 : 0), x0 = s > 0 ? near : -near - w, x1 = x0 + w;
     wall(k, x0, x1, y, top, ...walls[i]);
@@ -252,7 +252,7 @@ function wing(k, o, s, i, H) {
   }
 }
 // Leaf `s` of floor `i`, drawn around its hinge.
-export const hinge = (s, i) => s * (REACH[i] && !(i === 1 && s < 0) ? (s < 0 ? X : GAP) + REACH[i] : X + (i ? 0.15 : 3.4));
+export const hinge = (s, i) => s * (REACH[i] && !(i === 1 && s < 0) ? start(s) + REACH[i] : X + (i ? 0.15 : 3.4));
 export function leaf(k, o, s, i, H) {
   k.at(-hinge(s, i), 0, 0, 0, 1, () => {
     if (!i) return rock(k, o, s);

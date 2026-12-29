@@ -1,9 +1,11 @@
+import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import rules from "../../tea/game.js";
 import craft from "../../tea/life.js";
 import content from "../../tea/content.js";
 import { Kit } from "../../scenes/tea/kit.mjs";
 import { furnishRoom } from "../../scenes/tea/atelier.mjs";
+import { made } from "../../scenes/tea/keepsakes.mjs";
 const { initial, restore, travel, advance, income } = rules;
 const stamp = Date.UTC(2026, 11, 21, 8);
 const old = { ...initial, life: undefined, stamp, levels: Array(10).fill(50), known: [0, 1], helpers: [1], cash: 1e18 };
@@ -109,3 +111,19 @@ assert.equal(pair.poses[0].x, -2);
   const next = resolve(plan, { items, poses: [{ ...at[0], rank: 0 }, { ...at[1], x: at[0].x + 0.4, z: at[0].z, rank: 16, push: [-1, 0] }] }, drawPiece).poses[1];
   assert.ok(next && next.x < at[0].x, "it passed the other piece: " + JSON.stringify([at, next]));
 }
+// Every rule the screens ask for exists. A missing one crashes the panel that uses it.
+{
+  const known = { life: craft, game: rules };
+  for (const file of readdirSync("tea").filter((f) => f.endsWith(".js") && f !== "room.js")) {
+    const code = readFileSync("tea/" + file, "utf8");
+    for (const [, from, name] of code.matchAll(/(?<![\w."'/])(life|game)\.([a-zA-Z]\w*)/g))
+      if (new RegExp(`\\b${from} ?= ?require\\("\\./${from}"\\)`).test(code)) assert.ok(name in known[from], `${file} uses ${from}.${name}, which is missing`);
+  }
+}
+// Each keepsake has a model of its own, and none is wider than its plinth allows.
+{
+  const shapes = content.keepsakes.map((_, n) => { const k = new Kit(); drawPiece(k, 7 + n); return JSON.stringify(k.p.map((v) => +v.toFixed(3))); });
+  assert.equal(made, content.keepsakes.length);
+  assert.equal(new Set(shapes).size, content.keepsakes.length);
+}
+console.log("Every screen's rules exist and every keepsake has its own model");

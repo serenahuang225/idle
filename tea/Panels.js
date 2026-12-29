@@ -6,6 +6,7 @@ import { B, Bar, Button, Face, Icon, T, fmt, gold, ink, mid, red, row, shade, so
 import { Cup, Custom, FloorSign, Ingredient, SideSign, Sign, Tile } from "./icons";
 import { Hearts, Shelf } from "./Journal";
 const game = require("./game");
+const { met, rares, secrets } = require("./wonders");
 const { cards } = require("./culture");
 const { places, TIERS, MAX, helpers, guests, leaves, pairs, blends, moods, sideKinds, SIDE_MAX, talents, lessons } = require("./content");
 const line = { borderTopWidth: 1.5, borderColor: "#4a242033", paddingVertical: 10 };
@@ -390,8 +391,8 @@ export function Tea({ g, act, show, wish }) {
     <V style={{ gap: 12 }}>
       <V role="tablist" style={{ ...row, gap: 0, borderWidth: 2, borderColor: ink, borderRadius: 8, overflow: "hidden", backgroundColor: shade }}>
         {[["mix", "Mix a tea"], ["mine", "Your teas"],["brew","Brew"]].map(([k, name]) => (
-          <B key={k} role="tab" aria-selected={page === k} label={name} press={() => turn(k)} style={{ flex: 1, minHeight: 44, backgroundColor: page === k ? red : "transparent" }}>
-            <T bold c={page === k ? "#fff6de" : ink}>{name}{k === "mine" ? " (" + g.known.length + ")" : ""}</T>
+          <B key={k} role="tab" aria-selected={page === k} label={name} press={() => turn(k)} style={{ flexGrow: 1, flexShrink: 1, paddingHorizontal: 6, minHeight: 44, backgroundColor: page === k ? red : "transparent" }}>
+            <T bold lines={1} c={page === k ? "#fff6de" : ink}>{name}{k === "mine" ? " (" + g.known.length + ")" : ""}</T>
           </B>
         ))}
       </V>
@@ -461,12 +462,13 @@ export function Helpers({ g, act }) {
     </V>
   );
 }
-export function Guests({ g, book, meet, culture }) {
+export function Guests({ g, book, meet, culture, rare }) {
   const fresh = game.unread(g).length;
   const here = game.visitors(g), list = guests.map((_, k) => k).sort((a, b) => game.asks(g, b) - game.asks(g, a));
   return (
     <V>
       <Shelf g={g} pick={meet} />
+      <Button quiet title="Guest book" sub={met(g) + " of " + rares.length + " rare guests, " + g.wonders.secrets.length + " of " + secrets.length + " secrets"} label={"Guest book. " + met(g) + " of " + rares.length + " rare guests met"} press={rare} style={{ marginBottom: 10 }} />
       <V style={{ ...row, alignItems: "stretch", marginBottom: 12 }}>
         <Button quiet title="Memory book" label="Open the memory book" press={book} style={{ flex: 1 }} />
         <Button quiet title="Culture cards" sub={fresh ? fresh + " new" : game.found(g).length + " of " + cards.length} label={"Culture cards, " + game.found(g).length + " of " + cards.length + " found" + (fresh ? ", " + fresh + " new" : "")} press={culture} style={{ flex: 1 }} />

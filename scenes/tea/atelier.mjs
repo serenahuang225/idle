@@ -1,5 +1,6 @@
 import { planFloor, resolve } from "./layout.mjs";
 import { furniture } from "./furniture.mjs";
+import { keepsake } from "./keepsakes.mjs";
 import { house, HEIGHTS } from "./style.mjs";
 import { SPIN, BOB, SWING } from "./kit.mjs";
 const gold = 0xffd782,
@@ -16,10 +17,11 @@ const glow = { g: 0.85 },
   tau = Math.PI * 2;
 const orb = (k, x, y, z, r, c, opt = {}) => k.ball(x, y, z, r, r, r, c, opt);
 export function clouds(k) {
-  for (let i = 0; i < 52; i++) {
+  for (let i = 0; i < 26; i++) {
+    // Far enough down and out that the point of the rock shows.
     const a = i * 2.4,
-      r = 15 + (i % 7) * 2.9;
-    k.ball(Math.cos(a) * r, -4 - (i % 4) * 1.4, Math.sin(a) * r - 7, 6, 3, 5, i % 2 ? 0xd3c3ff : 0xaea7ee, {
+      r = 34 + (i % 5) * 5;
+    k.ball(Math.cos(a) * r, -27 - (i % 4) * 2.6, Math.sin(a) * r - 12, 9, 3.6, 7, i % 2 ? 0xd3c3ff : 0xaea7ee, {
       out: 1,
       g: 0.24,
     });
@@ -33,28 +35,6 @@ export function clouds(k) {
     k.ball(x + 2, y + 0.66, z, 2, 1.6, 2, 0xffcff4, { out: 1, g: 0.3 });
     orb(k, x, y + 3, z, 0.48, gold, { g: 1, move: BOB });
   }
-}
-export function observatory(k, w) {
-  k.cyl(0, 0.02, -9, w + 5, 1.9, midnight, { r2: w + 3 });
-  k.dome(0, 1, -9, 10, 7, 0x6651a8, { g: 0.28 });
-  for (let j = 0; j < 4; j++) k.ring(0, 1 + j * 1.7, -9, 10 - j * 0.85, 0.19, gold, glow);
-  for (let j = 0; j < 14; j++) {
-    const a = (j * tau) / 14,
-      x = Math.cos(a) * 12,
-      z = -9 + Math.sin(a) * 9;
-    k.cyl(x, 3, z, 0.22, 5, midnight);
-    orb(k, x, 5.7, z, 0.65, aqua, glow);
-  }
-  orb(k, 12, 10, -9, 2, aqua, glow);
-  orb(k, 0, 11, -9, 3.2, moon, glow);
-  for (let j = 0; j < 3; j++)
-    k.ring(0, 11, -9, 4.6 + j, 0.16, j === 1 ? aqua : gold, {
-      rx: 0.45 + j * 0.55,
-      rz: 0.4,
-      g: 0.72,
-      move: SPIN,
-      pivot: [0, 11, -9],
-    });
 }
 export function orrery(k, s, o, h) {
   k.cyl(0, 0.18, -4, 1.6, 0.38, midnight);
@@ -254,24 +234,7 @@ export function piece(k, id, n, season = 0) {
         g: 0.72,
       });
       orb(k, 0, 1.42, 0, 0.2, gold, glow);
-    } else {
-      k.box(0, 0.18, 0, 1.4, 0.32, 1, wood);
-      k.ring(0, 1, 0, 0.66, 0.07, gold, { rx: 1.57 });
-      k.lathe(
-        0,
-        0.36,
-        0,
-        [
-          [0.26, 0],
-          [0.45, 0.51],
-          [0.13, 0.84],
-          [0.21, 1],
-        ],
-        colors[id % 3],
-        { g: 0.5, t: "waves" },
-      );
-      for (let j = 0; j < 3 + (id % 5); j++) orb(k, 0.39 * Math.sin(j), 0.83 + 0.07 * j, 0.33, 0.072, moon, glow);
-    }
+    } else keepsake(k, id - 7, wood);
   });
 }
 // A small model for each optional activity. Lift and guest routes remain clear.

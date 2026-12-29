@@ -1,6 +1,6 @@
 // Which teahouse is being drawn, and what makes each one different: how big it
 // is, how its side rooms are laid out, and which colors and textures it swaps.
-// 0 is the tower, 1 the snow lodge and 2 the island house. The page sets
+// 0 is the tower, 1 the snow lodge, 2 the island house and 3 the spirit inn. The page sets
 // `house` before this loads. Each house is wider, taller and deeper than the last.
 export const house = Math.min(3, Math.max(0, +(globalThis.house ?? globalThis.process?.env?.HOUSE ?? 0) || 0));
 const X = 4.6, GAP = 6.45;
@@ -13,25 +13,33 @@ export const HEIGHTS = [
 // How far the wings reach on each side, and how deep each floor is.
 export const REACH = [
   [0, 6.6, 6.4, 6, 5.4, 5, 4.6, 4.2, 3.8, 3.2],
-  [0, 10.6, 10.6, 10.2, 9.8, 9.4, 9, 8.6, 8.2, 7.8],
-  [0, 15.3, 15.3, 14.7, 14.1, 13.5, 12.9, 9.8, 9.2, 8.6],
-  [0,14,14,16,13,13,15,13,14,16],
+  // The lodge narrows like its roof, the island house steps back in terraces,
+  // and the inn's right wing is a tower of its own.
+  [0, 19, 18.6, 17.4, 15.8, 14, 12.2, 10.4, 8.6, 7],
+  [0, 19.5, 19.5, 19.5, 14.4, 14.4, 14.4, 9.2, 9.2, 9.2],
+  [0, 12, 12, 13.2, 11.4, 11.4, 12.8, 11.4, 12, 13.4],
 ][house];
 export const DEEP = [
   [14, 14.6, 14.6, 14.2, 13.6, 13.1, 12.6, 12.1, 11.6, 11],
   [19, 19.8, 19.8, 19.4, 18.8, 18.3, 17.8, 17.3, 16.8, 16.2],
-  [25, 26, 26, 25.4, 24.6, 23.9, 23.2, 21.6, 20.9, 20.2],
+  [26, 27, 27, 27, 23.5, 23.5, 23.5, 20, 20, 20],
   [25,25,25,26,24,24,25,24,25,27],
 ][house];
 // How much bigger the island and everything around it is.
-export const SPREAD = [1, 1.32, 1.68, 1.78][house];
+export const SPREAD = [1, 1.55, 1.75, 1.78][house];
+// The rock: half its width, its depth and where it ends.
+export const ROCK = [{ w: 15.6, b: 18.6, end: -34 }, { w: 31, b: 27, end: -25 }, { w: 29.5, b: 31, end: -6.2 }, { w: 28.5, b: 28.5, end: -32 }][house];
+// The gap between the inn's two towers.
+export const APART = [0, 0, 0, 7.4][house];
+// Where a wing starts.
+export const start = (side) => (side < 0 ? X : GAP + APART);
 // Side rooms sit in a row along each wing. A place counts outward from the
 // middle: 1 is the nearest on the right, -2 the second on the left.
 const rows = (i) => (house < 2 ? house + 1 : house===2 && i > 6 ? 2 : 3);
 export function spans(i, side) {
   // Guests land on the left of the dock, so that side stays open.
   if (!REACH[i] || (i === 1 && side < 0)) return [];
-  const n = rows(i), w = REACH[i] / n, from = side < 0 ? -X : GAP;
+  const n = rows(i), w = REACH[i] / n, from = side * start(side);
   return Array.from({ length: n }, (_, j) => ({ place: side * (j + 1), near: from + side * w * j, far: from + side * w * (j + 1), last: j === n - 1 }));
 }
 // Everything on the walls and roofs is drawn in the tower's colors, then
@@ -62,9 +70,9 @@ export const tone = (c) => TONES[c] ?? c;
 // Textures drawn differently here. `paint.mjs` has a picture for each.
 export const SKINS = [
   {},
-  { tiles: "thatch", ginkgo: "camellia", cranes: "snowcranes", wisteria: "snowbamboo", hills: "village", coffer: "beams", lacquer: "timber", noren: "snowcloth", waves: "stitched", carpet: "wool", floor: "oldfloor" },
-  { tiles: "clay", ginkgo: "hibiscus", cranes: "turtles", wisteria: "blooms", hills: "lagoon", coffer: "sailcloth", lacquer: "crest", noren: "seacloth", waves: "dyed", carpet: "woven", floor: "driftwood", rock: "coral" },
-  {tiles:"tiles",ginkgo:"wisteria",hills:"night",rock:"rock",waves:"night",lacquer:"indigo",noren:"snowcloth",floor:"oldfloor"},
+  { tiles: "thatch", ginkgo: "camellia", cranes: "snowcranes", wisteria: "snowbamboo", hills: "village", coffer: "beams", lacquer: "timber", noren: "snowcloth", waves: "stitched", carpet: "wool", floor: "oldfloor", pale: "knotty", dark: "logs" },
+  { tiles: "clay", ginkgo: "hibiscus", cranes: "turtles", wisteria: "blooms", hills: "lagoon", coffer: "sailcloth", lacquer: "crest", noren: "seacloth", waves: "dyed", carpet: "woven", floor: "driftwood", rock: "coral", pale: "shiplap", dark: "cane" },
+  {tiles:"tiles",ginkgo:"wisteria",hills:"night",rock:"rock",waves:"night",lacquer:"indigo",noren:"snowcloth",floor:"parquet",pale:"chevron",dark:"starwood"},
 ];
 // The outside walls of each floor: a texture and a color.
 export const walls = [

@@ -6,17 +6,19 @@ import { ground, room as clearance, route } from "../../scenes/tea/path.mjs";
 import assert from "node:assert/strict";
 import { Kit } from "../../scenes/tea/kit.mjs";
 import { HEIGHTS, arm, roof, rooms, scaffold } from "../../scenes/tea/rooms.mjs";
-import { STAFF, cast, kinds, outfit } from "../../scenes/tea/cast.mjs";
+import { RARE, STAFF, cast, kinds, outfit } from "../../scenes/tea/cast.mjs";
 import { house, spans } from "../../scenes/tea/style.mjs";
 import { parts, seen } from "../../scenes/tea/outside.mjs";
 import { island } from "../../scenes/tea/island.mjs";
 import { leaf } from "../../scenes/tea/front.mjs";
 import { X, Z } from "../../scenes/tea/parts.mjs";
 import content from "../../tea/content.js";
+import wonders from "../../tea/wonders.js";
 assert.equal(rooms.length, content.rooms.length);
 assert.equal(HEIGHTS.length, rooms.length);
 assert.equal(STAFF, content.helpers.length);
-assert.equal(kinds.length - STAFF, content.guests.length);
+assert.equal(RARE - STAFF, content.guests.length);
+assert.equal(kinds.length - RARE, wonders.rares.length);
 const spots = () => ({ lamps: [], steam: [], seats: [], stand: [], work: [], queue: [], pile: null });
 let most = 0;
 rooms.forEach((room, i) => {
@@ -82,9 +84,12 @@ for (let i = 1; i < 10; i++)
     assert.ok(k.p.every(Number.isFinite) && k.p.length / 3 < 150000, "outside of " + i + ": " + k.p.length / 3);
   }
 // From the front you see rooms, from behind only the back wall.
-assert.deepEqual(seen(5, { x: 0, z: 40 }), { parts: [true, false, false, false], rooms: true });
-assert.deepEqual(seen(5, { x: 0, z: -40 }), { parts: [true, false, false, true], rooms: false });
-assert.deepEqual(seen(5, { x: 40, z: -2 }).parts, [true, true, false, false]);
+// The inn's towers also have walls facing each other across the gap.
+const gap = (...walls) => (house === 3 ? walls : []);
+assert.equal(parts.length, house === 3 ? 6 : 4);
+assert.deepEqual(seen(5, { x: 0, z: 40 }), { parts: [true, false, false, false, ...gap(false, true)], rooms: true });
+assert.deepEqual(seen(5, { x: 0, z: -40 }), { parts: [true, false, false, true, ...gap(false, true)], rooms: false });
+assert.deepEqual(seen(5, { x: 40, z: -2 }).parts, [true, true, false, false, ...gap(true, false)]);
 const rock = new Kit();
 island(rock, spots());
 assert.ok(rock.p.every(Number.isFinite));

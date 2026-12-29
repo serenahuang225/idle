@@ -5,12 +5,14 @@ import * as T from "three";
 import { Kit } from "./kit.mjs";
 import { paintAll } from "./paint.mjs";
 import { LAMPS, flurry, halo, painter, shared, steam, toon } from "./ink.mjs";
-import { STAFF, cast, kinds, troupe } from "./cast.mjs";
+import { RARE, STAFF, cast, kinds, troupe } from "./cast.mjs";
+import { wonders } from "./wonders.mjs";
 import { BUILD, HEIGHTS, arm, boat, cliff, gondola, roof, rooms, scaffold } from "./rooms.mjs";
 import { X, Z, basket, teapot } from "./parts.mjs";
 import { whale } from "./wings.mjs";
 import { ROOF } from "./houses.mjs";
-import { DEEP, LIGHT, REACH, SPREAD, house, spans } from "./style.mjs";
+import { END, LAGOON } from "./lands.mjs";
+import { DEEP, LIGHT, REACH, SPREAD, house, spans, start } from "./style.mjs";
 import { apart, clear, girth as wide, halt, space, steer, taken, settled, touching } from "./crowd.mjs";
 import { hinge, leaf } from "./front.mjs";
 import { age, patch, wear } from "./worn.mjs";
@@ -46,6 +48,9 @@ canvas{display:block;touch-action:none}
 @keyframes huff{0%{transform:scale(0)}65%{transform:scale(1.25)}}
 @keyframes shake{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
 .still *{animation-duration:0s!important}
+.mood i{display:grid;place-items:center;box-sizing:border-box;margin:-38px 0 0 4px;width:31px;height:29px;border-radius:50% 50% 50% 14%;background:#fff3d6;border:2px solid #4a2420;font:bold 14px Averia,serif;color:#4a2420;animation:huff .4s ease-out}
+.mood svg{width:18px;height:18px}
+#mist{position:fixed;inset:0;pointer-events:none;opacity:0;background:linear-gradient(#5b5b78,#75738f 60%,#4c4a67)}
 </style>`);
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 const canvas = r.domElement;
@@ -54,7 +59,10 @@ canvas.setAttribute("aria-label", "Teahouse tower");
 document.body.append(canvas);
 const over = document.createElement("div");
 over.id = "over";
-document.body.append(over);
+// Fog that rolls past once, at the end of the opening.
+const mist = document.createElement("div");
+mist.id = "mist";
+document.body.append(mist, over);
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 1, 420);
 shared.uTex.value = paintAll();
 const paint = painter(r), crowd = troupe(scene), puffs = steam(house ? 900 : 520), falling = flurry(house,700);
@@ -118,6 +126,8 @@ const queue = [], skins = [], arms = [];
 const sidesOf = (i) => data.sides?.[i] || [];
 const armLook = (i, s) => sidesOf(i).filter((a) => a.place * s > 0).map((a) => a.place + "=" + a.level+JSON.stringify(a.decor)).join();
 const custom=i=>JSON.stringify([data.interiors?.[i],house===3&&data.night,data.season,data.festive]);
+// How far out the camera may go. A sideways tablet needs more to fit the whole house.
+let farthest = 0.15;
 const lookOf = (i) => custom(i)+data.stages[i] + ":" + armLook(i, -1) + ":" + armLook(i, 1);
 // The bigger houses keep each wing apart, so only the one that changed is redrawn.
 function wing(i, s) {
@@ -131,7 +141,9 @@ function wing(i, s) {
 }
 const whole = () => [...built, ...arms.flatMap((a) => (a ? Object.values(a) : []))];
 function furnish(i) {
-  const stage = data.stages[i];
+  const stage = data.stages[i], mended = !!built[i] && !data.editor && wear(stage) < wear(built[i].userData.stage);
+  // The very first repair is kept as a before-and-after picture.
+  const before = mended && data.picture && !shots ? portrait(i) : null;
   // The outside walls keep their shape, so they are only made once.
   if (i && !skins[i]) for (const m of (skins[i] = parts.map((part) => make((k, o) => part(k, o, i, HEIGHTS[i]))))) place(m, base[i]);
   if (house) {
@@ -153,11 +165,19 @@ function furnish(i) {
   m.userData.kit = null;
   for (const s of skins[i] || []) s.material.uniforms.uFade.value = 1 - 0.09 * wear(stage);
   place(m, base[i]);
+  // Lamps burn low until a room is looked after.
+  for (const l of m.material.uniforms.uLamps.value) l.w *= [1, 1, 0.82, 0.5][wear(stage)];
   if (old) {
+    magic.forget(old.material);
     toss(old);
-    m.userData.flash = 1;
+    m.userData.flash = mended && !data.still ? 0 : 1;
   }
   built[i] = m;
+  if (mended) {
+    magic.mend(i, m.material, data.still);
+    for (const a of actors) if ((a.floor ?? a.crew) === i) a.joy = time + (data.still ? 1.2 : 4);
+    if (before) shots = { room: i, before, at: time + (data.still ? 0.2 : 3.3) };
+  }
   // A mended floor needs a mended front.
   if (fronts[i] && fronts[i][0].userData.worn !== wear(stage)) {
     const was = fronts[i];
@@ -175,6 +195,56 @@ function vapour() {
   steamAt = look.y;
 }
 let steamAt = 0;
+// A straight-on picture of one room, whatever the camera is doing.
+let shots = null;
+function portrait(i) {
+  const h = Math.min(HEIGHTS[i], 8.4), w = 10, half = Math.tan((cam.fov * Math.PI) / 360), far = Math.max(w / 2 / (half * cam.aspect), h / 2 / half) + 0.6;
+  const at = cam.position.clone(), turn = cam.quaternion.clone(), peek = shared.uPeek.value, a = shared.uPeek0.value.clone(), b = shared.uPeek1.value.clone(), seen = built[i].visible;
+  cam.clearViewOffset();
+  cam.position.set(1, base[i] + h * 0.5 + far * 0.07, far);
+  cam.lookAt(0, base[i] + h * 0.5, 0);
+  cam.updateMatrixWorld();
+  shared.uPeek.value = 1;
+  shared.uPeek0.value.set(-X + 0.12, base[i] + 0.04, Z + 0.1);
+  shared.uPeek1.value.set(X - 0.12, base[i + 1] - 0.46, -0.03);
+  built[i].visible = true;
+  const c = document.createElement("canvas"), corner = (x, y) => { const v = new T.Vector3(x, y, 0).project(cam); return [((v.x + 1) / 2) * canvas.width, ((1 - v.y) / 2) * canvas.height]; };
+  const [l, t] = corner(-w / 2, base[i] + h), [r1, d] = corner(w / 2, base[i]);
+  c.width = 860;
+  c.height = Math.round((860 * (d - t)) / (r1 - l));
+  paint.render(scene, cam);
+  c.getContext("2d").drawImage(canvas, l, t, r1 - l, d - t, 0, 0, c.width, c.height);
+  cam.position.copy(at);
+  cam.quaternion.copy(turn);
+  shared.uPeek.value = peek;
+  shared.uPeek0.value.copy(a);
+  shared.uPeek1.value.copy(b);
+  built[i].visible = seen;
+  cam.updateMatrixWorld();
+  return c;
+}
+function develop() {
+  const { room, before } = shots, after = portrait(room), c = document.createElement("canvas"), g = c.getContext("2d"), m = 20;
+  shots = null;
+  c.width = before.width + m * 2;
+  c.height = before.height * 2 + m * 3;
+  g.fillStyle = "#fff3d6";
+  g.fillRect(0, 0, c.width, c.height);
+  [[before, m, "Before"], [after, before.height + m * 2, "After"]].forEach(([shot, y, name]) => {
+    g.drawImage(shot, m, y);
+    g.strokeStyle = "#4a2420";
+    g.lineWidth = 5;
+    g.strokeRect(m, y, shot.width, shot.height);
+    g.font = "bold 34px Averia, Georgia, serif";
+    const w = g.measureText(name).width + 36;
+    g.fillStyle = "#a5302b";
+    g.fillRect(m, y, w, 54);
+    g.strokeRect(m, y, w, 54);
+    g.fillStyle = "#fff6de";
+    g.fillText(name, m + 18, y + 38);
+  });
+  send({ type: "repair", room, uri: c.toDataURL("image/jpeg", 0.9), width: c.width, height: c.height });
+}
 
 // --- The closed front --------------------------------------------------------
 const fronts = [];
@@ -225,7 +295,8 @@ function swing(dt) {
 const actors = [];
 let seedling = 1;
 const rand = () => ((seedling = (seedling * 16807) % 2147483647) / 2147483647);
-const POSES = ["walk", "sit", "sip", "work", "bow", "tray", "cheer", "play"];
+const magic = wonders({ scene, base, heights: HEIGHTS, rand, send });
+const POSES = ["walk", "sit", "sip", "work", "bow", "tray", "cheer", "play", "doze", "spill"];
 function join(kind, x, y, z, more) {
   const a = { kind, x, y, z, ry: 0, size: cast[kind].big ? 0.76 : SIZE, seed: rand(), stride: rand() * 6, now: {}, want: {}, steps: [], speed: cast[kind].big ? 0.9 : 1.35 + rand() * 0.4, ...more };
   actors.push(a);
@@ -339,12 +410,15 @@ function lineSpot(floor, n) {
 }
 // Join in arrival order at the landing, not when starting across the room.
 const lines = [], LINE = 4;
-const long = (i) => (lines[i]?.length || 0) >= (i === 1 ? LINE + 2 : LINE);
+// Everyone waiting on a floor counts, even those the crowd keeps from the line.
+const waiters = [];
+const long = (i) => (waiters[i] || 0) >= (i === 1 ? LINE + 2 : LINE);
 const atLift = a => Math.hypot(a.x-4.45, a.z+.85);
 function lineUp() {
   for (let i = 0; i < open; i++) {
     const waiting = a => a.guest && !a.gone && a.floor === i && a.steps[0]?.ride != null && !a.steps[0].cup;
     const list = (lines[i] = (lines[i] || []).filter(waiting));
+    waiters[i] = actors.filter(waiting).length;
     for (const a of actors) if (waiting(a) && atLift(a)<1.55+Math.min(.65,(time-(a.steps[0].born??time))*.05) && !list.includes(a)) list.push(a);
     // Someone the crowd pushed back lets whoever is now clearly closer go first.
     for (let n = list.length - 1; n > 0; n--) if (atLift(list[n]) + 0.5 < atLift(list[n - 1])) [list[n], list[n - 1]] = [list[n - 1], list[n]];
@@ -358,13 +432,20 @@ const landingBusy = (floor,except) => cups.some(c=>{
 const incoming = floor => cups.find(c=>c.by && c.by.steps[0]?.ride===floor && Math.abs(c.y-base[floor])<1.6);
 // Boarding and stepping out take turns, so a busy floor can't hold either up.
 const landed = [], ready = [];
+// When each floor last asked passing cups to leave a gap, going up and down.
+const hails = { true: [], false: [] };
+// How far a person or a seat is from where people step into a cup. Seats this
+// close narrow the way to the lift, so big guests sit elsewhere.
+const reach = (a) => Math.hypot(4.42-a.x,-.68-a.z), BESIDE = 1.3;
+// Seconds someone waits first in line before asking for a gap.
+const HAIL = 4;
 // Big guests need the places beside them empty.
 const free = (i, big) => {
   const o=built[i]?.userData.o;
   const all=i>=3?(o?.seats||[]):[];
   const choices=o?.objects?.length?[...all.filter(s=>!s.custom),...o.objects]:all;
   const staffed=o?.objects?.length&&data.staff?.some(h=>h.room===i);
-  return choices.filter((s) => !s.by && !actors.some(a=>!a.gone && a.helper && a.floor===i && Math.hypot(a.x-s.x,a.z-s.z)<.9) && (!staffed||!s.custom||s.chair||s.serviced) && !choices.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
+  return choices.filter((s) => !s.by && !(big && reach(s) < BESIDE) && !actors.some(a=>!a.gone && a.helper && a.floor===i && Math.hypot(a.x-s.x,a.z-s.z)<.9) && (!staffed||!s.custom||s.chair||s.serviced) && !choices.some((n) => n.by && (big || cast[n.by.kind].big) && Math.hypot(n.x - s.x, n.z - s.z) < (big && cast[n.by.kind].big ? 1.35 : 1.12)));
 };
 // How many guests are on their feet in the entry hall.
 const DOCK = 13;
@@ -375,6 +456,42 @@ function huff(a) {
   if (a.huffed || data.photo) return;
   a.huffed = true;
   Object.assign(pin("h" + ++coins, "huff", CROSS, a.x, a.y + 1.5, a.z), { until: time + 2.8, at: a, move: fade() });
+}
+// A small thought beside someone's head. Three at once is plenty.
+const MOODS = {
+  z: "<i>z</i>", note: "<i>♪</i>", star: "<i>✦</i>",
+  drop: '<i><svg viewBox="0 0 24 24"><path d="M12 2c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z" fill="#b8743a" stroke="#4a2420" stroke-width="2"/></svg></i>',
+  heart: '<i><svg viewBox="0 0 24 24"><path d="M12 20C3 14 3 6 8 5c2 0 3 1 4 3 1-2 2-3 4-3 5 1 5 9-4 15z" fill="#d2504a" stroke="#4a2420" stroke-width="2"/></svg></i>',
+};
+function mood(a, what, long = 1.8) {
+  if (data.photo || shut || facing() < 0.35 || look.zoom < 0.6 || Math.abs(a.y - look.y) > 9 || [...pins.values()].filter((p) => p.cls === "mood").length > 2) return;
+  Object.assign(pin("m" + ++coins, "mood", MOODS[what], a.x, a.y + 1.5, a.z), { until: time + long, at: a });
+}
+// Some guests nod off, some spill their tea, and anyone near the cat gives in.
+// Returns a pose, or nothing when they are just enjoying themselves.
+function habit(a, s, p) {
+  const kind = (a.seed * 37) % 1;
+  if (kind < 0.17 && p > 3.5 && p < s.rest - 1) {
+    a.cup = 0;
+    if (time - (a.snored || 0) > 3.2) { a.snored = time; mood(a, "z", 2); }
+    return { sit: 1, doze: 1 };
+  }
+  if (kind > 0.17 && kind < 0.32 && p > 5 && p < 6.4) {
+    if (a.spilled !== s) { a.spilled = s; mood(a, "drop"); }
+    return { sit: 1, spill: 1 };
+  }
+  // Mikan accepts all of this as their due.
+  if ((p * 0.09 + a.seed) % 1 < 0.35) {
+    if (a.petting !== s) {
+      a.petting = s;
+      a.cat = actors.find((b) => b.kind === "cat" && b.floor === a.floor && !b.gone && Math.hypot(b.x - a.x, b.z - a.z) < 2.8) || null;
+      if (a.cat) { a.cat.fuss = time + 3.5; mood(a.cat, "heart", 2.4); }
+    }
+    if (a.cat && !a.cat.gone && a.cat.fuss > time) {
+      a.face = Math.atan2(a.cat.x - a.x, a.cat.z - a.z);
+      return { sit: 1, play: 0.7 };
+    }
+  }
 }
 // A guest's evening: check in, climb to a room, enjoy it, maybe see another.
 function plan(a) {
@@ -515,6 +632,13 @@ function visitWing(a,dt){
 }
 function act(a, dt) {
   const w = a.want;
+  if (a.act === "rare") {
+    const c = (time * 0.1 + a.seed) % 1;
+    a.cup = 1;
+    a.want = c < 0.14 ? { cheer: 1 } : c < 0.26 ? { bow: 1 } : c > 0.5 && c < 0.75 ? { sip: 1 } : {};
+    return;
+  }
+  if (a.fuss > time && !a.steps.length) return void (a.want = { sit: 0.6, bow: 0.25 });
   if (a.act === "helper" && !a.steps.length) {
     if(a.helper && time>=a.visitAt){
       const options=(built[a.floor]?.userData.o.objects||[]).filter(t=>!t.by);
@@ -592,7 +716,8 @@ function act(a, dt) {
       // Wait for a clear approach. Release it if the aisle stays blocked.
       if (s.sit && (!s.sit.custom || s.sit.chair)) {
         const chair=s.sit, dx=chair.x-a.x, dz=chair.z-a.z;
-        const blocked=actors.some(b=>{
+        // Some chairs are beside the lift, so crossings under way count too.
+        const blocked=actors.concat(landingSpace()).some(b=>{
           if(b===a||b.gone||b.boating||b.riding||Math.abs(a.y-b.y)>=1.1)return false;
           const t=Math.max(0,Math.min(1,((b.x-a.x)*dx+(b.z-a.z)*dz)/(dx*dx+dz*dz||1)));
           return Math.hypot(a.x+t*dx-b.x,a.z+t*dz-b.z)<apart(a,b)*.84;
@@ -607,6 +732,8 @@ function act(a, dt) {
         }
       }
       s.at = time;
+      // Something you put in the room caught their eye.
+      if (s.sit?.custom && !s.sit.chair && a.guest) mood(a, ["heart", "star", "note"][s.sit.id % 3]);
       if (s.sit) {
         a.seat = s.sit;
         if(a.helper)s.sit.serviced=true;
@@ -624,12 +751,12 @@ function act(a, dt) {
       a.z = ease(a.z, s.sit.z, dt);
       const c = (p * 0.16 + a.seed) % 1;
       const fan = a.floor === 8 && c > 0.7 && c < 0.85;
-      a.want = { sit: 1, sip: !s.sit.soak && c < 0.3 ? 1 : 0, cheer: fan ? 0.7 : 0 };
+      a.want = (!a.helper && !s.sit.soak && !data.moment && habit(a, s, p)) || { sit: 1, sip: !s.sit.soak && c < 0.3 ? 1 : 0, cheer: fan ? 0.7 : 0 };
     } else a.want = s.pose || (s.tea ? { sip: (p * 0.2 + a.seed) % 1 < 0.4 ? 1 : 0 } : {});
     if (s.tea) a.want.sip = (p * 0.22 + a.seed) % 1 < 0.4 ? 1 : 0;
     if (s.stand) a.hold = true;
-    // Nobody gets up while the line for the lift is long.
-    if (p > s.rest && a.seat && !a.helper && long(a.floor)) s.rest = p + 1 + rand();
+    // Nobody gets up while the line for the lift is long, unless they are in its way.
+    if (p > s.rest && a.seat && !a.helper && long(a.floor) && reach(a) >= BESIDE) s.rest = p + 1 + rand();
     if (p > s.rest) {
       a.hold = false;
       const deep = a.seat?.chair?a.seat.approach:a.seat?.soak && nearby(maps[a.floor], a.x, a.z);
@@ -697,8 +824,12 @@ function ride(a, s, dt) {
     const up = base[s.ride] > a.y, cup = cups.find(c=>!c.by);
     const lift = n===0 && cup && (up || cups.filter(c=>c.by&&!c.up).length<cups.length-2) && !cups.some(c=>c.by && c.up===up && Math.abs(c.y-a.y)<GAP);
     const clear = lift && !landingBusy(a.floor,a) && (landed[a.floor]==="in" || !incoming(a.floor));
+    // A busy lift may never leave a gap by itself. Whoever has been first in
+    // line for a while asks passing cups to hold short. They ask in turns, so a
+    // blocked landing can't stop everyone else.
+    if(!n && cup && reach(a)<1.95 && (time-(s.asked??=time))%(2*HAIL)>HAIL)hails[up][a.floor]=time;
     // Asks for the next turn while someone else is still stepping out.
-    if(lift && Math.hypot(4.42-a.x,-.68-a.z)<1.95)ready[a.floor]=time;
+    if(lift && reach(a)<1.95)ready[a.floor]=time;
     const [lx,lz] = !n ? (clear ? [4.42,-.68] : [3.6,-1.95])
       : n<0 ? [4.1,-1.08] : lineSpot(a.floor,n-1);
     const off=Math.hypot(lx-a.x,lz-a.z);
@@ -711,7 +842,11 @@ function ride(a, s, dt) {
       a.want={};
     }
     if(!clear || off>1.95)return;
-    if(!safeCrossing(a,a.x,a.z,LIFT,up?-.55:DOWN,a.floor))return;
+    if(!safeCrossing(a,a.x,a.z,LIFT,up?-.55:DOWN,a.floor)){
+      // Held up by people walking past: ask for the way to be kept clear.
+      if(time-s.asked>HAIL)s.clearing=time;
+      return;
+    }
     landed[a.floor]="out";
     s.cup = Object.assign(cup, { by: a, y: a.y, up });
     Object.assign(s, { t: 0, from: a.y, x: a.x, z: a.z, last: 0.36 + 0.15 * Math.hypot(a.x - LIFT, a.z) });
@@ -733,6 +868,10 @@ function ride(a, s, dt) {
     const way = Math.sign(to - c.y);
     let step = Math.min(Math.abs(to - c.y), v * dt);
     for (const o of cups) if (o !== c && o.by && o.up === c.up && (o.y - c.y) * way > 0) step = Math.max(0, Math.min(step, Math.abs(o.y - c.y) - GAP + 0.1));
+    hails[c.up].forEach((t,i)=>{
+      const ahead=(base[i]-c.y)*way;
+      if(i!==s.ride && time-t<.1 && ahead>=GAP)step=Math.min(step,ahead-GAP);
+    });
     // A descending passenger uses the outer rope and crosses the inner one.
     if(c.up)for(const other of cups){
       const trip=other.by?.steps[0];
@@ -771,11 +910,16 @@ function ride(a, s, dt) {
 // stays clear while a passenger crosses in front of it.
 function safeCrossing(a,x,z,tx,tz,floor){
   const dx=tx-x,dz=tz-z;
-  if(Math.max(z,tz)>0 && cups.some(c=>c.up&&c.by&&c.by!==a&&Math.abs(c.y-base[floor])<1.4))return false;
+  if(Math.max(z,tz)>0 && cups.some(c=>c.up&&c.by&&c.by!==a&&c.y-base[floor]>-1.4&&c.y-base[floor]<2.8))return false;
   return !actors.some(b=>{
     if(b===a||b.gone||Math.abs(b.y-base[floor])>1.2)return false;
-    const t=Math.max(0,Math.min(1,((b.x-x)*dx+(b.z-z)*dz)/(dx*dx+dz*dz||1)));
-    return Math.hypot(b.x-x-t*dx,b.z-z-t*dz)<apart(a,b)*.93;
+    const near=(p)=>{
+      const t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.z-z)*dz)/(dx*dx+dz*dz||1)));
+      return Math.hypot(p.x-x-t*dx,p.z-z-t*dz)<apart(a,b)*.93;
+    };
+    // Someone sitting down is about to be in their chair.
+    const chair=(b.guest||b.helper)&&b.seat&&(!b.seat.custom||b.seat.chair)&&b.seat;
+    return near(b)||(!!chair&&near(chair));
   });
 }
 const OUT = [[4.76,-.62],[4.76,-1.4],[4.5,-.68],[4.5,-1.4],[4.35,-2.65],[3.55,-1.6],[3.5,-.7]];
@@ -792,19 +936,27 @@ function landingSpace() {
   const gates=[];
   // Guard the length of the crossing, not just the final footprint. A
   // diagonal jump can pass close to another walker before it reaches shore.
-  function reserve(a,floor,x,z,tx,tz) {
+  function reserve(a,floor,x,z,tx,tz,owner) {
     const count=Math.ceil(Math.hypot(tx-x,tz-z)/.42);
     for(let i=0;i<=count;i++){
       const k=i/Math.max(1,count);
-      gates.push({x:x+k*(tx-x),z:z+k*(tz-z),y:base[floor],act:"watch",kind:a.kind,seed:-1-floor});
+      gates.push({x:x+k*(tx-x),z:z+k*(tz-z),y:base[floor],act:"watch",kind:a.kind,seed:-1-floor,owner});
     }
   }
+  // Whoever is about to board gets the same, in turns.
+  lines.forEach(([a],floor)=>{
+    const s=a?.steps[0];
+    if(s && !s.cup && time-s.clearing<.1 && (time-s.asked)%2.5<1.5)reserve(a,floor,a.x,a.z,LIFT,base[s.ride]>a.y?-.55:DOWN,a);
+  });
   for(const c of cups){
     const passenger=c.by, trip=passenger?.steps[0];
     if(!trip)continue;
     const boarding=trip.t<trip.last;
     const floor=boarding?passenger.floor:trip.ride;
     if(!boarding&&!trip.out&&(Math.abs(c.y-base[floor])>1.15 || (landed[floor]==="in"&&time-ready[floor]<.2&&!(trip.held>=4))))continue;
+    // Holding the spot can wedge someone against the furniture, right where the
+    // cup needs them gone. Let go for a moment, so they can walk off.
+    if(!boarding&&!trip.out&&trip.held%2.5>1.5)continue;
     const [x,z]=boarding?[trip.x,trip.z]:trip.out||OUT[0];
     reserve(passenger,floor,x,z,LIFT,c.up?-.55:DOWN);
   }
@@ -967,7 +1119,7 @@ const limit = () => Math.min(56, 6 + open * 5);
 // Now and then the whale comes down to the landing with a crowd on board.
 const COME = 9, STAY = 12, PARTY = 18, HOVER = [[-20.5, 5.6, 3.5], [-21, 5.2, 7], [-22, 5.2, 8],[-22,5.2,8]][house];
 let visit = null, due = 22;
-const whaleDue = () => due <= 0 && open > 1 && !data.still && !queue.length;
+const whaleDue = () => due <= 0 && open > 1 && !data.still && !queue.length && !data.moment;
 function crowdIn(dt) {
   if (!visit) {
     due -= dt;
@@ -1275,6 +1427,11 @@ function glow() {
   for (const f of floats) f.group.visible = false;
   wish.group.visible = false;
   if (!data || data.photo) return;
+  if (data.begin != null) {
+    const lamp = magic.lantern();
+    if (lamp) treats.push(lamp);
+    return;
+  }
   // How near you are, from 0 (too far to do anything) to 1.
   const near = Math.min(1, Math.max(0, (look.zoom - 0.5) / 0.15)), indoors = upclose(true) ? near : 0;
   const shine = (t, x, y, z, n, size, press, unit = 1, lit = 1) => {
@@ -1310,6 +1467,7 @@ function glow() {
     const press = () => { l.tapped = 1; send({ type: "event", id: l.id }); };
     for (const y of [0.4, 1.5, l.high * 0.5 + 0.3, l.high - 1, l.high + 0.3]) treats.push({ x: l.x, y: base[l.room] + y, z: l.z, size: 0.95, press });
   }
+  if (upclose(true) && !data.editor) treats.push(...magic.touchable());
 }
 // The glowing thing under a finger, if there is one.
 function treatAt(x, y) {
@@ -1354,6 +1512,7 @@ function overlay() {
       [p.x, p.z] = far ? [0, -6] : beside(0, 0.4);
     };
   }
+  if (odd && !data.rare?.met) pin("rare", "bub", '<i><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.4 7 .8-5.2 4.7 1.5 6.9L12 17.3 5.8 20.8l1.5-6.9L2.1 9.200l7-.8z" fill="#f3c24f" stroke="#4a2420" stroke-width="1.8" stroke-linejoin="round"/></svg></i>', odd.x, odd.y + 1.5, odd.z, () => (upclose(true) ? send({ type: "rare" }) : lead_to("rare", data.rare.room))).at = odd;
   const e = data.event;
   if (e?.kind === "storm") for (const s of e.spots) {
     // A small sign stands in for a leak that is too far off to make out.
@@ -1373,6 +1532,19 @@ function special() {
   }
   if (v && !star && built[v.room]) star = join(guests[v.kind], -0.2, base[v.room], -1.5, { key, act: "helper", size: 1, ry: 0.15 });
   if (v && star && !star.set) clear(actors, star, [], (x, z) => space_at(maps[v.room], x, z) >= ROOM).set = 1;
+}
+
+// The rare guest who is visiting, if there is one.
+let odd = null;
+function caller() {
+  const v = data.rare, key = v ? v.kind + ":" + v.room : "";
+  if (odd && odd.key !== key) {
+    depart(odd);
+    odd = null;
+  }
+  if (!v || odd || !built[v.room]) return;
+  odd = join(kinds[RARE + v.kind], 1.5, base[v.room], -1.25, { key, act: "rare", size: 0.95, ry: -0.1, joy: time + 1.5 });
+  clear(actors, odd, [], (x, z) => space_at(maps[v.room], x, z) >= ROOM);
 }
 
 // --- Camera and touch --------------------------------------------------------
@@ -1414,7 +1586,7 @@ function peek(dt) {
   let i = 0;
   while (i < open - 1 && look.y > base[i + 1]) i++;
   const { l, r } = foot(i), right = i && look.x > X + 1, left = i > 1 && look.x < -X - 1;
-  const box = [right ? X + 1.85 : left ? l : -X, right ? r : left ? -X : X], busy = fronts[i]?.some((m) => m.userData.t > 0);
+  const box = [right ? start(1) : left ? l : -X, right ? r : left ? -X : X], busy = fronts[i]?.some((m) => m.userData.t > 0);
   const view = Math.min(1, Math.max(0, (facing() - 0.42) / 0.2)), want = data.view?.all || busy || look.zoom < 0.7 ? 0 : view, p0 = shared.uPeek0.value, p1 = shared.uPeek1.value, k = data.still || shared.uPeek.value < 0.02 ? 1 : 1 - Math.exp(-dt * 7);
   p0.lerp(vec.set(box[0] + 0.12, base[i] + 0.04, Z + 0.1), k);
   p1.lerp(vec.set(box[1] - 0.12, base[i + 1] - 0.46, -0.03), k);
@@ -1431,10 +1603,27 @@ function here() {
   told = i + ":" + side;
   send({ type: "here", room: i, side });
 }
-const lowest = () => 3.2, highest = () => (topY ?? 10) + 1.2;
+const SEA = END + 0.9, lowest = () => 3.2, highest = () => (topY ?? 10) + 1.2;
 // How much of the left side a tablet panel covers.
 let across = 0;
+// The opening: up past every ruined floor, then back down through the fog.
+const CLIMB = 8.6;
+let fog = 0, sent = false;
+function film(dt) {
+  const t = magic.began, k = Math.min(1, Math.max(0, (t - 1.4) / CLIMB)), e = k * k * (3 - 2 * k), low = base[1] + 3;
+  const over = data.begin === 1 && t > (data.still ? 0.9 : 1.2 + CLIMB);
+  fog = ease(fog, over ? 1 : 0, dt, over ? 7 : 1.6);
+  if (!over && fog < 0.01) fog = 0;
+  mist.style.opacity = fog;
+  if (over && fog > 0.97 && !sent) { sent = true; send({ type: "dawn" }); }
+  if (data.begin == null) return;
+  fitted = null;
+  flick = spin = 0;
+  if (data.still || !data.begin) Object.assign(goal, { x: 0, y: low, zoom: 1.05, yaw: FRONT });
+  else Object.assign(goal, { x: 0, y: low + (topAt() - 3 - low) * e, zoom: 1.05 - 0.4 * Math.sin(e * Math.PI) - 0.25 * e, yaw: FRONT + 0.55 * Math.sin(e * Math.PI) });
+}
 function aim(dt) {
+  film(dt);
   if (!held) {
     goal.y += flick * dt;
     flick *= Math.exp(-dt * 3.4);
@@ -1447,7 +1636,7 @@ function aim(dt) {
   const lo = lowest(), hi = Math.max(lo, highest());
   if (goal.y < lo) goal.y = ease(goal.y, lo, dt, 9);
   if (goal.y > hi) goal.y = ease(goal.y, hi, dt, 9);
-  goal.zoom = Math.min(4.5, Math.max(0.15, goal.zoom));
+  goal.zoom = Math.min(4.5, Math.max(farthest, goal.zoom));
   const wide = goal.zoom < 0.7 ? (house ? 6 * house : 1) : SIDE - 1.4;
   goal.x = Math.min(wide, Math.max(-wide, goal.x));
   const k = data?.still ? 40 : held ? 22 : 6;
@@ -1464,6 +1653,12 @@ function aim(dt) {
   s.uTurn.value = look.yaw + look.x * 0.02;
   // The sea sinks away as you climb.
   s.uHorizon.value = 12.5 - 9 * Math.min(1, Math.max(0, (look.y - 3) / 50)) - (1 - look.zoom) * 2;
+  if (house !== 2) return;
+  // The lagoon is a real sheet of water, so the sky begins where it ends: at its
+  // edge, or as far as the camera sees.
+  const reach = Math.min(cam.far * 0.985, LAGOON + cam.position.x * n + (cam.position.z + 9) * c);
+  vec.set(cam.position.x - n * reach, SEA, cam.position.z - c * reach).project(cam);
+  s.uHorizon.value = Math.min(24, Math.max(-20, (vec.y / 2 + 0.5) * s.uSpan.value));
 }
 // Keep the draft separate from the baked room. Pointer moves only transform a mesh.
 const pieces=[];
@@ -1674,6 +1869,7 @@ const ray = new T.Raycaster(), plane = new T.Plane();
 const projected=new T.Vector3(),body=new T.Vector3();
 function tap(x, y) {
   send({ type: "touch" });
+  if (data.begin != null) return void (data.begin === 0 && send({ type: "lantern" }));
   if(data.editor)return placeAt(x,y)
  if(trinket&&data.find&&facing()>.7&&!shut){
  const v=projected.copy(trinket.position);v.y+=data.find.kind===2?.16:.83;v.project(cam)
@@ -1697,6 +1893,7 @@ function tap(x, y) {
   }
   if (near) {
  near.joy=time+1.1;
+ if(near===odd)return send(upclose(true)?{type:"rare"}:{type:"goto",task:"rare",room:data.rare.room})
  const id=kinds.indexOf(near.kind)
  if(near.helper&&data.find?.kind===0&&Math.abs(near.y-base[data.find.i])<1)return send({type:"discover",t:data.find.t})
  if(near!==star&&id>=0)return send({type:"person",id,room:near.floor??base.findLastIndex(y=>y<=near.y+.3)})
@@ -1721,17 +1918,66 @@ function sky(dt) {
   paint.sky.uPhase.value.set(...w);
   for (const [n, [u, set]] of [[shared.uSun, SUNS], [shared.uShade, SHADES]].entries()) u.value.set(0, 0, 0), set.forEach((c, i) => u.value.addScaledVector(vec.set(...c), w[i])), u.value.multiply(vec.set(...LIGHT[n]));
   shared.uNight.value = 0.35 + 0.65 * w[1];
-  const storm = data?.event?.kind === "storm" ? 1 : 0;
+  const storm = data?.event?.kind === "storm" ? 1 : 0, gray = storm || (data.rain ? [0.6, 0.45, 0.1, 0][house] : 0);
  if(data.season===2)shared.uSun.value.multiply(vec.set(1.14,.94,.88))
  if(data.season===0)shared.uShade.value.multiply(vec.set(1.09,.97,1.03))
- shared.uSnow.value=house===1?1:house===0&&data.season===3?.42:0;
-  shared.uStorm.value = ease(shared.uStorm.value, storm, dt, 1.2);
+ if(data.season===1)shared.uSun.value.multiply(vec.set(.98,1.05,1.02))
+ if(data.season===3)shared.uSun.value.multiply(vec.set(.9,.98,1.1))
+ shared.uSeason.value=data.season||0;
+ // The lodge always has snow, deepest in winter. The island never does.
+ shared.uSnow.value=house===1?[.78,.6,.78,1][data.season||0]:house!==2&&data.season===3?.5:0;
+  shared.uStorm.value = ease(shared.uStorm.value, gray, dt, 1.2);
   shared.uSun.value.multiplyScalar(1 - 0.4 * shared.uStorm.value);
+  // A golden sunset warms everything it touches.
+  const gold = shared.uGold.value;
+  shared.uSun.value.multiply(vec.set(1 + 0.3 * gold, 1 + 0.02 * gold, 1 - 0.32 * gold));
   const bolt = storm && !data.still && Math.sin(time * 0.83) > 0.985 ? 0.16 * Math.abs(Math.sin(time * 40)) : 0;
   paint.ink.uFlash.value = bolt;
 }
+// A golden moment: the whale crosses right in front of the camera, one way and
+// then the other. Once it has set off, it always finishes the crossing.
+const PASS = 17;
+let swim = -1;
+function swim_by(dt) {
+  const on = data.moment?.kind === 2;
+  if (visit || (!on && swim < 0)) return;
+  if (swim < 0) swim = 0;
+  const was = Math.floor(swim / PASS);
+  swim += dt;
+  if (!on && Math.floor(swim / PASS) > was) return void (swim = -1);
+  const u = data.still ? 0.5 : (swim % PASS) / PASS, way = Math.floor(swim / PASS) % 2 ? -1 : 1, far = Math.min(30, distance() / look.zoom * 0.55), half = far * Math.tan((cam.fov * Math.PI) / 360), side = (half * cam.aspect + 11) * (u * 2 - 1) * way;
+  cam.getWorldDirection(ahead);
+  const c = Math.cos(look.yaw), n = Math.sin(look.yaw), p = beast.position.copy(cam.position).addScaledVector(ahead, far);
+  p.x += c * side;
+  p.z -= n * side;
+  p.y += half * (0.3 * Math.sin(u * Math.PI) - 0.05) + 0.3 * Math.sin(time * 0.8);
+  beast.rotation.set(0.07 * Math.sin(time * 0.7), look.yaw + (way > 0 ? 0 : Math.PI) + 0.12 * Math.sin(time * 0.4), 0.14 * Math.cos(u * Math.PI) + 0.04 * Math.sin(time));
+}
 let triangles = 0;
-let density = Math.min(devicePixelRatio || 1, 2), slow = 0, calm = 0;
+let density = Math.min(devicePixelRatio || 1, 2), finest = density, sum = 0, frames = 0, steady = 0, trial = null;
+// Slower phones get a slightly softer picture instead of a choppy one. It comes
+// back once things run well, and if softening doesn't help (a phone saving power
+// draws half as often whatever we do), the sharp picture stays.
+function tune(raw) {
+  // One long pause, such as a floor being built, says nothing about the phone.
+  if (raw > 0.1) return;
+  sum += raw;
+  if (++frames < 20 || sum < 2) return;
+  const each = sum / frames, was = density;
+  sum = frames = 0;
+  tune.each = each;
+  if (each > 0.0205) {
+    steady = 0;
+    // A sharper picture was tried and was too much, so don't try it again.
+    if (trial?.up) { finest = trial.from; density = finest; trial = null; }
+    else if (density > 1) { trial ||= { from: density, each }; density = Math.max(1, density * 0.84); }
+    else if (trial && each > trial.each * 0.9) { density = trial.from; finest = density; trial = null; tune.done = 1; }
+  } else {
+    trial = null;
+    if (each < 0.0175 && density < finest && ++steady > 9) { trial = { from: density, up: 1 }; density = Math.min(finest, density / 0.84); steady = 0; }
+  }
+  if (density !== was) resize();
+}
 function resize() {
   const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
   r.setPixelRatio(1);
@@ -1755,7 +2001,15 @@ window.pulse = (d) => {
   over.style.display = d.photo ? "none" : "";
   const n = d.stages.filter((s) => s >= 0).length;
   if (n !== open) {
+    // After the opening the upper floors are lost in the fog, still to be built.
+    const less = !first && n < open;
     open = n;
+    for (let i = n; less && i < built.length; i++) {
+      for (const m of [built[i], ...(skins[i] || []), ...Object.values(arms[i] || {}), ...(fronts[i] || [])]) toss(m);
+      for (const a of actors) if ((a.floor ?? a.crew) === i) a.gone = true;
+    }
+    if (less) for (const l of [built, skins, arms, fronts, maps, waits, queue]) l.length = l === queue ? 0 : Math.min(l.length, n);
+    if (less) topY = null;
     if (crowned !== n - 1) {
       toss(crown);
       crowned = n - 1;
@@ -1799,12 +2053,14 @@ window.pulse = (d) => {
     }
     if (d.view.all) {
       // Step back until the whole tower fits.
-      const tall = topAt() + ROOF, half = Math.tan((cam.fov * Math.PI) / 360), low = foot(Math.min(open, 9) > 1 ? 2 : 1);
-      goal.zoom = (distance() * 2 * half * (free0() / innerHeight)) / tall;
+      // Some of the rock shows too, since each is a different shape.
+      const under = [9, 9, 12, 27][house], tall = topAt() + ROOF + under - 5 + (house === 1 ? 5 : 0), half = Math.tan((cam.fov * Math.PI) / 360), low = foot(Math.min(open, 9) > 1 ? 2 : 1);
+      goal.zoom = (distance() * 2 * half * (free0() / innerHeight)) / (tall * 1.06);
       // The bigger houses are wide enough that their sides matter too.
       if (house) goal.zoom = Math.min(goal.zoom, (distance() * 2 * half * ((innerWidth - (data.inset?.left || 0)) / innerHeight)) / (low.r - low.l + 3));
-      goal.y = tall / 2 - 5;
-      goal.x = 0.8;
+      farthest = Math.min(0.15, goal.zoom);
+      goal.y = tall / 2 - under + 1;
+      goal.x = house ? (low.l + low.r) / 2 : 0.8;
       flick = 0;
     } else if (d.view.room != null) {
       const i = d.view.room;
@@ -1821,9 +2077,17 @@ window.pulse = (d) => {
       if (first) Object.assign(look, goal);
     }
   }
+  // The first boat is already on its way when the fog lifts.
+  if (was && was.begin != null && d.begin == null) {
+    Object.assign(look, goal);
+    fog = Math.max(fog, 0.97);
+    if (boats[0].t < 0 && !d.still) boats[0].t = 1.5;
+  }
+  if (d.moment && !was?.moment) for (const a of actors) if (a.guest && rand() < 0.6) a.joy = time + 1 + rand() * 2;
   if (JSON.stringify(was?.staff) !== JSON.stringify(d.staff)) hands();
   if (d.cheer && was && d.cheer !== was.cheer) for (const a of actors) a.joy = time + 1.6;
   special();
+  caller();
   pile();
   overlay();
 };
@@ -1863,6 +2127,7 @@ function loop(now) {
     if (!queue.length) {
       pile();
       special();
+      caller();
       overlay();
       window.settled = true;
     }
@@ -1891,8 +2156,8 @@ function loop(now) {
     }
   }
   for(let j=pierQueue.length-1;j>=0;j--)if(pierQueue[j].gone||!pierQueue[j].steps[0]?.ferry)pierQueue.splice(j,1);
-  if (!data.still || !actors.some((a) => a.guest)) for (const b of boats) if (built[1]) sail(b, dt);
-  if (built[1]) crowdIn(dt);
+  if (data.begin == null && (!data.still || !actors.some((a) => a.guest))) for (const b of boats) if (built[1]) sail(b, dt);
+  if (built[1] && data.begin == null) crowdIn(dt);
   if (visit || pins.size) tips();
   lineUp();
   // Remember where everyone stood before anybody moves or gets nudged.
@@ -1919,7 +2184,7 @@ function loop(now) {
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       a.ry += turn * (1 - Math.exp(-dt * 8));
     }
-    a.hidden = Math.abs(a.y - look.y) > 16 / look.zoom + 3 ||
+    a.hidden = data.begin != null || Math.abs(a.y - look.y) > 16 / look.zoom + 3 ||
       (data.editor&&data.editor.room===(a.floor??a.crew) && (data.editor.side ? !!a.wing : Math.abs(a.x)<4.6));
   }
   // Check the furniture after each adjustment, so a wall cannot push someone back into a neighbor.
@@ -1968,9 +2233,15 @@ function loop(now) {
     p.set(bend(p.x, -34 * SPREAD, HOVER[0]), bend(p.y, Math.max(p.y, base[1] + 12), base[1] + HOVER[1] + bob), bend(p.z, -20, HOVER[2]));
     beast.rotation.y = Math.atan2(Math.sin(beast.rotation.y), Math.cos(beast.rotation.y)) * (1 - k);
   }
+  swim_by(dt);
   swing(dt);
   sky(dt);
   aim(dt);
+  {
+    const f = foot(Math.min(2, Math.max(1, open - 1)));
+    magic.draw(dt, time, data, { look, cam, foot: { l: f.l, r: f.r, back: -DEEP[2] }, open, top: topY, shut: closed, facing: facing() });
+    if (shots && time > shots.at) develop();
+  }
   if (Math.abs(look.y - steamAt) > 6) vapour();
   peek(dt);
   here();
@@ -1988,7 +2259,6 @@ function loop(now) {
   if (!inside) for (const a of actors) if (!a.outside) a.hidden = true;
   if (falling) {
     const f = foot(Math.min(2, Math.max(1, open - 1))), u = falling.material.uniforms;
-    u.uSeason.value=data.season??0
     falling.geometry.instanceCount=data.still?0:house===1?(data.season===3?700:360):house===3?285:180
     u.uKeep.value.set(f.l - 0.4, f.r + 0.4, -DEEP[2] - 0.4, topY + 1);
     u.uEye.value.set(cam.position.x * 0.45, look.y, cam.position.z * 0.45);
@@ -1999,18 +2269,7 @@ function loop(now) {
   triangles = r.info.render.triangles;
   if(data?.editor||plots.last)plot();
   pins_draw();
-  // Slower phones get a slightly softer picture instead of a choppy one.
-  if (time > 4 && !queue.length) {
-    slow = slow * 0.96 + raw * 0.04;
-    calm += raw;
-    if (calm > 3) {
-      calm = 0;
-      if (slow > 0.027 && density > 1) {
-        density = Math.max(1, density * 0.82);
-        resize();
-      }
-    }
-  }
+  if (time > 4 && !queue.length && !tune.done) tune(raw);
 }
 window.tower = { boats,lines,pierQueue,transportContacts(part){
     const active=actors.filter(a=>!a.gone),pairs=[];
@@ -2026,6 +2285,6 @@ window.tower = { boats,lines,pierQueue,transportContacts(part){
       if(touching(a,b,part))pairs.push([a.seed,b.seed].sort().join(":"));
     }
     return pairs;
-  }, leaks: () => leaks.filter((l) => l.group.visible && !l.mended).map((l) => { vec.set(l.x, base[l.room] + 0.4, l.z).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }), star: () => star && [star.x, star.y + 1, star.z], pins: (cls) => [...pins.values()].filter((p) => p.cls === cls && p.el.style.visibility !== "hidden").map((p) => [p.sx, p.sy - 22]), get zoom() { return look.zoom; }, lights: () => treats.map((t) => [t.sx, t.sy]), inside() { return actors.filter((a) => !a.gone && !a.boating && !a.riding && !a.fall && !a.seat && a.want.walk && maps[a.floor ?? a.crew] && space_at(maps[a.floor ?? a.crew], a.x, a.z) < 0.05).map((a) => [a.kind, a.floor ?? a.crew, +a.x.toFixed(2), +a.z.toFixed(2)]); }, map: (i) => picture(maps[i], actors.filter((a) => (a.floor ?? a.crew) === i && Math.abs(a.y - base[i]) < 1)), crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return slow; } };
+  }, leaks: () => leaks.filter((l) => l.group.visible && !l.mended).map((l) => { vec.set(l.x, base[l.room] + 0.4, l.z).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }), star: () => star && [star.x, star.y + 1, star.z], pins: (cls) => [...pins.values()].filter((p) => p.cls === cls && p.el.style.visibility !== "hidden").map((p) => [p.sx, p.sy - 22]), get zoom() { return look.zoom; }, lights: () => treats.filter((t) => !t.secret).map((t) => [t.sx, t.sy]), inside() { return actors.filter((a) => !a.gone && !a.boating && !a.riding && !a.fall && !a.seat && a.want.walk && maps[a.floor ?? a.crew] && space_at(maps[a.floor ?? a.crew], a.x, a.z) < 0.05).map((a) => [a.kind, a.floor ?? a.crew, +a.x.toFixed(2), +a.z.toFixed(2)]); }, map: (i) => picture(maps[i], actors.filter((a) => (a.floor ?? a.crew) === i && Math.abs(a.y - base[i]) < 1)), crowded(part) { let n = 0; for (const a of actors) for (const b of actors) if (a.seed < b.seed && !a.gone && !b.gone && touching(a, b, part)) n++; return n; }, whale() { if (!visit) due = 0; }, get visit() { return visit && { t: visit.t, crew: visit.crew.length }; }, get peek() { return shared.uPeek.value; }, get shapes() { return triangles; }, point(x, y) { vec.set(x, y, 1.2).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }, get shut() { return fronts.slice(0, open).filter((f) => f?.every((m) => m.userData.t === 1)).length; }, actors, look, goal, base, get open() { return open; }, get density() { return density; }, get frame() { return tune.each || 0; }, magic, get odd() { return odd; }, get swim() { return swim; }, secrets: () => magic.touchable().map((n) => { vec.set(n.x, n.y, n.z).project(cam); return [((vec.x + 1) / 2) * innerWidth, ((1 - vec.y) / 2) * innerHeight]; }) };
 requestAnimationFrame(loop);
 send({ type: "ready" });

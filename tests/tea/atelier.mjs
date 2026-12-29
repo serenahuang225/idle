@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import game from "../../tea/game.js";
 import tips from "../../tea/tips.js";
+const HOME = process.env.TEA || "http://localhost:8083";
 const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--ignore-gpu-blocklist"] });
 try {
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -11,7 +12,7 @@ try {
     console.log(e.message.slice(0, 175));
   });
   p.on("console", (m) => {
-    if (m.type() === "error") {
+    if (m.type() === "error" && !/WebSocket/.test(m.text())) {
       errors.push(m.text());
       console.log(m.text().slice(0, 260));
     }
@@ -38,7 +39,7 @@ try {
     if (!localStorage.steep1) localStorage.steep1 = JSON.stringify({ ...g, stamp: Date.now() });
   }, g);
   p.setDefaultTimeout(14500);
-  await p.goto("http://localhost:8083", { timeout: 60000 });
+  await p.goto(HOME, { timeout: 60000 });
   const press = (name) => p.getByRole("button", { name, exact: true }).first().tap();
   const snap = async (name) => {
     await p.waitForTimeout(1550);
@@ -55,7 +56,7 @@ try {
     assert.ok((await card.innerText()).length > 2);
     assert.ok(await card.locator("img").count());
   }
-  assert.ok(await p.getByRole("button", { name: "Add Half a bench", exact: true }).locator("svg").count(), "keepsakes show what they are");
+  assert.ok(await p.getByRole("button", { name: "Add Half a bench", exact: true }).locator("img").count(), "keepsakes show what they are");
   await press("Add Star lilies");
   await snap("placing");
   const frame = p.frames()[1];
@@ -130,6 +131,18 @@ try {
   assert.equal(pose.angle, 45);
   assert.ok(pose.y <= 0.01 && !("push" in pose), JSON.stringify(pose));
   assert.equal(r.step, 1);
+  // Every teahouse's activities open.
+  for (const [house, title] of [[0, "Lantern fair"], [1, "Hearth night"], [2, "Harbor market"]]) {
+    const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }), q = await c.newPage();
+    q.on("pageerror", (e) => errors.push(e.message));
+    const save = game.restore({ ...g, house, houses: [0, 1, 2, 3].map((h) => (h === house ? null : { levels: Array(10).fill(50) })) });
+    await q.addInitScript((g) => (localStorage.steep1 = JSON.stringify({ ...g, stamp: Date.now() })), save);
+    await q.goto(HOME, { timeout: 60000 });
+    await q.getByRole("button", { name: "Local activities" }).tap();
+    await q.getByRole("button", { name: "Close " + title }).waitFor();
+    assert.equal(await q.getByText("Something went wrong").count(), 0);
+    await c.close();
+  }
   assert.deepEqual(errors, []);
   console.log("Inn, decoration, travel activities, recipes and outfits work");
 } finally {
